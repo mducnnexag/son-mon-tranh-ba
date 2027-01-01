@@ -262,7 +262,9 @@ class Bot {
   #raid(): boolean {
     const { player, game } = this;
     const mine = Math.min(total(player.troops), armySizePerLevel * player.buildings.main_hall);
-    const guess = (level: number) => armySizePerLevel * level * npcConfig.troopShare[1] * (1 + 0.03 * level);
+    // Do thám thấy được quân số, nên ước theo đúng cấp của môn phái đó.
+    const [low, high] = npcConfig.troopShare;
+    const guess = (level: number) => armySizePerLevel * level * (low + ((high - low) * (level - 1)) / (npcConfig.maxLevel - 1)) * (1 + 0.03 * level);
     const victim = [...game.state.players.values()]
       .filter((other) => other.npc && other.shieldUntil <= game.now && other.buildings.main_hall >= player.buildings.main_hall * raid.tiers[1].ratio)
       .filter((other) => guess(other.buildings.main_hall) * 1.15 <= mine)

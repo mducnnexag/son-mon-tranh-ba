@@ -120,7 +120,18 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 - Bảy công trình còn lại tốn một nửa thời gian và chi phí của Chính Điện cùng cấp.
 - Còn từ 60 giây trở xuống thì hoàn tất ngay, miễn phí. Nhờ vậy vài phút đầu trôi nhanh.
 
-Đo bằng người chơi máy bấm gần tối ưu (`node packages/sim/balance/pacing.ts`), cả thẻ tăng tốc lẫn phần thưởng nhiệm vụ: Chính Điện cấp 4 sau 11–16 phút, cấp 6 sau 2–3 giờ, cấp 8 sau 12 giờ, cấp 9 sau khoảng một ngày. Người thật sẽ chậm hơn. Công thức cũ cho lên cấp tối đa trong chưa tới một ngày, nên đợt thử 3 ngày sẽ hết việc để làm.
+Đo bằng người chơi máy bấm gần tối ưu (`node packages/sim/balance/pacing.ts 3`), tính cả thẻ tăng tốc và phần thưởng nhiệm vụ:
+
+| Mốc | Đạt được sau |
+| --- | --- |
+| Chính Điện cấp 4 | 11–16 phút |
+| Cướp được sơn môn đầu tiên | 35–47 phút |
+| Chính Điện cấp 6 | 1,5–3 giờ |
+| Chính Điện cấp 8 | khoảng 12 giờ |
+| Chính Điện cấp 10 | khoảng 31 giờ |
+| Chương 8, chương cuối | chưa xong sau 3 ngày |
+
+Người thật sẽ chậm hơn. Công thức cũ cho lên cấp tối đa trong chưa tới một ngày, nên đợt thử 3 ngày sẽ hết việc để làm.
 
 ### 4.4 Hành quân
 
