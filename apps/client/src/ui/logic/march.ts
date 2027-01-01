@@ -32,3 +32,9 @@ export function gatherPlan(left: number, carry: number, resource: ResourceId, mo
 }
 
 export const total = (res: Partial<Resources>): number => Object.values(res).reduce((sum, n) => sum + n, 0);
+
+const sameTarget = (a: Target | null, b: Target): boolean =>
+  !!a && a.kind === b.kind && (a.kind === "cell" || b.kind === "cell" ? a.kind === "cell" && b.kind === "cell" && a.x === b.x && a.y === b.y : a.id === b.id);
+/** Đạo quân đã lo đúng mục tiêu này rồi thì điều tới nữa là vô nghĩa. Đang giao chiến thì bất kể đi với mục đích gì. */
+export const alreadyOn = (army: { state: ArmyState; mode: ArmyMode; own: { target: Target | null } }, target: Target, mode: ArmyMode): boolean =>
+  army.state !== "return" && sameTarget(army.own.target, target) && (army.state === "fight" || army.mode === mode);

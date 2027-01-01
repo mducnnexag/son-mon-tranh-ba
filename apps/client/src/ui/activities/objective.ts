@@ -2,20 +2,25 @@
 import {
   army as armyRules,
   bandit,
+  BUILDINGS,
   daily as dailyRules,
   economy,
   MAX_BUILDING_LEVEL,
+  RESOURCES,
   techniques,
+  trainCost,
   troops as troopSpecs,
   unlocks,
   type BuildingId,
   type Objective,
   type ResourceId,
+  type Resources,
   type SectId,
 } from "@smtb/config";
 import { countTroops, positionAt, type Moving } from "@smtb/sim/shared";
 import type { ArmyView, MapObject, PlayerView, QuestView, StrongholdView, Target } from "@smtb/protocol";
 import type { Panel } from "../../state/ui.ts";
+import { upgradeBlock } from "../logic/buildings.ts";
 import { questInfo } from "./content.ts";
 
 /** Cần đi tìm gì trên bản đồ. */
@@ -169,21 +174,21 @@ export type Focus =
   | { kind: "do"; quest: QuestView }
   | { kind: "none" };
 
-type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing"> & Me;
+type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing" | "maxArmies"> & Me;
 type Sent = Pick<ArmyView, "mode" | "state" | "start" | "own">;
 
 /** Việc đang tự chạy, người chơi chỉ còn chờ. Sắp hoàn tất miễn phí được thì không tính là chờ. */
 function runsItself(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): boolean {
   const { objective } = questInfo(quest.id);
   if (!objective) return false;
-  if (objective.what === "encounter") return me.encounters.length === 0 && armies.some((a) => a.own?.target?.kind === "bandit" && a.state !== "return");
   const waiting = waitingFor(objective, me, armies);
-  if (waiting) return waiting.kind !== "building" || waiting.end - now > economy.freeFinishSec * 1000;
+  if (waiting) return !freeNow(waiting, now);
   // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
   const to = destination(objective, me);
   const building = to.go === "panel" && to.panel.kind === "building" ? to.panel.building : null;
   return me.builds.some((b) => b.building === building && b.end - now > economy.freeFinishSec * 1000);
 }
+export const freeNow = (w: Waiting, now: number): boolean => w.kind === "building" && w.end - now <= economy.freeFinishSec * 1000;
 
 /** Nhận thưởng trước, rồi tới việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc đầu tiên. */
 export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Focus {
@@ -196,24 +201,35 @@ export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Fo
   return next ? { kind: "do", quest: next } : { kind: "none" };
 }
 
-export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; state: "march" | "gather" | "fight" | "return"; start: number; end: number | null };
+export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; state: "march" | "gather" | "fight" | "away"; end: number | null };
 
-/** Đạo quân của mình đang đi làm đúng việc ấy. */
-function sentFor(o: Objective, armies: readonly Sent[]): Waiting | null {
-  if (o.kind !== "count" || o.what === "encounter") return null;
-  for (const { mode, state, start, own } of armies) {
-    if (!own?.target || state === "station") continue;
+/** Đạo quân đang đi làm đúng việc ấy, hoặc mọi đạo đều ở ngoài nên phải đợi một đạo về. */
+function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonly Sent[]): Waiting | null {
+  if (o.kind !== "count" || destination(o, me).go !== "map") return null;
+  for (const { mode, state, own } of armies) {
+    if (!own?.target || state === "station" || state === "return") continue;
     const aim = own.target.kind;
-    // Tài nguyên chỉ tính khi về tới nhà, còn đánh và do thám thì xong ngay tại chỗ.
-    const fits =
-      o.what === "gather" ? mode === "gather" : state !== "return" && ((o.what === "bandit" && aim === "bandit") || (o.what === "raid" && mode === "attack" && aim === "stronghold") || (o.what === "scout" && mode === "scout"));
-    if (fits) return { kind: "army", state, start, end: state === "gather" ? own.gatherEndsAt : own.arriveAt };
+    const fits = {
+      bandit: aim === "bandit",
+      encounter: aim === "bandit" || mode === "gather" || mode === "scout",
+      gather: mode === "gather",
+      raid: mode === "attack" && aim === "stronghold",
+      fragment: mode === "attack" && aim === "stronghold",
+      field_win: mode === "attack" && aim === "army",
+      scout: mode === "scout",
+      reinforce: mode === "reinforce",
+    }[o.what as string];
+    if (fits) return { kind: "army", state, end: state === "gather" ? own.gatherEndsAt : state === "march" ? own.arriveAt : null };
   }
-  return null;
+  // Chim câu không chiếm chỗ của đạo quân nào.
+  const out = armies.filter((a) => a.mode !== "scout");
+  if (o.what === "scout" || out.length < me.maxArmies) return null;
+  const back = out.flatMap((a) => (a.state === "return" && a.own?.arriveAt ? [a.own.arriveAt] : []));
+  return { kind: "army", state: "away", end: back.length ? Math.min(...back) : null };
 }
 
 /** Việc của nhiệm vụ đang tự chạy, chỉ cần chờ: trả về hàng chờ tương ứng. */
-export function waitingFor(o: Objective, me: Pick<PlayerView, "builds" | "training" | "healing">, armies: readonly Sent[] = []): Waiting | null {
+export function waitingFor(o: Objective, me: Omit<Busy, "quests">, armies: readonly Sent[] = []): Waiting | null {
   if (o.kind === "reach" && o.what === "building") {
     const queue = me.builds.find((b) => b.building === o.building);
     return queue ? { kind: "building", start: queue.start, end: queue.end } : null;
@@ -227,7 +243,15 @@ export function waitingFor(o: Objective, me: Pick<PlayerView, "builds" | "traini
     return { kind: "training", start: me.training.start, end: me.training.end };
   }
   if (o.kind === "count" && o.what === "heal" && me.healing) return { kind: "healing", start: me.healing.start, end: me.healing.end };
-  return sentFor(o, armies);
+  return sentFor(o, me, armies);
+}
+
+/** Việc có ích làm được ngay trong lúc chờ: thợ rảnh thì xây, lò luyện rảnh thì luyện. */
+export function meanwhile(me: Pick<PlayerView, "buildings" | "builds" | "training">, have: Resources): BuildingId | null {
+  const open = BUILDINGS.filter((b) => upgradeBlock(me, have, b) === null).sort((a, b) => me.buildings[a] - me.buildings[b]);
+  if (open[0]) return open[0];
+  const cost = trainCost("guard1", 20);
+  return !me.training && !me.builds.some((b) => b.building === "training") && RESOURCES.every((r) => have[r] >= cost[r]) ? "training" : null;
 }
 
 /** Số việc nhận thưởng được, để đặt chấm đỏ. */

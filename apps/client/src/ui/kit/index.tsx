@@ -23,12 +23,15 @@ const tones: Record<Tone, string> = { info: "var(--cham-dark)", good: "var(--don
 const toasts = signal<{ id: number; text: string; body: ComponentChildren; icon: IconName | undefined; tone: Tone }[]>([]);
 let nextToast = 1;
 
+/** Điện thoại chỉ đủ chỗ cho một thông báo: cái sau thay cái trước. */
+const narrow = matchMedia("(max-width: 899px)");
+
 /** `body` nằm dưới câu thông báo, ví dụ danh sách phần thưởng. */
 export function toast(text: string, options: { icon?: IconName; tone?: Tone; ms?: number; body?: ComponentChildren } = {}): void {
   // Cùng một câu đang hiện thì thôi, tránh chồng chất khi bấm liên tục.
   if (toasts.value.some((t) => t.text === text)) return;
   const id = nextToast++;
-  toasts.value = [...toasts.value.slice(-2), { id, text, body: options.body, icon: options.icon, tone: options.tone ?? "info" }];
+  toasts.value = [...(narrow.matches ? [] : toasts.value.slice(-2)), { id, text, body: options.body, icon: options.icon, tone: options.tone ?? "info" }];
   setTimeout(() => (toasts.value = toasts.value.filter((t) => t.id !== id)), options.ms ?? 3_500);
 }
 

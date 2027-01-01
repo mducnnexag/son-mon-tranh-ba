@@ -118,7 +118,7 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 
 - Thời gian xây nằm trong bảng `MAIN_HALL_SECONDS`; chi phí = 200 × 1,9^(cấp − 2); sản lượng = 600 × 1,35^(cấp − 1).
 - Bảy công trình còn lại tốn một nửa thời gian và chi phí của Chính Điện cùng cấp.
-- Dưới 60 giây thì hoàn tất ngay, miễn phí. Nhờ vậy vài phút đầu trôi nhanh.
+- Còn từ 60 giây trở xuống thì hoàn tất ngay, miễn phí. Nhờ vậy vài phút đầu trôi nhanh.
 
 Đo bằng người chơi máy bấm gần tối ưu (`node packages/sim/balance/pacing.ts`), cả thẻ tăng tốc lẫn phần thưởng nhiệm vụ: Chính Điện cấp 4 sau 11–16 phút, cấp 6 sau 2–3 giờ, cấp 8 sau 12 giờ, cấp 9 sau khoảng một ngày. Người thật sẽ chậm hơn. Công thức cũ cho lên cấp tối đa trong chưa tới một ngày, nên đợt thử 3 ngày sẽ hết việc để làm.
 
@@ -255,6 +255,18 @@ Phần thưởng gồm tài nguyên, kinh nghiệm, tàn quyển và vật phẩ
 ### 4.10 Môn phái do máy điều khiển
 
 Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp. Máy chủ rải các môn phái nhỏ thuộc cả ba phái, cấp cao dần về giữa bản đồ. Chúng theo đúng luật của người chơi: có tài nguyên và tàn quyển để cướp, có khiên sau khi bị cướp, và đôi khi trả đũa. Chúng không đánh người còn khiên và không kéo tới đội quân áp đảo.
+
+- **Bậc cướp** so theo cấp Chính Điện thay vì lực chiến, để người mạnh vẫn có lợi phẩm.
+- Đánh môn phái máy không mất khiên của mình và chỉ chịu nửa ác danh.
+- Sau khi bị cướp, chúng có khiên 1 giờ.
+
+### 4.11 Các luật còn lại
+
+- **Đang bị vây** thì không đưa quân ra được. Muốn dời sơn môn thì không được có đạo nào ở ngoài.
+- **Bang hội:** bang chủ rời thì phó bang chủ lên thay, không có thì người vào sớm nhất.
+- **Tập kết:** quân rời nhà ngay lúc góp, hủy thì quân về nhà ngay. Bậc cướp tính theo người mạnh nhất trong nhóm.
+- **Quân Thủ Sơn** bỏ qua khiên và không lấy tài nguyên.
+- **Chống dâng điểm:** thắng một đạo nhỏ hơn 10% quân mình thì không tính công và không có mảnh tàn quyển.
 
 ## 5. Kiến trúc
 
