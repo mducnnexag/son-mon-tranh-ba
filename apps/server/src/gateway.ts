@@ -109,7 +109,9 @@ export class Gateway {
     this.#wss = new WebSocketServer({
       noServer: true,
       maxPayload: config.maxMessageBytes,
-      perMessageDeflate: process.env.NO_DEFLATE !== "1" && { threshold: 512, zlibDeflateOptions: { level: 3, memLevel: 7 }, clientNoContextTakeover: true },
+      // Đo với 170 người, 500 đạo: 8,5 còn 1,8 KB/giây mỗi người, đổi lại thêm khoảng 10% một nhân CPU.
+      // Tin nhỏ thì để nguyên, vì mỗi lần nén tốn một lượt chuyển sang luồng phụ.
+      perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3, memLevel: 7 }, clientNoContextTakeover: true },
     });
     server.on("upgrade", (request, socket, head) => void this.#upgrade(request, socket, head));
     world.onClockChange = (state) => this.#broadcast({ t: "clock", d: state });

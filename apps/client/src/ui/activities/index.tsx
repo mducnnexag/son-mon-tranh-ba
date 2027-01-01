@@ -30,6 +30,8 @@ function announce(notice: Notice): void {
   const view = noticeView(notice);
   if (!view) return;
   play(view.sound);
+  // Thẻ nhiệm vụ trên màn hình đã sáng lên rồi, hiện thêm tin chỉ che mất nó.
+  if (notice.code === "quest_done" && notice.params?.kind === "main" && !panel.value) return;
   toast(view.text, { icon: view.icon, tone: view.tone, ms: view.tone === "bad" ? 6_000 : 4_000 });
 }
 

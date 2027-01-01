@@ -22,7 +22,7 @@ import { carryCapacity } from "./troops.ts";
 
 /** Phần một đạo thu được sau trận. Ác danh và tàn quyển ghi riêng cho từng người trong đạo. */
 export type Gains = { loot: Resources; infamy: Map<string, number>; fragments: Map<string, TechniqueId> };
-export type Winner = { unit: Unit; share: number };
+type Winner = { unit: Unit; share: number };
 
 export const noGains = (): Gains => ({ loot: noResources(), infamy: new Map(), fragments: new Map() });
 

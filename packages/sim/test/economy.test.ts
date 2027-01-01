@@ -114,13 +114,14 @@ describe("xây", () => {
   });
 
   test("còn dưới một phút thì hoàn tất miễn phí", () => {
-    const player = join(game, "a", "thieu_lam", 20, 20, { res: PLENTY });
+    const player = join(game, "a", "thieu_lam", 20, 20, { level: 2, res: PLENTY });
     run(game, "a", "build.start", { building: "main_hall" });
     const queue = player.builds[0]!.id;
+    wait(game, (buildSeconds("main_hall", 3) - economy.freeFinishSec) * 1000 - 1);
     refuse(game, "a", "build.finish", { queue }, "not_done");
-    wait(game, 30_000);
+    wait(game, 1);
     run(game, "a", "build.finish", { queue });
-    expect(player.buildings.main_hall).toBe(2);
+    expect(player.buildings.main_hall).toBe(3);
     refuse(game, "a", "build.finish", { queue }, "nothing_to_do");
   });
 
@@ -192,10 +193,11 @@ describe("vật phẩm", () => {
 
   test("tăng tốc chỉ dùng đúng số cần", () => {
     run(game, "a", "build.start", { building: "main_hall" });
-    const seconds = buildSeconds("main_hall", 6);
-    run(game, "a", "item.use", { item: "speed_5m", count: 9, on: { kind: "build", queue: player.builds[0]!.id } });
+    const needed = Math.ceil(buildSeconds("main_hall", 6) / 300);
+    player.items.speed_5m = needed + 4;
+    run(game, "a", "item.use", { item: "speed_5m", count: needed + 4, on: { kind: "build", queue: player.builds[0]!.id } });
     expect(player.buildings.main_hall).toBe(6);
-    expect(player.items.speed_5m).toBe(9 - Math.ceil(seconds / 300));
+    expect(player.items.speed_5m).toBe(4);
     refuse(game, "a", "item.use", { item: "speed_5m", count: 1, on: { kind: "train" } }, "nothing_to_do");
     refuse(game, "a", "item.use", { item: "speed_1h", count: 2, on: { kind: "train" } }, "not_enough_items");
   });

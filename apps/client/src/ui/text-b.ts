@@ -32,6 +32,7 @@ export const tracker = {
   building: "Đang xây",
   training: "Đang luyện",
   healing: "Đang chữa",
+  army: { march: "Quân đang tới nơi", gather: "Đang thu thập", fight: "Đang giao chiến", return: "Quân đang về" },
   daily: (points: number, max: number) => `Nhiệm vụ ngày: ${points}/${max} điểm`,
   dailyHint: "Chạm để xem việc hôm nay",
   searching: "Đang tìm trên bản đồ…",

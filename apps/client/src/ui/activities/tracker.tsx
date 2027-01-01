@@ -2,21 +2,28 @@
 import { useEffect, useRef } from "preact/hooks";
 import { daily as dailyRules, economy } from "@smtb/config";
 import { describeObjective } from "@smtb/text";
-import { me, worldNow, worldSeconds } from "../../state/game.ts";
+import { armies as allArmies, armiesRev, me, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, type IconName } from "../kit/index.tsx";
 import { quests as questText, tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, waitingFor, type Destination } from "./objective.ts";
+import { destination, focusOf, waitingFor, type Destination, type Waiting } from "./objective.ts";
 
-const waitIcon: Record<"building" | "training" | "healing", IconName> = { building: "home", training: "troops", healing: "wounded" };
+const waitIcon: Record<Waiting["kind"], IconName> = { building: "home", training: "troops", healing: "wounded", army: "attack" };
+
+/** Mọi đạo của mình đang ở ngoài, kể cả chim câu. */
+const sentByMe = () => {
+  void armiesRev.value;
+  return [...allArmies.values()].filter((a) => a.owner === me.value?.id);
+};
 
 export function QuestTracker() {
   const player = me.value;
   if (!player) return null;
-  const focus = focusOf(player, worldNow());
+  const armies = sentByMe();
+  const focus = focusOf(player, worldNow(), armies);
 
   if (focus.kind === "none") {
     return (
@@ -56,11 +63,11 @@ export function QuestTracker() {
 
   const { quest } = focus;
   const info = questInfo(quest.id, player.buildings.main_hall);
-  const waiting = info.objective && waitingFor(info.objective, player);
+  const waiting = info.objective && waitingFor(info.objective, player, armies);
   if (waiting) void worldSeconds.value;
-  const left = waiting ? Math.max(0, (waiting.end - worldNow()) / 1000) : 0;
+  const left = waiting?.end ? Math.max(0, (waiting.end - worldNow()) / 1000) : 0;
   const free = waiting?.kind === "building" && left > 0 && left <= economy.freeFinishSec;
-  const share = waiting ? 1 - left / Math.max(1, (waiting.end - waiting.start) / 1000) : quest.progress / Math.max(1, quest.goal);
+  const share = waiting?.end && waiting.kind !== "army" ? 1 - left / Math.max(1, (waiting.end - waiting.start) / 1000) : quest.progress / Math.max(1, quest.goal);
   const go = () => (info.objective ? follow(destination(info.objective, player)) : openPanel({ kind: "quests" }));
 
   return (
@@ -72,7 +79,7 @@ export function QuestTracker() {
         <span class="b-tracker-bar">
           <i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
         </span>
-        <small class="num">{waiting ? (free ? text.finishFree : `${text[waiting.kind]} · ${duration(left)}`) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
+        <small class="num">{waiting ? (free ? text.finishFree :  `${waiting.kind === "army" ? text.army[waiting.state] : text[waiting.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
       </span>
       <Icon name="arrow" />
     </button>
@@ -140,13 +147,14 @@ function find(): HTMLElement | null {
   // Đang có hộp thoại che màn hình thì thôi chỉ.
   if (document.querySelector(".dialog-back, .b-battle")) return null;
   const player = me.value!;
-  const focus = focusOf(player, worldNow());
+  const armies = sentByMe();
+  const focus = focusOf(player, worldNow(), armies);
   if (focus.kind === "none") return null;
   let to: Destination | "claim" = "claim";
   if (focus.kind === "do") {
     const { objective } = questInfo(focus.quest.id);
     // Việc đang tự chạy thì để người chơi yên, trừ lúc hoàn tất miễn phí được.
-    const waiting = objective && waitingFor(objective, player);
+    const waiting = objective && waitingFor(objective, player, armies);
     if (!objective || (waiting && (waiting.kind !== "building" || waiting.end - worldNow() > economy.freeFinishSec * 1000))) return null;
     to = destination(objective, player);
   }

@@ -19,17 +19,17 @@ export type Daylight = {
 
 type Key = [hour: number, dir: [number, number, number], sun: string, sunPower: number, sky: string, ground: string, skyPower: number, haze: string, night: number];
 
-/** Đêm vẫn đủ sáng để đọc bản đồ: tối nhất cũng giữ hơn nửa độ sáng ban ngày. */
+/** Đêm trăng sáng, hơi ngả lam: người chơi mới vào game đúng lúc nửa đêm nên phải đọc rõ cả khi cầm điện thoại ngoài trời. */
 const KEYS: Key[] = [
-  [0, [-0.35, 1, 0.45], "#a9bdf0", 1.35, "#7f92cc", "#3c4668", 1.55, "#33446b", 1],
-  [4.6, [-0.35, 1, 0.45], "#a9bdf0", 1.35, "#7f92cc", "#3c4668", 1.55, "#33446b", 1],
+  [0, [-0.35, 1, 0.45], "#d6dbea", 1.75, "#b0b7cf", "#5b607a", 1.7, "#4c5c86", 1],
+  [4.6, [-0.35, 1, 0.45], "#d6dbea", 1.75, "#b0b7cf", "#5b607a", 1.7, "#4c5c86", 1],
   [6, [0.95, 0.62, 0.45], "#ffb58a", 2.1, "#e2cfd6", "#6f6672", 1.35, "#d8b4a2", 0.35],
   [7.6, [0.85, 0.85, 0.5], "#ffdfae", 2.55, "#fff1da", "#857c62", 1.3, "#e6d8ba", 0],
   [12, [0.3, 1.15, 0.5], "#fff3dc", 2.7, "#f3f5ec", "#8b8766", 1.4, "#dfe0cb", 0],
   [16, [-0.7, 0.9, 0.5], "#ffe0a6", 2.65, "#fdeed2", "#887a5e", 1.3, "#e8d6ae", 0],
   [18.2, [-0.95, 0.6, 0.45], "#ff9c6b", 2.2, "#dcbac0", "#6a5b6b", 1.3, "#d09e8c", 0.4],
-  [19.6, [-0.35, 1, 0.45], "#a9bdf0", 1.35, "#7f92cc", "#3c4668", 1.55, "#33446b", 1],
-  [24, [-0.35, 1, 0.45], "#a9bdf0", 1.35, "#7f92cc", "#3c4668", 1.55, "#33446b", 1],
+  [19.6, [-0.35, 1, 0.45], "#d6dbea", 1.75, "#b0b7cf", "#5b607a", 1.7, "#4c5c86", 1],
+  [24, [-0.35, 1, 0.45], "#d6dbea", 1.75, "#b0b7cf", "#5b607a", 1.7, "#4c5c86", 1],
 ];
 
 const PARSED = KEYS.map(([hour, dir, sun, sunPower, sky, ground, skyPower, haze, night]) => ({

@@ -37,7 +37,7 @@ const SCOUT_REACH = 3;
 
 // ───────────── Tra cứu ─────────────
 
-export const isScout = (army: Army): boolean => army.mode === "scout";
+const isScout = (army: Army): boolean => army.mode === "scout";
 const isAssault = (mode: ArmyMode): boolean => mode === "attack" || mode === "rally";
 
 export function locate(army: Army, now: number): { x: number; y: number; angle: number } {
@@ -301,7 +301,7 @@ export function takeForce(game: Game, player: Player, heroes: readonly HeroId[],
   game.touch(player.id, "troops", "heroes");
 }
 
-export type Launch = {
+type Launch = {
   owner: string | null;
   mode: ArmyMode;
   heroes?: HeroId[];

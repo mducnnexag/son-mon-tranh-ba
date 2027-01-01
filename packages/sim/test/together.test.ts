@@ -1,5 +1,5 @@
 /** Lõi chạy cùng mô-đun hoạt động thật, qua những việc cần cả hai phần khớp nhau. */
-import { escort as config, scaledReward, ESCORT_BONUS, raid } from "@smtb/config";
+import { ESCORT_BONUS, escort as config, scaledReward } from "@smtb/config";
 import type { ReportBody } from "@smtb/protocol";
 import { beforeEach, describe, expect, test } from "vitest";
 import { activities } from "../src/activities/index.ts";
@@ -8,7 +8,7 @@ import { Game } from "../src/game.ts";
 import { battles, count, join, MINUTE, refuse, run, setup, until, wait } from "./helpers.ts";
 
 let game: Game;
-/** Mọi báo cáo và sự kiện từ đầu bài, vì mỗi lần lấy đầu ra là xóa. */
+/** Mọi báo cáo từ đầu bài, vì mỗi lần lấy đầu ra là xóa. */
 let inbox: { player: string; body: ReportBody }[];
 beforeEach(() => {
   game = setup(activities).game;
@@ -26,11 +26,12 @@ describe("xe tiêu trên đường", () => {
   const silver = config.tiers[TIER]!.silverPerLevel * LEVEL;
   function depart(guards: number): string {
     join(game, "a", "thieu_lam", 20, 20, { level: LEVEL, troops: { guard1: 1_000 }, res: {} });
+    join(game, "b", "minh_giao", 34, 26, { level: LEVEL, troops: { ranged1: 1_000 }, res: {} });
+    join(game, "c", "hoa_son", 20, 50, { level: LEVEL, troops: { guard1: 1_000 } });
     game.addObject({ id: "post", kind: "post", x: 50, y: 20 });
     return run(game, "a", "escort.send", { tier: TIER, post: "post", heroes: ["nhat_dau"], troops: { guard1: guards } }).army;
   }
   const ambush = (troops: number) => {
-    join(game, "b", "minh_giao", 34, 26, { level: LEVEL, troops: { ranged1: 1_000 }, res: {} });
     const target = [...game.state.armies.values()].find((item) => item.escort)!.id;
     return run(game, "b", "army.send", { heroes: ["quy_tieu_that"], troops: { ranged1: troops }, target: { kind: "army", id: target }, mode: "attack" }).army;
   };
@@ -80,7 +81,6 @@ describe("xe tiêu trên đường", () => {
   test("không đủ quân hoặc trạm không có thì không mất lượt", () => {
     depart(1_000);
     refuse(game, "a", "escort.send", { tier: TIER, post: "post", heroes: ["giac_hai"], troops: { guard1: 10 } }, "not_enough_troops");
-    join(game, "c", "hoa_son", 20, 50, { level: LEVEL, troops: { guard1: 1_000 } });
     refuse(game, "c", "escort.send", { tier: TIER, post: "post", heroes: ["lao_thiet"], troops: { guard1: 10 } }, "army_too_small");
     refuse(game, "c", "escort.send", { tier: TIER, post: "nope", heroes: ["lao_thiet"], troops: { guard1: 900 } }, "bad_target");
     expect(game.playerView("c").escort.left).toBe(config.perDay);
@@ -114,13 +114,15 @@ describe("tập kết nhiều người đánh một sơn môn", () => {
   const people = (id: string) => count(game.player(id).troops) + count(game.player(id).wounded);
 
   test("thắng: lợi phẩm, tổn thất và công trạng chia theo phần góp", () => {
-    const joint = gatherAll(600, 300);
+    const joint = gatherAll(900, 300);
     expect(count(joint.troops)).toBe(3_000);
     expect(game.playerView("x").incoming).toMatchObject([{ rally: true, fromName: "Môn phái a" }]);
     expect(game.armyView(joint.id, "c").own).toBeDefined();
     expect(game.armyView(joint.id, "x").own).toBeUndefined();
 
     until(game, () => joint.state === "fight");
+    expect(joint.fight!.ratio).toBeGreaterThan(0.5);
+    expect(joint.fight!.ratio).toBeLessThan(0.8);
     expect([...game.state.armies.values()].filter((item) => item.state === "fight")).toHaveLength(2);
     until(game, () => joint.state === "return");
     const cargo = { ...joint.cargo };
@@ -148,11 +150,8 @@ describe("tập kết nhiều người đánh một sơn môn", () => {
       const kinds = { a: "guard1", b: "swift1", c: "ranged1" } as const;
       expect(Object.keys({ ...player.troops, ...player.wounded })).toEqual([kinds[id]]);
     }
-    // Ác danh của phái Minh Giáo gấp rưỡi hai người còn lại.
-    const base = raid.tiers.find((tier) => tier.ratio <= (joint.fight?.ratio ?? 1))!.infamy;
-    expect(game.infamyOf("a")).toBeLessThanOrEqual(raid.tiers.at(-1)!.infamy);
-    expect(game.infamyOf("a")).toBeGreaterThanOrEqual(base);
-    expect(game.infamyOf("c")).toBe(Math.ceil(game.infamyOf("a") * 1.5));
+    // Người mạnh nhất gấp rưỡi tới gấp đôi sơn môn bị đánh: bậc giữa. Minh Giáo chịu gấp rưỡi.
+    expect(PEOPLE.map((id) => game.infamyOf(id))).toEqual([16, 16, 24]);
   });
 
   test("thua: cả ba mất quân theo phần góp, không ai được lợi phẩm", () => {

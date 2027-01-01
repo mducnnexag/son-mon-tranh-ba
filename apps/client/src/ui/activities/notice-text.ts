@@ -1,4 +1,5 @@
 /** Mã thông báo của máy chủ thành câu tiếng Việt. Thiếu hay lạ tham số nào thì câu vẫn đọc được. */
+import type { SoundName } from "../../audio/index.ts";
 import { technique as techniqueRules } from "@smtb/config";
 import type { Notice, NoticeCode } from "@smtb/protocol";
 import { bossText, branches, buildings, heroes, techniques, troopNames } from "@smtb/text";
@@ -6,7 +7,7 @@ import type { IconName } from "../kit/icons.tsx";
 import { notice as text } from "../text-b.ts";
 import { encounterText, questInfo } from "./content.ts";
 
-export type NoticeView = { text: string; icon: IconName; tone: "info" | "good" | "bad"; /** Tên âm thanh. */ sound: string };
+export type NoticeView = { text: string; icon: IconName; tone: "info" | "good" | "bad"; sound: SoundName };
 type Params = NonNullable<Notice["params"]>;
 
 const str = (p: Params, ...keys: string[]): string | undefined => {
@@ -27,19 +28,19 @@ const who = (p: Params) => str(p, "name", "by") ?? text.someone;
 const spoils = (reward: Notice["reward"]) => Object.values(reward?.res ?? {}).reduce((sum, n) => sum + n, 0) || undefined;
 
 const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeView> = {
-  raided: (p) => ({ text: text.raided(who(p)), icon: "warning", tone: "bad", sound: "alarm" }),
-  army_attacked: (p) => ({ text: text.armyAttacked(who(p)), icon: "warning", tone: "bad", sound: "alarm" }),
-  raid_won: (p, reward) => ({ text: text.raidWon(str(p, "victim") ?? text.foe, spoils(reward)), icon: "attack", tone: "good", sound: "victory" }),
-  build_done: (p) => ({ text: text.buildDone(named(buildings, str(p, "building")) ?? "Công trình", num(p, "level")), icon: "home", tone: "good", sound: "build" }),
+  raided: (p) => ({ text: text.raided(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  army_attacked: (p) => ({ text: text.armyAttacked(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  raid_won: (p, reward) => ({ text: text.raidWon(str(p, "victim") ?? text.foe, spoils(reward)), icon: "attack", tone: "good", sound: "win" }),
+  build_done: (p) => ({ text: text.buildDone(named(buildings, str(p, "building")) ?? "Công trình", num(p, "level")), icon: "home", tone: "good", sound: "build_done" }),
   train_done: (p) => ({
     text: text.trainDone(num(p, "count"), named(troopNames, str(p, "troop")) ?? named(branches, str(p, "branch")) ?? "đệ tử"),
     icon: "troops",
     tone: "good",
-    sound: "done",
+    sound: "build_done",
   }),
-  heal_done: (p) => ({ text: text.healDone(num(p, "count")), icon: "wounded", tone: "good", sound: "done" }),
+  heal_done: (p) => ({ text: text.healDone(num(p, "count")), icon: "wounded", tone: "good", sound: "build_done" }),
   hero_joined: (p) => ({ text: `${text.heroJoined(named(heroes, str(p, "hero")) ?? "Một hiệp khách")}.`, icon: "hero", tone: "good", sound: "fanfare" }),
-  hero_level: (p) => ({ text: text.heroLevel(named(heroes, str(p, "hero")) ?? "Hiệp khách", num(p, "level")), icon: "star", tone: "good", sound: "level" }),
+  hero_level: (p) => ({ text: text.heroLevel(named(heroes, str(p, "hero")) ?? "Hiệp khách", num(p, "level")), icon: "star", tone: "good", sound: "reward" }),
   fragment_gained: (p) => {
     const name = named(techniques, str(p, "technique"));
     const have = num(p, "count");
@@ -54,40 +55,43 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   quest_done: (p) => {
     const id = str(p, "id");
     const name = id && questInfo(id).name;
-    return { text: str(p, "kind") === "bounty" ? text.bountyDone(name, num(p, "count")) : text.questDone(name, num(p, "count")), icon: "quest", tone: "good", sound: "done" };
+    return { text: str(p, "kind") === "bounty" ? text.bountyDone(name, num(p, "count")) : text.questDone(name, num(p, "count")), icon: "quest", tone: "good", sound: "build_done" };
   },
   bounty_expired: (p) => {
     const id = str(p, "id");
-    return { text: text.bountyExpired(id && questInfo(id).name), icon: "time", tone: "info", sound: "notice" };
+    return { text: text.bountyExpired(id && questInfo(id).name), icon: "time", tone: "info", sound: "chat" };
   },
   encounter_found: (p) => {
     const id = str(p, "id");
-    return { text: text.encounterFound(id && encounterText(id).title), icon: "activity", tone: "good", sound: "mystery" };
+    return { text: text.encounterFound(id && encounterText(id).title), icon: "activity", tone: "good", sound: "encounter" };
   },
-  boss_soon: (p) => ({ text: text.bossSoon(num(p, "minutes")), icon: "infamy", tone: "info", sound: "drum" }),
-  boss_here: (p) => ({ text: text.bossHere(num(p, "level") && bossText(num(p, "level")!).name), icon: "infamy", tone: "bad", sound: "drum" }),
-  boss_down: (p) => ({ text: text.bossDown(num(p, "count")), icon: "infamy", tone: "good", sound: "victory" }),
-  guild_joined: (p) => ({ text: text.guildJoined(str(p, "name"), str(p, "guild")), icon: "guild", tone: "good", sound: "done" }),
-  guild_kicked: (p) => ({ text: text.guildKicked(str(p, "guild")), icon: "guild", tone: "bad", sound: "notice" }),
-  guild_helped: (p) => ({ text: text.guildHelped(who(p)), icon: "guild", tone: "good", sound: "done" }),
-  rally_started: (p) => ({ text: text.rallyStarted(who(p), str(p, "target")), icon: "rally", tone: "info", sound: "drum" }),
-  rally_cancelled: () => ({ text: text.rallyCancelled, icon: "rally", tone: "info", sound: "notice" }),
-  defense_wave: (p) => ({ text: num(p, "wave") === 0 ? text.defenseStarted(str(p, "host") ?? text.someone) : text.defenseWave(num(p, "wave")), icon: "shield", tone: "bad", sound: "drum" }),
-  defense_end: (p) => ({ text: text.defenseEnd(num(p, "waves"), num(p, "points")), icon: "shield", tone: "good", sound: "victory" }),
-  shield_lost: () => ({ text: text.shieldLost, icon: "shield", tone: "bad", sound: "notice" }),
-  army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "done" }),
-  army_lost: () => ({ text: text.armyLost, icon: "wounded", tone: "bad", sound: "defeat" }),
-  target_gone: () => ({ text: text.targetGone, icon: "info", tone: "info", sound: "notice" }),
+  boss_soon: (p) => ({ text: text.bossSoon(num(p, "minutes")), icon: "infamy", tone: "info", sound: "march" }),
+  boss_here: (p) => ({ text: text.bossHere(num(p, "level") && bossText(num(p, "level")!).name), icon: "infamy", tone: "bad", sound: "march" }),
+  boss_down: (p) => ({ text: text.bossDown(num(p, "count")), icon: "infamy", tone: "good", sound: "win" }),
+  guild_joined: (p) => ({ text: text.guildJoined(str(p, "name"), str(p, "guild")), icon: "guild", tone: "good", sound: "build_done" }),
+  guild_kicked: (p) => ({ text: text.guildKicked(str(p, "guild")), icon: "guild", tone: "bad", sound: "chat" }),
+  guild_helped: (p) => ({ text: text.guildHelped(who(p)), icon: "guild", tone: "good", sound: "build_done" }),
+  rally_started: (p) => ({ text: text.rallyStarted(who(p), str(p, "target")), icon: "rally", tone: "info", sound: "march" }),
+  rally_cancelled: () => ({ text: text.rallyCancelled, icon: "rally", tone: "info", sound: "chat" }),
+  defense_wave: (p) => ({ text: num(p, "wave") === 0 ? text.defenseStarted(str(p, "host") ?? text.someone) : text.defenseWave(num(p, "wave")), icon: "shield", tone: "bad", sound: "march" }),
+  defense_end: (p) => ({ text: text.defenseEnd(num(p, "waves"), num(p, "points")), icon: "shield", tone: "good", sound: "win" }),
+  shield_lost: () => ({ text: text.shieldLost, icon: "shield", tone: "bad", sound: "chat" }),
+  army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "build_done" }),
+  army_lost: () => ({ text: text.armyLost, icon: "wounded", tone: "bad", sound: "loss" }),
+  target_gone: () => ({ text: text.targetGone, icon: "info", tone: "info", sound: "chat" }),
   wanted: (p) => {
     const name = str(p, "name");
-    return { text: name ? text.wantedOther(name) : text.wanted, icon: "infamy", tone: "bad", sound: "alarm" };
+    return { text: name ? text.wantedOther(name) : text.wanted, icon: "infamy", tone: "bad", sound: "alert" };
   },
-  server_message: (p) => ({ text: str(p, "text") ?? text.message, icon: "info", tone: "info", sound: "notice" }),
+  server_message: (p) => ({ text: str(p, "text") ?? text.message, icon: "info", tone: "info", sound: "chat" }),
 };
 
 export const NOTICE_CODES = Object.keys(views) as NoticeCode[];
 
 /** `null` khi máy chủ mới hơn trang và gửi mã chưa biết: im lặng còn hơn hiện câu vô nghĩa. */
 export function noticeView(notice: Notice): NoticeView | null {
-  return Object.hasOwn(views, notice.code) ? views[notice.code](notice.params ?? {}, notice.reward) : null;
+  if (!Object.hasOwn(views, notice.code)) return null;
+  const view = views[notice.code](notice.params ?? {}, notice.reward);
+  // Câu có thể mở đầu bằng tên lấy từ tham số, hoặc chữ thay thế khi thiếu tên.
+  return { ...view, text: view.text.charAt(0).toUpperCase() + view.text.slice(1) };
 }

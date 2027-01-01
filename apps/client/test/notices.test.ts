@@ -1,0 +1,61 @@
+import { expect, test } from "vitest";
+import type { Notice } from "@smtb/protocol";
+import { SOUND_NAMES } from "../src/audio/effects.ts";
+import { NOTICE_CODES, noticeView } from "../src/ui/activities/notice-text.ts";
+
+/** Đúng những tham số máy chủ gửi, ứng với câu người chơi đọc được. */
+const samples: [Notice, RegExp][] = [
+  [{ code: "raided", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
+  [{ code: "army_attacked", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
+  [{ code: "raid_won", params: { victim: "Cô Trúc Am" }, reward: { res: { food: 1_000, silver: 200 } } }, /Cô Trúc Am.*1\.200/],
+  [{ code: "build_done", params: { building: "main_hall", level: 4 } }, /Chính Điện.*4/],
+  [{ code: "train_done", params: { troop: "swift1", count: 30 } }, /30.*Khinh Công/],
+  [{ code: "heal_done", params: { count: 58 } }, /58/],
+  [{ code: "hero_joined", params: { hero: "giac_hai" } }, /Giác Hải/],
+  [{ code: "hero_level", params: { hero: "giac_hai", level: 7 } }, /Giác Hải.*7/],
+  [{ code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 2 } }, /Liên Phong Kiếm.*2/],
+  [{ code: "bounty_expired", params: { id: "b_firewood" } }, /Củi cho mùa mưa/],
+  [{ code: "boss_soon", params: { minutes: 10 } }, /10 phút/],
+  [{ code: "boss_down", params: { level: 5, count: 12 } }, /12/],
+  [{ code: "guild_kicked", params: { guild: "Hắc Kỳ Chúng" } }, /Hắc Kỳ Chúng/],
+  [{ code: "guild_helped", params: { name: "Lạc Nhạn Môn", count: 2 } }, /Lạc Nhạn Môn/],
+  [{ code: "rally_started", params: { name: "Thanh Phong Trại" } }, /Thanh Phong Trại/],
+  [{ code: "defense_wave", params: { wave: 3 } }, /đợt 3/],
+  [{ code: "defense_wave", params: { wave: 0, host: "Thanh Phong Trại" } }, /Thanh Phong Trại.*Thủ Sơn/],
+  [{ code: "defense_end", params: { waves: 6, points: 64 } }, /6 đợt.*64 điểm/],
+  [{ code: "wanted", params: { name: "Ô Thạch Động" } }, /Ô Thạch Động/],
+  [{ code: "server_message", params: { text: "Máy chủ nghỉ 5 phút." } }, /Máy chủ nghỉ 5 phút\./],
+];
+
+test.each(samples)("$code với tham số thật", (notice, expected) => {
+  expect(noticeView(notice)!.text).toMatch(expected);
+});
+
+const clean = (text: string) => {
+  expect(text.length).toBeGreaterThan(8);
+  expect(text).not.toMatch(/undefined|null|NaN|\[object|\b[a-z]+_[a-z]+\b|\s{2,}/);
+  expect(text[0]).toBe(text[0]!.toUpperCase());
+};
+
+test("mã nào cũng thành câu trọn vẹn, kể cả khi thiếu hoặc lạ tham số", () => {
+  expect(NOTICE_CODES).toHaveLength(28);
+  const strange = { id: "khong_co", hero: "ai_do", technique: "la_lam", building: "nha_kho", troop: "ngua", kind: "gi_do", count: "nhieu", level: "cao" };
+  for (const code of NOTICE_CODES) {
+    for (const params of [undefined, {}, strange]) {
+      const view = noticeView({ code, ...(params && { params }) })!;
+      clean(view.text);
+      expect(SOUND_NAMES).toContain(view.sound);
+    }
+  }
+});
+
+test("nhiều việc xong cùng lúc thì gộp vào một câu", () => {
+  const text = (count: number) => noticeView({ code: "quest_done", params: { kind: "main", id: "khong_co", count } })!.text;
+  expect(text(1)).not.toMatch(/việc nữa/);
+  expect(text(3)).toMatch(/và 2 việc nữa/);
+});
+
+test("mã chưa biết của máy chủ mới hơn thì im lặng", () => {
+  expect(noticeView({ code: "chua_co" as never })).toBeNull();
+  expect(noticeView({ code: "toString" as never })).toBeNull();
+});

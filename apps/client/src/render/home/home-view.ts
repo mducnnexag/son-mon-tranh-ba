@@ -148,8 +148,8 @@ export class HomeView implements SceneView {
     this.#portrait = width / height < 0.85;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    // Trên điện thoại, thanh tài nguyên, việc đang chờ và hàng đợi chiếm gần một phần ba phía trên.
-    const fit = this.#portrait ? fitMountain(width / height, farPitch(true), 0.315, 0.125) : fitMountain(width / height, farPitch(false), 0.1, 0.12);
+    // Trên điện thoại, thanh tài nguyên và việc đang chờ chiếm gần một phần ba phía trên, hàng đợi và thanh chuyển mục chiếm phía dưới.
+    const fit = this.#portrait ? fitMountain(width / height, farPitch(true), 0.315, 0.16) : fitMountain(width / height, farPitch(false), 0.1, 0.12);
     this.#range = { near: NEAREST, far: fit.distance };
     this.#lower = fit.shift * height;
     this.#pose = clampPose(full ? { ...this.#pose, distance: this.#range.far } : this.#pose, this.#range);
