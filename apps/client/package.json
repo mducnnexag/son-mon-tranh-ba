@@ -1,0 +1,22 @@
+{
+  "name": "@smtb/client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@preact/signals": "2.12.0",
+    "@smtb/config": "*",
+    "@smtb/protocol": "*",
+    "@smtb/sim": "*",
+    "preact": "11.3.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "vite": "8.4.6"
+  }
+}

@@ -425,13 +425,13 @@ Ghi sự kiện vào `analytics_events`, chỉ gắn mã người chơi, không 
 
 ## 13. Các mốc
 
-Năm mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình thiết kế. Chưa đạt điều kiện thì chưa sang mốc sau.
+Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình thiết kế. Chưa đạt điều kiện thì chưa sang mốc sau.
 
 | Mốc | Làm gì | Đạt khi |
 | --- | --- | --- |
 | **M0. Khung** | Repo, CI, kết nối hai phía, triển khai thử | Mở link trên điện thoại, thấy mặt đất 3D và giờ thế giới chạy đúng |
 | **M1. Bản đồ sống** | Địa hình, camera, hành quân, vùng nhìn, bot | Qua bài thử tải ở mục 10 và đạt fps mục tiêu trên máy thật |
-| **M2. Xây và luyện** | 8 công trình, luyện quân, thu thập, sơn tặc, lưu trữ | Chơi một mình từ cấp 1 lên 5; tắt ngang máy chủ không mất quá 1 giây |
+| **M2. Xây và luyện** | Đăng nhập bằng mã mời, 8 công trình, luyện quân, thu thập, sơn tặc, lưu trữ | Chơi một mình từ cấp 1 lên 5; tắt ngang máy chủ không mất quá 1 giây |
 | **M3. Cướp và học** | Đánh người chơi, tàn quyển, võ công, chữa thương, ác danh, khiên, báo cáo trận | Luồng chính ở mục 10 chạy trọn; 5 người trong nhóm chơi đủ vòng |
 | **M4. Bang hội** | Bang, chat, tiếp viện, tập kết | Hai bang đánh nhau một buổi không có lỗi chặn |
 | **M5. Thử 20 người** | Hướng dẫn mở đầu, đo lường, sửa lỗi, khảo sát | 20 người ngoài nhóm chơi 3 ngày và phần lớn muốn chơi tiếp |
