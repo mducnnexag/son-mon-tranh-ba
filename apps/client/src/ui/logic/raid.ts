@@ -25,6 +25,9 @@ export function raidOutlook(
   return { loot, share: loot * raid.share, fragment: tier.fragment, infamy: theirs.wanted ? 0 : Math.round(infamy), tier: (["fair", "weak", "bully"] as const)[index]! };
 }
 
+/** Lực chiến gấp chừng này thì một mình khó thắng, nên rủ thêm người. */
+export const STRONG = 1.2;
+
 /** So sức một đạo với đối thủ. Chỉ để tham khảo, khắc chế và tuyệt kỹ còn làm đổi kết quả. */
 export function odds(mine: number, theirs: number): "easy" | "even" | "hard" {
   const ratio = mine / Math.max(1, theirs);

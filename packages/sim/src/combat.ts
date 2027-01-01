@@ -265,8 +265,15 @@ const DEATH_STEP = 0.569_840_290_998_1;
 const HEAL_STEP = 0.618_033_988_749_9;
 
 /** Trừ quân, chia thành bị thương và tử vong. Trả về tổng số mất. */
-function applyLosses({ side, incoming }: Unit, second: number): number {
-  const deadShare = 1 - (side.home ? config.woundedHome : config.woundedField);
+function applyLosses({ side, incoming, from }: Unit, second: number): number {
+  let total = 0;
+  let gentle = 0;
+  for (const [attacker, amount] of from) {
+    total += amount;
+    if (attacker.side.gentle) gentle += amount;
+  }
+  const spared = total > 0 ? gentle / total : 0;
+  const deadShare = (1 - (side.home ? config.woundedHome : config.woundedField)) * (1 - spared);
   let removed = 0;
   TROOPS.forEach((id, i) => {
     const present = side.troops[id] ?? 0;
@@ -279,7 +286,15 @@ function applyLosses({ side, incoming }: Unit, second: number): number {
     side.wounded[id] = (side.wounded[id] ?? 0) + loss - dead;
     removed += loss;
   });
+  if (spared > 0) side.fight.stunned = (side.fight.stunned ?? 0) + removed * spared;
   return removed;
+}
+
+/** Hết trận với ma đầu: phần lớn người bị đánh ngã đứng dậy, trở lại hàng ngũ. */
+export function standUp(side: { troops: Troops; wounded: Troops; fight?: FightState }): void {
+  const stunned = side.fight?.stunned ?? 0;
+  const wounded = countTroops(side.wounded);
+  if (stunned > 0 && wounded > 0) recoverWounded(side, (stunned * config.bossStandUp) / wounded);
 }
 
 /** Đưa tối đa `amount` người bị thương trở lại hàng ngũ, không vượt quân số lúc vào trận. */

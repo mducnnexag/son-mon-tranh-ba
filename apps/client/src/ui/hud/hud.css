@@ -448,6 +448,30 @@
   background: none;
   border: 0;
 }
+.minimap-find {
+  position: absolute;
+  bottom: -40px;
+  left: -2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px 0 7px;
+  font: 600 0.8125rem/1 var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.minimap-find::before {
+  content: "";
+  position: absolute;
+  inset: -5px -3px;
+}
+.minimap-find .icon {
+  width: 18px;
+  height: 18px;
+}
 .minimap-home .icon {
   width: 34px;
   height: 34px;
@@ -705,6 +729,11 @@
     justify-self: start;
     width: 190px;
     margin: 0 20px 16px 16px;
+  }
+  .minimap-find {
+    bottom: auto;
+    top: -14px;
+    left: -6px;
   }
   .minimap-home {
     right: -10px;

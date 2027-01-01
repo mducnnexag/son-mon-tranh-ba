@@ -20,6 +20,8 @@ export type Panel =
   | { kind: "guild" }
   | { kind: "reports"; id?: string }
   | { kind: "ranking" }
+  /** Tìm đối thủ vừa sức để cướp. */
+  | { kind: "find" }
   | { kind: "profile"; player: string }
   | { kind: "settings" };
 export const panel = signal<Panel | null>(null);

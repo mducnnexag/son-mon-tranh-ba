@@ -8,8 +8,13 @@ test("tìm đối thủ, do thám, cướp sơn môn, được mảnh tàn quy�
   // Hai lần cướp trước không được mảnh nào, nên theo luật lần này chắc chắn được.
   robber.state.raidMisses = 2;
 
-  await test.step("tìm trên bảng xếp hạng, tới nơi, do thám", async () => {
-    await robber.find("Bạch Vân");
+  await test.step("tìm đối thủ vừa sức, tới nơi, do thám", async () => {
+    await robber.click("toggle-scene");
+    await robber.click("find-foe");
+    // Đang theo dõi võ công Hoa Sơn nên bảng mở sẵn phái đó và nói rõ mảnh nào có thể rơi.
+    await expect(robber.tid(`foe-${victim.id}`)).toContainText("Liên Phong Kiếm");
+    await robber.click(`foe-${victim.id}`);
+    await expect(robber.tid("selection")).toContainText("Bạch Vân");
     await expect(robber.tid("raid-outlook")).toBeVisible();
     await robber.click("act-scout");
     await expect.poll(() => robber.armies.length).toBe(1);
@@ -41,8 +46,8 @@ test("tìm đối thủ, do thám, cướp sơn môn, được mảnh tàn quy�
 
     await robber.open("reports");
     await robber.click(`report-${server.world.reports.list(robber.id)[0]!.id}`);
-    await expect(robber.tid("report")).toContainText("Liên Phong Kiếm");
-    await robber.click("close");
+    await expect(robber.tid("report-gains")).toContainText("Liên Phong Kiếm");
+    await expect(robber.tid("report-gains")).toContainText("3/3");
     await victim.open("reports");
     await victim.click(`report-${server.world.reports.list(victim.id)[0]!.id}`);
     await expect(victim.tid("report")).toContainText("Lâm Phong");
@@ -50,7 +55,7 @@ test("tìm đối thủ, do thám, cướp sơn môn, được mảnh tàn quy�
   });
 
   await test.step("đủ ba mảnh thì tham ngộ, gắn cho hiệp khách", async () => {
-    await robber.open("library");
+    await robber.click("report-study");
     await robber.click("technique-lien_phong_kiem");
     await robber.click("learn-lien_phong_kiem");
     await robber.tid("technique-learned").getByRole("button", { name: "Gắn võ công" }).click();

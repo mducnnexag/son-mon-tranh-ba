@@ -2,6 +2,7 @@ import { panel } from "../../state/ui.ts";
 import { ArmyPanel } from "./ArmyPanel.tsx";
 import { BagPanel } from "./BagPanel.tsx";
 import { BuildingPanel } from "./BuildingPanel.tsx";
+import { FindPanel } from "./FindPanel.tsx";
 import { HeroesPanel } from "./HeroesPanel.tsx";
 import { LibraryPanel } from "./LibraryPanel.tsx";
 import { SettingsPanel } from "./SettingsPanel.tsx";
@@ -15,6 +16,8 @@ export function Panels() {
       return <ArmyPanel key={`${open.mode}:${"id" in open.target ? open.target.id : ""}`} target={open.target} mode={open.mode} />;
     case "building":
       return <BuildingPanel key={open.building} building={open.building} />;
+    case "find":
+      return <FindPanel />;
     case "heroes":
       return <HeroesPanel />;
     case "library":

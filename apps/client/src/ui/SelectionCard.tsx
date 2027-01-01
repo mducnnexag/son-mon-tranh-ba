@@ -13,7 +13,7 @@ import { ago, Bar, Button, compact, Countdown, Cost, Crest, duration, full, Hero
 import { armyRelation, objectOf, placeOf, relationOf, routeFrom, type Relation } from "./land.ts";
 import { banditPower, headcount, lastScout } from "./logic/foes.ts";
 import { marchSeconds, nodeCapacity, scoutSeconds, total } from "./logic/march.ts";
-import { odds, raidOutlook } from "./logic/raid.ts";
+import { odds, raidOutlook, STRONG } from "./logic/raid.ts";
 import { playSound } from "./sound.ts";
 import "./selection.css";
 
@@ -28,6 +28,7 @@ const words = {
   boss: "Ma Đầu",
   bossLeaves: "Rời đi sau",
   bossAbout: "Nhiều bang cùng đánh mới hạ nổi",
+  bossMercy: "Chỉ đánh ngã, không giết ai. Cứ mạnh dạn ra tay.",
   post: "Trạm tiêu cục",
   postLeft: (n: number) => (n > 0 ? `Hôm nay còn ${n} chuyến` : "Hôm nay đã hết chuyến"),
   postAbout: "Áp tiêu tới đây để lĩnh ngân lượng. Coi chừng người chặn đường.",
@@ -43,6 +44,7 @@ const words = {
   burning: "Đang giao chiến",
   outlook: {
     fair: "Xứng tay",
+    strong: "Lực chiến cao hơn bạn",
     weak: "Lực chiến kém bạn",
     bully: "Lực chiến kém bạn quá xa",
   },
@@ -151,6 +153,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
     return view;
   }
   const outlook = raidOutlook({ level: player.buildings.main_hall, power: player.power, sect: player.sect }, s);
+  const mood = outlook.tier === "fair" && s.power > player.power * STRONG ? "strong" : outlook.tier;
   const scouted = lastScout(reports.value, s);
   view.body = (
     <>
@@ -173,8 +176,8 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
           )}
         </p>
       )}
-      <p class="verdict" data-odds={outlook.tier === "fair" ? "easy" : outlook.tier === "weak" ? "even" : "hard"} data-testid="raid-outlook">
-        <b>{words.outlook[outlook.tier]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
+      <p class="verdict" data-odds={mood === "fair" ? "easy" : mood === "bully" ? "hard" : "even"} data-testid="raid-outlook">
+        <b>{words.outlook[mood]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
       {!scouted && !shielded && (
         <p class="intel">
@@ -312,7 +315,12 @@ function bossCard(target: Target, boss: MapObject & { kind: "boss" }): View {
     title: words.boss,
     sub: words.bossAbout,
     facts: [[words.level, boss.level], [words.bossLeaves, <Countdown until={boss.endsAt} />], road(target)],
-    body: <Bar value={boss.hp / boss.maxHp} color="var(--son-light)" label={`${full(boss.hp)} / ${compact(boss.maxHp)}`} />,
+    body: (
+      <>
+        <Bar value={boss.hp / boss.maxHp} color="var(--son-light)" label={`${full(boss.hp)} / ${compact(boss.maxHp)}`} />
+        <p>{words.bossMercy}</p>
+      </>
+    ),
     actions: [{ id: "attack", label: words.attack, icon: "attack", main: true, onClick: send(target, "attack") }, ...rallyAction(target)],
   };
 }

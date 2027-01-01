@@ -15,6 +15,7 @@ import {
 } from "@smtb/config";
 import type { ArmyMode, NoticeCode, Target } from "@smtb/protocol";
 import { engage, joinDefense, leaveFight } from "./battles.ts";
+import { standUp } from "./combat.ts";
 import type { Army, Player, WorldObject } from "./contract.ts";
 import { admitWounded } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
@@ -447,6 +448,7 @@ export function sendHome(game: Game, army: Army): void {
   const from = locate(army, game.now);
   army.target = null;
   army.state = "return";
+  standUp(army);
   delete army.fight;
   delete army.escort;
   const back = plot(game, army, from, army.home, 0, true);
@@ -505,6 +507,7 @@ export function continueMarch(game: Game, army: Army): void {
   const target = army.target!;
   const to = targetPoint(game, target);
   const course = to && plot(game, army, locate(army, game.now), to, stopDistance(army, target));
+  standUp(army);
   delete army.fight;
   if (!course) return abandonTarget(game, army);
   army.state = "march";

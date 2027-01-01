@@ -137,6 +137,8 @@ export type FightState = {
   morale?: boolean;
   /** Lực chiến người thủ ÷ người công, khi đánh sơn môn. */
   ratio?: number;
+  /** Số người bị bên `gentle` đánh ngã trong trận này. */
+  stunned?: number;
   /** Quân số, số bị thương và tử vong đã có từ trước, để báo cáo chỉ tính riêng trận này. */
   entered?: { troops: Troops; wounded: number; dead: number };
 };
@@ -278,6 +280,8 @@ export type Combatant = {
   gathering: boolean;
   /** Đang hưởng luật tạm của Hoa Sơn. */
   morale: boolean;
+  /** Ma đầu: chỉ đánh ngã, không giết. */
+  gentle?: boolean;
   extra?: Modifiers;
 };
 

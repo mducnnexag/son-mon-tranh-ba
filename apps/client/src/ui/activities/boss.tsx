@@ -51,6 +51,7 @@ export function Boss({ player }: { player: PlayerView }) {
         </>
       )}
       <p>{text.hint}</p>
+      <p class="card">{text.mercy}</p>
       <h3 class="rule">{text.damage}</h3>
       <BoardRows board="boss" limit={10} empty={text.noDamage} />
       <h3 class="rule">{text.everyone}</h3>

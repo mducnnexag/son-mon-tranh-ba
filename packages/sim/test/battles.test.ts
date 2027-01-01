@@ -236,3 +236,31 @@ describe("áp tiêu và quân máy", () => {
     expect(game.state.world.sieges).toEqual({});
   });
 });
+
+describe("Ma Đầu chỉ đánh ngã", () => {
+  test("cả đạo tan mà không ai chết, chín phần mười tự đứng dậy theo về", () => {
+    join(game, "a", "thieu_lam", 20, 20, { level: 5, troops: { guard1: 1_000 } });
+    const boss = game.spawnBoss({ level: 6, hp: 1e6, endsAt: HOUR, near: { x: 26, y: 20 } });
+    run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 1_000 }, target: { kind: "boss", id: boss }, mode: "attack" });
+    until(game, () => [...game.state.armies.values()].some((a) => a.state === "return"));
+    const [back] = [...game.state.armies.values()];
+    expect(count(back!.dead)).toBe(0);
+    expect(count(back!.troops)).toBe(900);
+    expect(count(back!.wounded)).toBe(100);
+    until(game, () => game.state.armies.size === 0);
+    expect(count(game.player("a").troops)).toBe(900);
+    expect(count(game.player("a").wounded)).toBe(100);
+  });
+
+  test("gọi về giữa trận cũng vậy", () => {
+    join(game, "a", "thieu_lam", 20, 20, { level: 5, troops: { guard1: 1_000 } });
+    const boss = game.spawnBoss({ level: 3, hp: 1e6, endsAt: HOUR, near: { x: 26, y: 20 } });
+    run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 1_000 }, target: { kind: "boss", id: boss }, mode: "attack" });
+    const only = () => [...game.state.armies.values()][0]!;
+    until(game, () => only().state === "fight" && count(only().troops) < 700);
+    run(game, "a", "army.recall", { army: only().id });
+    expect(count(only().dead)).toBe(0);
+    expect(count(only().troops)).toBeGreaterThan(900);
+    expect(count(only().troops) + count(only().wounded)).toBe(1_000);
+  });
+});

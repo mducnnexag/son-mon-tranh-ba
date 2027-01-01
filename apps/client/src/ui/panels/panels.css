@@ -781,3 +781,66 @@
   text-align: right;
   color: var(--dong-dark);
 }
+
+/* ── Tìm đối thủ ── */
+.find-sects {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.find-sects button {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 5px 2px;
+  font: 600 0.8125rem/1.2 var(--font);
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.find-sects button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--dong) 24%, var(--paper));
+  border-color: var(--ink);
+}
+.find-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.find-list li + li {
+  border-top: 1px dashed var(--line);
+}
+.find-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 2px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.find-list button > .grow {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.find-list small {
+  color: var(--ink-2);
+}
+.find-list small[data-tone="good"] {
+  font-weight: 600;
+  color: var(--dong-dark, var(--dong));
+}
+.find-list small[data-tone="bad"] {
+  color: var(--son-dark);
+}

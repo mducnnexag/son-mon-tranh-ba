@@ -22,6 +22,8 @@ export const combat = {
   /** Phần bị thương trong số quân mất, còn lại là tử vong. */
   woundedHome: 0.95,
   woundedField: 0.85,
+  /** Ma Đầu chỉ đánh ngã, không giết ai. Hết trận, phần này của số người ngã tự đứng dậy theo quân về. */
+  bossStandUp: 0.9,
   /** Luật tạm của Hoa Sơn. */
   hoaSonMorale: 0.1,
   hoaSonMoraleMs: 10 * 60_000,

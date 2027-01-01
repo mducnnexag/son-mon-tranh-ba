@@ -204,6 +204,7 @@ Tiêu chí "không nhánh nào thắng quá 55%" đã đạt. Hai chỗ cần th
 | --- | --- | --- |
 | Giữ sơn môn | 95% | 5% |
 | Đánh ngoài bản đồ | 85% | 15% |
+| Đánh Ma Đầu | 100%, hết trận 90% số này đứng dậy ngay | 0% |
 
 Dược Lư chứa 500 người mỗi cấp. Phần vượt sức chứa bị mất nếu đánh xa nhà, nhưng không mất nếu đang giữ nhà.
 
@@ -267,7 +268,7 @@ Mỗi ngày giang hồ dài 24 giờ thế giới. Lượt chơi, nhiệm vụ n
 | Hoạt động | Cách chạy |
 | --- | --- |
 | **Kỳ Ngộ** | Sau khi diệt sơn tặc, thu thập hoặc do thám, có xác suất gặp một tình huống với 2–3 lựa chọn. Chọn thiện hay ác làm đổi ác danh |
-| **Ma Đầu** | Ba lần mỗi ngày, một ma đầu xuất hiện trên bản đồ trong 45 phút. Ai cũng đánh được, thưởng theo sát thương |
+| **Ma Đầu** | Ba lần mỗi ngày, một ma đầu xuất hiện trên bản đồ trong 45 phút. Ai cũng đánh được, thưởng theo sát thương. Ma đầu chỉ đánh ngã: không ai chết, 90% người ngã tự đứng dậy theo quân về |
 | **Lôi Đài** | 5 lượt mỗi ngày. Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn thế Công, Thủ hoặc Phá. Thắng người hạng trên thì đổi hạng |
 | **Hành Tẩu Giang Hồ** | 3 chương, mỗi chương 8 ải. Đạt 3 sao thì được quét lại |
 | **Bí Cảnh** | 2 lượt mỗi ngày, 12 tầng. Thắng mỗi tầng chọn 1 trong 3 phúc duyên. Không tốn quân thật |

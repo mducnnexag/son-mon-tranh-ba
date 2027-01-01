@@ -70,6 +70,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   boss_here: (p) => ({ text: text.bossHere(num(p, "level") && bossText(num(p, "level")!).name), icon: "infamy", tone: "bad", sound: "march" }),
   boss_down: (p) => ({ text: text.bossDown(num(p, "count")), icon: "infamy", tone: "good", sound: "win" }),
   guild_joined: (p) => ({ text: text.guildJoined(str(p, "name"), str(p, "guild")), icon: "guild", tone: "good", sound: "build_done" }),
+  guild_role: (p) => ({ text: text.guildRole(str(p, "role") ?? "member"), icon: "guild", tone: str(p, "role") === "member" ? "info" : "good", sound: "build_done" }),
   guild_kicked: (p) => ({ text: text.guildKicked(str(p, "guild")), icon: "guild", tone: "bad", sound: "chat" }),
   guild_helped: (p) => ({ text: text.guildHelped(who(p)), icon: "guild", tone: "good", sound: "build_done" }),
   rally_started: (p) => ({ text: text.rallyStarted(who(p), str(p, "target")), icon: "rally", tone: "info", sound: "march" }),
@@ -78,7 +79,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   defense_end: (p) => ({ text: text.defenseEnd(num(p, "waves"), num(p, "points")), icon: "shield", tone: "good", sound: "win" }),
   shield_lost: () => ({ text: text.shieldLost, icon: "shield", tone: "bad", sound: "chat" }),
   army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "build_done" }),
-  army_lost: () => ({ text: text.armyLost, icon: "wounded", tone: "bad", sound: "loss" }),
+  army_lost: (p) => ({ text: p?.boss ? text.armyStunned : text.armyLost, icon: "wounded", tone: "bad", sound: "loss" }),
   target_gone: () => ({ text: text.targetGone, icon: "info", tone: "info", sound: "chat" }),
   wanted: (p) => {
     const name = str(p, "name");

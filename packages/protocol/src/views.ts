@@ -324,6 +324,7 @@ export type NoticeCode =
   | "boss_down"
   | "guild_joined"
   | "guild_kicked"
+  | "guild_role"
   | "guild_helped"
   | "rally_started"
   | "rally_cancelled"

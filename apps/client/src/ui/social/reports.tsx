@@ -1,7 +1,7 @@
 /** Chiến báo: danh sách và chi tiết từng loại tin. */
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { RESOURCES, type Resources, type Troops, TROOPS } from "@smtb/config";
+import { RESOURCES, type Resources, technique as rules, type Troops, TROOPS } from "@smtb/config";
 import type { ReportBody, ReportPlace, ReportView, SideReport, Target } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
 import { contests, foeName, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
@@ -280,6 +280,8 @@ function BattleReport({ report: r }: { report: Battle }) {
   const foeTitle = foeName(r.foe.name) || placeName(r.place);
   const foe = [...strongholds.values()].find((s) => s.name === r.foe.name && s.id !== me.value?.id);
   const gains = won || r.role === "attack" ? lootOf({ res: r.loot, xp: r.xp }) : [];
+  // Đã tham ngộ rồi thì thôi nhắc gom đủ mảnh.
+  const pieces = r.fragment && me.value && !me.value.learned.includes(r.fragment) ? (me.value.fragments[r.fragment] ?? 0) : null;
   const target: Target | null =
     r.place.kind === "stronghold" && foe && !home
       ? { kind: "stronghold", id: foe.id }
@@ -293,6 +295,18 @@ function BattleReport({ report: r }: { report: Battle }) {
           {text.replay}
         </Button>
       </div>
+      {(gains.length > 0 || r.fragment) && won && (
+        <section class="stack" data-testid="report-gains">
+          <h3 class="rule">{text.gains}</h3>
+          <LootGrid loot={[...(r.fragment ? [{ key: "fragment", icon: "fragment" as const, tone: "var(--cham)", amount: "1", name: text.fragment(techniques[r.fragment].name) }] : []), ...gains]} />
+          {pieces !== null && <p>{text.pieces(pieces, rules.fragmentsNeeded)}</p>}
+          {pieces !== null && pieces >= rules.fragmentsNeeded && (
+            <Button kind="gold" icon="book" onClick={() => (panel.value = { kind: "library" })} testid="report-study">
+              {text.study}
+            </Button>
+          )}
+        </section>
+      )}
       <div class="b-versus">
         <SideCard side={r.me} mine fallback="" />
         <SideCard side={r.foe} fallback={foeTitle} />
@@ -321,12 +335,6 @@ function BattleReport({ report: r }: { report: Battle }) {
 
       <BattleChart log={r.log} me={r.me} foe={r.foe} />
 
-      {(gains.length > 0 || r.fragment) && won && (
-        <>
-          <h3 class="rule">{text.gains}</h3>
-          <LootGrid loot={[...gains, ...(r.fragment ? [{ key: "fragment", icon: "fragment" as const, tone: "var(--cham)", amount: "1", name: text.fragment(techniques[r.fragment].name) }] : [])]} />
-        </>
-      )}
       {!won && home && some(r.loot) && (
         <>
           <h3 class="rule">{text.lostLoot}</h3>

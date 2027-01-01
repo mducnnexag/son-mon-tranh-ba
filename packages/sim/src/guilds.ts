@@ -70,6 +70,7 @@ export const guildCommands: Commands = {
     if (target.role === role) fail("nothing_to_do");
     if (role === "leader") actor.role = "deputy";
     target.role = role;
+    game.notify(id, { code: "guild_role", params: { role } });
     game.touchGuild(guild.id);
     return null;
   },

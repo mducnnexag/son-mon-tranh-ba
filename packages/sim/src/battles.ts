@@ -15,7 +15,7 @@ import {
   stopGathering,
   touchTarget,
 } from "./armies.ts";
-import { isBehind, newFight, recoverWounded, stepCombat, unitTick } from "./combat.ts";
+import { isBehind, newFight, recoverWounded, standUp, stepCombat, unitTick } from "./combat.ts";
 import type { Army, Combatant, FightState, Player, WorldObject } from "./contract.ts";
 import type { Game } from "./game.ts";
 import { heroModifiers } from "./modifiers.ts";
@@ -232,6 +232,7 @@ function objectUnit(object: Foe, attacker: Unit | null): Unit {
       wall: 0,
       gathering: false,
       morale: false,
+      gentle: boss,
       extra: leaderless(object.kind === "boss" ? object.level : banditSpec(object.level).heroLevel),
     },
   };
@@ -494,7 +495,8 @@ function rout(game: Game, unit: Unit, fronts: readonly Front[]): void {
 function fallApart(game: Game, army: Army): void {
   if (army.mode === "rally") for (const id of participants(army)) game.emit({ type: "rally", player: id, won: false });
   endTag(game, army, false);
-  for (const id of participants(army)) game.notify(id, { code: "army_lost" });
+  const stunned = (army.fight?.stunned ?? 0) > 0;
+  for (const id of participants(army)) game.notify(id, { code: "army_lost", ...(stunned && { params: { boss: 1 } }) });
   if (army.gatherAt !== null) stopGathering(game, army);
   army.cargo = { food: 0, wood: 0, iron: 0, silver: 0 };
   if (army.mode === "reinforce" && army.target?.kind === "stronghold") {
@@ -532,6 +534,7 @@ function resume(game: Game, army: Army): void {
   for (const id of participants(army)) game.touch(id, "power", "heroes");
   const host = army.target?.kind === "stronghold" ? game.state.players.get(army.target.id) : undefined;
   const stationed = host !== undefined && isStationedAt(army, host);
+  standUp(army);
   delete army.fight;
   if (army.gatherAt !== null) {
     startGathering(game, army);
@@ -601,6 +604,7 @@ export function leaveFight(game: Game, army: Army): void {
   else {
     if (army.mode === "rally") for (const id of participants(army)) game.emit({ type: "rally", player: id, won: false });
     endTag(game, army, false);
+    standUp(army);
     delete army.fight;
     army.state = "return";
   }

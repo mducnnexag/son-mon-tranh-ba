@@ -20,6 +20,9 @@ const samples: [Notice, RegExp][] = [
   [{ code: "boss_soon", params: { minutes: 10 } }, /10 phút/],
   [{ code: "boss_down", params: { level: 5, count: 12 } }, /12/],
   [{ code: "guild_kicked", params: { guild: "Hắc Kỳ Chúng" } }, /Hắc Kỳ Chúng/],
+  [{ code: "guild_role", params: { role: "deputy" } }, /phong làm phó bang chủ/],
+  [{ code: "guild_role", params: { role: "member" } }, /bang chúng/],
+  [{ code: "army_lost", params: { boss: 1 } }, /Không ai chết/],
   [{ code: "guild_helped", params: { name: "Lạc Nhạn Môn", count: 2 } }, /Lạc Nhạn Môn/],
   [{ code: "rally_started", params: { name: "Thanh Phong Trại", target: "Cô Trúc Am" } }, /Thanh Phong Trại.*Cô Trúc Am/],
   [{ code: "defense_wave", params: { wave: 3 } }, /đợt 3/],
@@ -40,7 +43,7 @@ const clean = (text: string) => {
 };
 
 test("mã nào cũng thành câu trọn vẹn, kể cả khi thiếu hoặc lạ tham số", () => {
-  expect(NOTICE_CODES).toHaveLength(29);
+  expect(NOTICE_CODES).toHaveLength(30);
   const strange = { id: "khong_co", hero: "ai_do", technique: "la_lam", building: "nha_kho", troop: "ngua", kind: "gi_do", count: "nhieu", level: "cao" };
   for (const code of NOTICE_CODES) {
     for (const params of [undefined, {}, strange]) {

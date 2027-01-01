@@ -118,6 +118,20 @@ type Seeker = Pick<PlayerView, "id" | "x" | "y" | "power" | "troops" | "armySize
 /** Đông gấp đôi toán cướp thì thắng mà không hao bao nhiêu. */
 const comfortable = (level: number) => bandit(level).troops * 2;
 
+/** Sơn môn cướp được, xếp từ hợp nhất: gần, vừa sức, đúng phái đang cần tàn quyển. */
+export function rankFoes(me: Pick<Seeker, "id" | "x" | "y" | "power">, all: Iterable<StrongholdView>, options: { guildTag: string | null; now: number; sect?: SectId | null }): { foe: StrongholdView; far: number }[] {
+  const scored: { foe: StrongholdView; far: number; score: number }[] = [];
+  for (const foe of all) {
+    if (foe.id === me.id || foe.shieldUntil > options.now || (foe.guild && foe.guild === options.guildTag)) continue;
+    const ratio = foe.power / Math.max(1, me.power);
+    // Dưới 0,8 thì mất phần thưởng và tăng ác danh, trên 1,2 thì dễ thua.
+    const fit = ratio < 0.8 ? (0.8 - ratio) * 60 : Math.max(0, ratio - 1.2) * 40;
+    const far = Math.hypot(foe.x - me.x, foe.y - me.y);
+    scored.push({ foe, far, score: far + fit + (options.sect && foe.sect !== options.sect ? 60 : 0) });
+  }
+  return scored.sort((a, b) => a.score - b.score || (a.foe.id < b.foe.id ? -1 : 1));
+}
+
 /** Mục tiêu hợp nhất cho nhiệm vụ: gần, và vừa sức. */
 export function findTarget(
   search: Search,
@@ -143,15 +157,10 @@ export function findTarget(
       for (const o of world.objects)
         if (o.kind === "node" && !o.by && o.left > 0 && (!search.resource || o.resource === search.resource)) offer(far(o.x, o.y) - o.level, { kind: "node", id: o.id }, o.x, o.y);
       break;
-    case "stronghold":
-      for (const s of world.strongholds) {
-        if (s.id === me.id || s.shieldUntil > world.now || (s.guild && s.guild === world.guildTag)) continue;
-        const ratio = s.power / Math.max(1, me.power);
-        // Dưới 0,8 thì mất phần thưởng và tăng ác danh, trên 1,2 thì dễ thua.
-        const fit = ratio < 0.8 ? (0.8 - ratio) * 60 : Math.max(0, ratio - 1.2) * 40;
-        offer(far(s.x, s.y) + fit + (search.sect && s.sect !== search.sect ? 60 : 0), { kind: "stronghold", id: s.id }, s.x, s.y);
-      }
-      break;
+    case "stronghold": {
+      const first = rankFoes(me, world.strongholds, { ...world, sect: search.sect })[0]?.foe;
+      return first ? { target: { kind: "stronghold", id: first.id }, x: first.x, y: first.y } : null;
+    }
     case "ally":
       for (const s of world.strongholds) if (s.id !== me.id && s.guild && s.guild === world.guildTag) offer(far(s.x, s.y) - (s.underAttack ? 1_000 : 0), { kind: "stronghold", id: s.id }, s.x, s.y);
       break;

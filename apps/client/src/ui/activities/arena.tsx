@@ -177,7 +177,7 @@ function Duelist({ hero, stance, score, max, side, beat, won }: { hero: HeroId |
       {hero ? <HeroPortrait hero={hero} size={120} /> : <span class="b-lane-empty">{text.absent}</span>}
       <b class="clip">{hero ? heroText[hero].name : "—"}</b>
       <span class="b-flip" data-open={beat >= 1 || undefined}>
-        {beat >= 1 ? <Stance id={stance} /> : "?"}
+        {beat < 1 ? "?" : hero ? <Stance id={stance} /> : "—"}
       </span>
       <span class="b-power">
         <i style={{ width: beat >= 2 ? `${(score / max) * 100}%` : 0 }} />
@@ -239,6 +239,8 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
           <p class="b-duel-call" data-show={beat >= 1 || undefined}>
             {beat >= 3 ? (
               <Stamp small text={current.won ? text.win : text.lose} tone={current.won ? "var(--son)" : "var(--ink)"} />
+            ) : !current.mine || !current.theirs ? (
+              text.noShow(!current.mine)
             ) : edge === 0 ? (
               text.even
             ) : (
@@ -261,11 +263,11 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
             {result.rounds.map((r, i) => (
               <li key={i} data-won={r.won}>
                 <small>{text.round(i + 1)}</small>
-                <Stance id={r.myStance} />
+                {r.mine ? <Stance id={r.myStance} /> : <small>{text.absent}</small>}
                 <b class="num">{Math.round(r.myScore)}</b>
                 <Icon name={r.won ? "check" : "close"} label={r.won ? text.win : text.lose} />
                 <b class="num">{Math.round(r.theirScore)}</b>
-                <Stance id={r.theirStance} />
+                {r.theirs ? <Stance id={r.theirStance} /> : <small>{text.absent}</small>}
               </li>
             ))}
           </ol>

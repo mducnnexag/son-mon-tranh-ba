@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "preact/hooks";
 import { Ground, type Terrain } from "@smtb/sim/shared";
 import { activity, me, strongholds, strongholdsRev, world } from "../../state/game.ts";
-import { cameraAt, cameraTo } from "../../state/ui.ts";
+import { cameraAt, cameraTo, panel, selection } from "../../state/ui.ts";
 import { Icon } from "../kit/index.tsx";
 import { getTerrain, myArmies, placeOf, relationOf, type Relation } from "../land.ts";
 import { playSound } from "../sound.ts";
 
-const words = { map: "Bản đồ nhỏ. Chạm để tới chỗ đó.", home: "Về chỗ sơn môn của mình" };
+const words = { map: "Bản đồ nhỏ. Chạm để tới chỗ đó.", home: "Về chỗ sơn môn của mình", find: "Tìm", findHint: "Tìm đối thủ vừa sức" };
 /** Cạnh của lớp vẽ, tính bằng điểm ảnh. Hiện nhỏ hơn nên nét vẫn mịn trên màn hình dày điểm. */
 const PIXELS = 360;
 
@@ -120,6 +120,9 @@ export function Minimap() {
       >
         <canvas ref={land} />
         <canvas ref={marks} width={PIXELS} height={PIXELS} />
+      </button>
+      <button type="button" class="minimap-find" aria-label={words.findHint} onClick={() => ((selection.value = null), (panel.value = { kind: "find" }))} data-testid="find-foe">
+        <Icon name="attack" /> {words.find}
       </button>
       <button
         type="button"
