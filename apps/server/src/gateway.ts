@@ -306,6 +306,7 @@ export class Gateway {
     connection.socket.send(
       `{"t":"welcome","d":${JSON.stringify({
         world: { seed: world.seed, mapSize: world.mapSize },
+        posts: [...game.state.objects.values()].filter((o) => o.kind === "post"),
         clock: this.#world.clock,
         me,
         activity: game.activityView(),

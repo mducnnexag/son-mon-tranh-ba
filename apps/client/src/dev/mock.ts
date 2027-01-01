@@ -351,6 +351,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     t: "welcome",
     d: {
       world: { seed: SEED, mapSize: SIZE },
+      posts: objects.filter((o) => o.kind === "post"),
       clock: { worldMs: START, running: true },
       me: player,
       strongholds,

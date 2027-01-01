@@ -25,6 +25,8 @@ test("chào thì nhận toàn bộ trạng thái, ping thì nhận giờ", async
   c.post(hello());
   const { d } = await c.next("welcome");
   expect(d).toMatchObject({ world: { seed: 42, mapSize: 256 }, clock: { running: true }, me: { id, name: "Lâm Phong" }, guild: null, guilds: [], reports: [], chat: [] });
+  // Chưa thấy trạm nào trên bản đồ thì vẫn phải chọn được chỗ giao hàng.
+  expect(d.posts).toEqual([...server.game.state.objects.values()].filter((o) => o.kind === "post"));
   expect(d.activity.contest.board).toBe("gather");
   expect(d.strongholds.map((s) => s.name)).toEqual(["Lâm Phong", "Bạch Vân"]);
   c.post(ping);

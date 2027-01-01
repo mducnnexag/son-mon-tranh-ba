@@ -7,15 +7,23 @@ const launchOptions = {
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 };
 
+/** Bài không cần cả hai cỡ màn hình thì gắn một trong hai nhãn này. */
+const only = { pc: /@máy-tính/, phone: /@điện-thoại/ };
+
 export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { trace: "retain-on-failure", launchOptions },
+  // Mỗi bài có máy chủ và thế giới riêng. Vẽ 3D bằng CPU rất nặng, chạy nhiều hơn hai bài một lúc chỉ chậm thêm.
+  fullyParallel: true,
+  workers: 2,
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  use: { trace: "retain-on-failure", screenshot: "only-on-failure", actionTimeout: 15_000, launchOptions },
   projects: [
-    { name: "máy tính", use: { ...devices["Desktop Chrome"] } },
-    { name: "điện thoại", use: { ...devices["Pixel 7"] } },
+    { name: "máy tính", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } }, grepInvert: only.phone },
+    { name: "điện thoại", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }, grepInvert: only.pc },
   ],
 });

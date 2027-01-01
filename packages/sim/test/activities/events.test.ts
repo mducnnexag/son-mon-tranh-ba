@@ -165,6 +165,7 @@ test("thủ sơn: chỉ bang chủ hoặc phó bang, mỗi ngày một lần", (
   run(game, leader, "guild.role", { player: member.id, role: "deputy" });
   run(game, member, "defense.start", {});
   expect(game.state.guilds.get(id)!.defense).toMatchObject({ wave: 0, hostPlayer: member.id });
+  expect(game.guildView(id, leader.id, new Set()).defense).toMatchObject({ wave: 0, host: member.id });
   refuse(game, leader, "busy", "defense.start", {});
   game.state.guilds.get(id)!.defense = null;
   refuse(game, leader, "on_cooldown", "defense.start", {});

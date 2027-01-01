@@ -118,6 +118,8 @@ export const economyCommands: Commands = {
     if (game.state.world.sieges[player.id]) fail("busy");
     // Quân còn ở ngoài thì không biết về đâu, nên phải về hết đã.
     if (game.armiesOf(player.id).length > 0) fail("busy");
+    // Bấm nhầm ngay chỗ đang đứng thì không mất lượt dời.
+    if (x === player.x && y === player.y) fail("nothing_to_do");
     if (!game.land.canPlaceStronghold(game, x, y, player.id)) fail("bad_place");
     if (useToken) takeItem(game, player, "relocate", 1);
     else player.relocations--;

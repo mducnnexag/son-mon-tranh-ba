@@ -1,9 +1,10 @@
 /** "Vì sao thắng, vì sao thua": rút từ số liệu của chiến báo, không đoán thêm điều dữ liệu không có. */
-import { BRANCHES, combat, COUNTERS, heroes as heroSpecs, troops as specs, TROOPS, wallDefensePerLevel, type HeroId, type Troops } from "@smtb/config";
+import { combat, heroes as heroSpecs, troops as specs, TROOPS, wallDefensePerLevel, type HeroId, type Troops } from "@smtb/config";
 import type { ReportBody, SideReport } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
 import { branches, heroes as heroText } from "@smtb/text";
 import { branchOrder, counterFactor } from "../activities/odds.ts";
+import { counterOf, mainBranch } from "../logic/force.ts";
 import { explain as text } from "../text-b.ts";
 
 export type Battle = Extract<ReportBody, { kind: "battle" }>;
@@ -45,6 +46,8 @@ export function factors({ me, foe, role, place, log }: Battle): Reason[] {
   const levels = level(me) - level(foe);
   if (me.heroes.length && foe.heroes.length) add(levels * 0.03, text.heroGood(levels), text.heroBad(-levels), 0.08);
 
+  if (me.heroes.length && foe.heroes.length) add((me.heroes.length - foe.heroes.length) * 0.08, text.deputyGood, text.deputyBad);
+
   const cast = (mine: boolean) => {
     const count = new Map<HeroId, number>();
     for (const s of log.signatures) if (s.mine === mine) count.set(s.hero, (count.get(s.hero) ?? 0) + 1);
@@ -81,13 +84,15 @@ export function explainBattle(battle: Battle): Explanation {
 /** Một hai việc làm được ngay, theo đúng chỗ đã thua. */
 function advise({ me, foe, role, place }: Battle): string[] {
   const advice: string[] = [];
-  if (countTroops(foe.troops) > 0) {
-    const strong = branchOrder(foe.troops)[0]!;
-    const answer = BRANCHES.find((b) => COUNTERS[b] === strong);
-    if (answer && branchOrder(me.troops)[0] !== answer) advice.push(text.adviceBranch(branches[answer].name, branches[strong].name));
+  // Địch trộn đều thì không có nhánh nào để khắc riêng.
+  const strong = mainBranch(foe.troops);
+  if (strong) {
+    const answer = counterOf(strong);
+    if (mainBranch(me.troops) !== answer) advice.push(text.adviceBranch(branches[answer].name, branches[strong].name));
   }
   if (role === "defend" && place.kind === "stronghold") advice.push(text.adviceHome);
   else if (me.initial < foe.initial) advice.push(text.adviceMore);
+  else if (me.heroes.length === 1 && foe.heroes.length > 1) advice.push(text.adviceDeputy);
   else if (level(me) < level(foe) || !me.heroes.some((h) => heroSpecs[h.id].active)) advice.push(text.adviceHero);
   else advice.push(text.adviceScout);
   return advice;

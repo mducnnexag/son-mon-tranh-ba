@@ -8,6 +8,7 @@ import { NOTICE_CODES, noticeView } from "../src/ui/activities/notice-text.ts";
 const samples: [Notice, RegExp][] = [
   [{ code: "raided", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
   [{ code: "army_attacked", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
+  [{ code: "scouted", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai vừa do thám/],
   [{ code: "raid_won", params: { victim: "Cô Trúc Am" }, reward: { res: { food: 1_000, silver: 200 } } }, /Cô Trúc Am.*1\.200/],
   [{ code: "build_done", params: { building: "main_hall", level: 4 } }, /Chính Điện.*4/],
   [{ code: "train_done", params: { troop: "swift1", count: 30 } }, /30.*Khinh Công/],
@@ -20,7 +21,7 @@ const samples: [Notice, RegExp][] = [
   [{ code: "boss_down", params: { level: 5, count: 12 } }, /12/],
   [{ code: "guild_kicked", params: { guild: "Hắc Kỳ Chúng" } }, /Hắc Kỳ Chúng/],
   [{ code: "guild_helped", params: { name: "Lạc Nhạn Môn", count: 2 } }, /Lạc Nhạn Môn/],
-  [{ code: "rally_started", params: { name: "Thanh Phong Trại" } }, /Thanh Phong Trại/],
+  [{ code: "rally_started", params: { name: "Thanh Phong Trại", target: "Cô Trúc Am" } }, /Thanh Phong Trại.*Cô Trúc Am/],
   [{ code: "defense_wave", params: { wave: 3 } }, /đợt 3/],
   [{ code: "defense_wave", params: { wave: 0, host: "Thanh Phong Trại" } }, /Thanh Phong Trại.*Thủ Sơn/],
   [{ code: "defense_end", params: { waves: 6, points: 64 } }, /6 đợt.*64 điểm/],
@@ -39,7 +40,7 @@ const clean = (text: string) => {
 };
 
 test("mã nào cũng thành câu trọn vẹn, kể cả khi thiếu hoặc lạ tham số", () => {
-  expect(NOTICE_CODES).toHaveLength(28);
+  expect(NOTICE_CODES).toHaveLength(29);
   const strange = { id: "khong_co", hero: "ai_do", technique: "la_lam", building: "nha_kho", troop: "ngua", kind: "gi_do", count: "nhieu", level: "cao" };
   for (const code of NOTICE_CODES) {
     for (const params of [undefined, {}, strange]) {

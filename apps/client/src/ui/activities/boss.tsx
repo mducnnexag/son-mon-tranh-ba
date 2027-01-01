@@ -1,8 +1,9 @@
 /** Ma Đầu: còn bao lâu, đang ở đâu, ai đánh mạnh nhất. */
-import { boss as rules, BOSS_RANKS } from "@smtb/config";
+import { boss as rules, BOSS_RANKS, BOSS_REWARD, scaledReward } from "@smtb/config";
+import type { PlayerView } from "@smtb/protocol";
 import { bossAbout, bossText } from "@smtb/text";
 import { activity, objects, objectsRev } from "../../state/game.ts";
-import { Bar, Button, Countdown, full } from "../kit/index.tsx";
+import { Bar, Button, Countdown, full, RewardList } from "../kit/index.tsx";
 import { activities, common } from "../text-b.ts";
 import { Banner } from "./art.tsx";
 import { BoardRows } from "./board.tsx";
@@ -11,7 +12,7 @@ import { RankRewards } from "./contest.tsx";
 
 const text = activities.boss;
 
-export function Boss() {
+export function Boss({ player }: { player: PlayerView }) {
   void objectsRev.value;
   const state = activity.value;
   if (!state) return null;
@@ -52,6 +53,9 @@ export function Boss() {
       <p>{text.hint}</p>
       <h3 class="rule">{text.damage}</h3>
       <BoardRows board="boss" limit={10} empty={text.noDamage} />
+      <h3 class="rule">{text.everyone}</h3>
+      <RewardList reward={scaledReward(BOSS_REWARD, player.buildings.main_hall)} />
+      <p class="muted">{text.escaped}</p>
       <RankRewards tiers={BOSS_RANKS} />
     </>
   );

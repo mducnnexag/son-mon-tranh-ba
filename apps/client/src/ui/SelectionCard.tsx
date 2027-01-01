@@ -43,13 +43,14 @@ const words = {
   burning: "Đang giao chiến",
   outlook: {
     fair: "Xứng tay",
-    weak: "Yếu hơn bạn nhiều",
-    bully: "Quá yếu so với bạn",
+    weak: "Lực chiến kém bạn",
+    bully: "Lực chiến kém bạn quá xa",
   },
   loot: (share: number) => (share > 0 ? `Lấy ${percent(share)} phần kho không giấu` : "Không có lợi phẩm"),
   fragment: (yes: boolean) => (yes ? "có thể rơi tàn quyển" : "không có tàn quyển"),
   infamy: (n: number) => (n > 0 ? `ác danh +${n}` : "không tăng ác danh"),
   scouted: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân giữ nhà`,
+  unscouted: "Chưa rõ trong nhà có bao nhiêu quân. Do thám trước cho chắc.",
   cargo: "Đang mang",
   people: "Quân số",
   arrive: { march: "Tới nơi", return: "Về tới nhà", gather: "Đầy tải", fight: "Giao chiến", station: "Đồn trú" },
@@ -175,6 +176,12 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
       <p class="verdict" data-odds={outlook.tier === "fair" ? "easy" : outlook.tier === "weak" ? "even" : "hard"} data-testid="raid-outlook">
         <b>{words.outlook[outlook.tier]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
+      {!scouted && !shielded && (
+        <p class="intel">
+          <Icon name="scout" />
+          <span>{words.unscouted}</span>
+        </p>
+      )}
       {scouted && (
         <p class="intel">
           <Icon name="scout" /> {words.scouted(headcount(scouted.troops), ago((worldNow() - scouted.at) / 1000))}
@@ -287,7 +294,11 @@ function banditCard(target: Target, camp: MapObject & { kind: "bandit" }): View 
         </p>
       </>
     ),
-    actions: [{ id: "attack", label: words.attack, icon: "attack", main: true, onClick: send(target, "attack") }],
+    actions: [
+      { id: "attack", label: words.attack, icon: "attack", main: true, onClick: send(target, "attack") },
+      // Một mình lo được thì khỏi gọi cả bang.
+      ...(odds(bestPower(me.value!), banditPower(camp.level)) === "easy" ? [] : rallyAction(target)),
+    ],
   };
 }
 
@@ -357,8 +368,13 @@ function Card({ target }: { target: Target }) {
   const ref = useRef<HTMLElement>(null);
   const view = describe(target);
   const gone = !view;
+  const seen = useRef(false);
+  if (view) seen.current = true;
   useEffect(() => {
-    if (gone) selection.value = null;
+    if (!gone) return;
+    // Vừa bay tới một chỗ xa thì máy chủ chưa kịp gửi vật ở đó: đợi một lát rồi hẵng coi là mất.
+    const timer = setTimeout(() => (selection.value = null), seen.current ? 0 : 5_000);
+    return () => clearTimeout(timer);
   }, [gone]);
   useEffect(() => {
     playSound("open");

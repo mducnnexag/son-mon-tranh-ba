@@ -12,7 +12,7 @@ export type Board = { rows: RankingRow[]; me: RankingRow | null };
 /** Nhớ bảng đã tải để đổi qua lại không chớp trắng. */
 const cache = new Map<RankingBoard, Board>();
 
-/** `null` khi đang tải lần đầu. Tự hỏi lại mỗi 20 giây khi còn mở. */
+/** `null` khi đang tải lần đầu. Còn mở thì tự hỏi lại đều đều. */
 export function useBoard(board: RankingBoard): Board | null {
   const [, redraw] = useState(0);
   useEffect(() => {
@@ -26,7 +26,8 @@ export function useBoard(board: RankingBoard): Board | null {
         // Bảng hạng chỉ để xem, lỗi mạng thì giữ bản cũ và thử lại lần sau.
         .catch(() => undefined);
     load();
-    const timer = setInterval(load, 20_000);
+    // Ma Đầu chỉ ở lại một lúc, ai cũng ngóng xem mình đang hạng mấy.
+    const timer = setInterval(load, board === "boss" ? 5_000 : 20_000);
     return () => {
       live = false;
       clearInterval(timer);

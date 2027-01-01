@@ -30,6 +30,7 @@ const spoils = (reward: Notice["reward"]) => Object.values(reward?.res ?? {}).re
 const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeView> = {
   raided: (p) => ({ text: text.raided(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
   army_attacked: (p) => ({ text: text.armyAttacked(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  scouted: (p) => ({ text: text.scouted(who(p)), icon: "scout", tone: "bad", sound: "alert" }),
   raid_won: (p, reward) => ({ text: text.raidWon(str(p, "victim") ?? text.foe, spoils(reward)), icon: "attack", tone: "good", sound: "win" }),
   build_done: (p) => ({ text: text.buildDone(named(buildings, str(p, "building")) ?? "Công trình", num(p, "level")), icon: "home", tone: "good", sound: "build_done" }),
   train_done: (p) => ({

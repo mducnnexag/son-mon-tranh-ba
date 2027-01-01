@@ -1,11 +1,10 @@
 /** Áp Tiêu: chọn hạng hàng, chọn trạm, chọn người đi. */
 import { useState } from "preact/hooks";
-import { signal } from "@preact/signals";
 import { escort as rules, ESCORT_BONUS, scaledReward } from "@smtb/config";
-import type { MapObject, PlayerView } from "@smtb/protocol";
+import type { PlayerView } from "@smtb/protocol";
 import { escortCargo } from "@smtb/text";
-import { objects, objectsRev, world } from "../../state/game.ts";
-import { panel, selection } from "../../state/ui.ts";
+import { posts as allPosts } from "../../state/game.ts";
+import { selection } from "../../state/ui.ts";
 import { Button, Icon, RewardList, run, toast } from "../kit/index.tsx";
 import { activities, common, force as forceText } from "../text-b.ts";
 import { Banner } from "./art.tsx";
@@ -14,20 +13,6 @@ import { travelMinutes } from "./objective.ts";
 import { ForcePicker, useForce } from "./picker.tsx";
 
 const text = activities.escort;
-type Post = Extract<MapObject, { kind: "post" }>;
-
-/** Trạm đứng yên suốt mùa, nên thấy một lần là nhớ, dù nó ra khỏi vùng nhìn. */
-const known = signal<ReadonlyMap<string, Post>>(new Map());
-let seed: number | undefined;
-objectsRev.subscribe(() => {
-  if (world.peek()?.seed !== seed) {
-    seed = world.peek()?.seed;
-    known.value = new Map();
-  }
-  const fresh = [...objects.values()].filter((o): o is Post => o.kind === "post" && !known.peek().has(o.id));
-  if (fresh.length) known.value = new Map([...known.peek(), ...fresh.map((o) => [o.id, o] as const)]);
-});
-
 /** Tên trạm theo hướng so với nhà, dễ nhận hơn số thứ tự. */
 export function direction(from: { x: number; y: number }, to: { x: number; y: number }): string {
   const names = ["Đông", "Đông Nam", "Nam", "Tây Nam", "Tây", "Tây Bắc", "Bắc", "Đông Bắc"];
@@ -36,7 +21,7 @@ export function direction(from: { x: number; y: number }, to: { x: number; y: nu
 }
 
 export function Escort({ player }: { player: PlayerView }) {
-  const posts = [...known.value.values()].map((p) => ({ ...p, far: Math.hypot(p.x - player.x, p.y - player.y) })).sort((a, b) => a.far - b.far);
+  const posts = allPosts.value.map((p) => ({ ...p, far: Math.hypot(p.x - player.x, p.y - player.y) })).sort((a, b) => a.far - b.far);
   const picked = selection.value?.kind === "post" ? selection.value.id : null;
   const [tier, setTier] = useState(0);
   const [chosen, setChosen] = useState<string | null>(picked);
@@ -78,30 +63,14 @@ export function Escort({ player }: { player: PlayerView }) {
         {text.min(min)}. {text.speed(spec.speed)}.
       </p>
       <h3 class="rule">{text.post}</h3>
-      {!post ? (
-        <div class="card stack">
-          <b>{text.noPost}</b>
-          <span>{text.noPostHint}</span>
-          <Button
-            onClick={() => {
-              panel.value = null;
-              flyTo(player);
-            }}
-            icon="map"
-          >
-            {text.openMap}
-          </Button>
-        </div>
-      ) : (
-        <div class="b-chips" role="radiogroup" aria-label={text.post}>
-          {posts.slice(0, 8).map((p) => (
-            <button key={p.id} type="button" role="radio" aria-checked={p.id === post.id} onClick={() => setChosen(p.id)} data-testid={`post-${p.id}`}>
-              <b>Trạm {direction(player, p)}</b>
-              <small>{text.distance(Math.round(p.far), travelMinutes(p.far, spec.speed))}</small>
-            </button>
-          ))}
-        </div>
-      )}
+      <div class="b-chips" role="radiogroup" aria-label={text.post}>
+        {posts.slice(0, 8).map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={p.id === post?.id} onClick={() => setChosen(p.id)} data-testid={`post-${p.id}`}>
+            <b>Trạm {direction(player, p)}</b>
+            <small>{text.distance(Math.round(p.far), travelMinutes(p.far, spec.speed))}</small>
+          </button>
+        ))}
+      </div>
       <h3 class="rule">{forceText.title}</h3>
       <ForcePicker state={force} min={min} />
       <p class="muted">{text.risk}</p>

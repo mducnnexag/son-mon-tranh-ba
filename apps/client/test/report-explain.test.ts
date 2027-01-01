@@ -56,6 +56,14 @@ test("tuyệt kỹ: kể tên người tung nhiều hơn", () => {
   expect(texts(battle({ log: { points: [[0, 1_000, 1_000], [60, 500, 0]], signatures } })).join(" ")).toMatch(/Giác Hải.*3 lần/);
 });
 
+test("bên kia có phó tướng mà mình đi một người thì nói ra và khuyên, không đổ cho may rủi", () => {
+  const two: SideReport["heroes"] = [{ id: "lao_thiet", level: 5 }, { id: "tham_tieu_lau", level: 5 }];
+  const lost = explainBattle(battle({ outcome: "loss", foe: side({ heroes: two }) }));
+  expect(lost.reasons.map((r) => r.text)).toEqual([expect.stringMatching(/Địch có phó tướng/)]);
+  // Hai bên đều trộn đều ba nhánh nên không có nhánh nào để khuyên mang thêm.
+  expect(lost.advice).toEqual([expect.stringMatching(/phó tướng/)]);
+});
+
 test("tường: lợi cho bên giữ nhà, và chỉ nhắc khi đánh vào sơn môn có người giữ", () => {
   const place = { kind: "stronghold", x: 1, y: 1, level: 6 } as const;
   expect(texts(battle({ role: "defend", place })).join(" ")).toMatch(/tường/);

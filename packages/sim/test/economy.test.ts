@@ -227,6 +227,7 @@ describe("dời sơn môn", () => {
     join(game, "b", "thieu_lam", 50, 50);
     refuse(game, "a", "relocate", { x: 50, y: 45 }, "bad_place");
     refuse(game, "a", "relocate", { x: 1, y: 1 }, "bad_place");
+    refuse(game, "a", "relocate", { x: 20, y: 20 }, "nothing_to_do");
     addNode(game, 30, 30);
     refuse(game, "a", "relocate", { x: 31, y: 31 }, "bad_place");
     run(game, "a", "relocate", { x: 21, y: 20 });

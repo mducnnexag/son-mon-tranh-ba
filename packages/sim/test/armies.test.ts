@@ -226,7 +226,8 @@ describe("do thám và cảnh báo", () => {
     run(game, "a", "scout.send", { target: { kind: "stronghold", id: "b" } });
     expect(game.playerView("a").heroes[0]!.armyId).toBeNull();
     wait(game, 20_000);
-    const reports = game.takeOutput().reports;
+    const { reports, notices } = game.takeOutput();
+    expect(notices).toContainEqual({ player: "b", notice: { code: "scouted", params: { by: "Môn phái a" } } });
     expect(reports.find((report) => report.player === "a")!.body).toMatchObject({
       kind: "scout",
       sect: "minh_giao",

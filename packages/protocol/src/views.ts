@@ -206,7 +206,8 @@ export type GuildView = GuildSummary & {
   helps: { player: string; name: string; queue: string; building: BuildingId; level: number; helps: number; mine: boolean; helped: boolean }[];
   rallies: RallyView[];
   reinforcements: { host: string; player: string; hero: HeroId; count: number }[];
-  defense: { wave: number; nextWaveAt: number; points: number } | null;
+  /** `host`: người có sơn môn đang bị kéo tới. */
+  defense: { wave: number; nextWaveAt: number; points: number; host: string } | null;
   defenseReadyAt: number;
 };
 
@@ -307,6 +308,7 @@ export type Notice = { code: NoticeCode; params?: Record<string, string | number
 export type NoticeCode =
   | "raided"
   | "army_attacked"
+  | "scouted"
   | "raid_won"
   | "build_done"
   | "train_done"

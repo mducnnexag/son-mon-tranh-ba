@@ -23,11 +23,13 @@ export function useForce(options: { virtual?: boolean; foe?: Side | null; extra?
     : player.troops;
   // Quân ảo thì hiệp khách đang ở ngoài vẫn góp mặt được.
   const free = player.heroes.filter((h) => options.virtual || !h.armyId).sort((a, b) => b.level - a.level);
+  // Người giữ nhà không tự bị kéo đi, trừ khi không còn ai khác.
+  const ready = free.filter((h) => options.virtual || h.id !== player.garrisonHero);
   const foeBranch = options.foe ? mainBranch(options.foe.troops) : null;
   const fill = () => (foeBranch ? counterTroops(available, max, foeBranch) : options.virtual ? balancedTroops(available, max) : mostTroops(available, max));
   const [value, setValue] = useState<Force>(() => ({
     // Người có tuyệt kỹ chủ động hợp làm chủ tướng khi đánh trận.
-    heroes: [...free].sort((a, b) => Number(!!heroSpecs[b.id].active) - Number(!!heroSpecs[a.id].active)).slice(0, 2).map((h) => h.id),
+    heroes: (ready.length ? ready : free).slice().sort((a, b) => Number(!!heroSpecs[b.id].active) - Number(!!heroSpecs[a.id].active)).slice(0, 2).map((h) => h.id),
     troops: fill(),
   }));
   const count = countTroops(value.troops);

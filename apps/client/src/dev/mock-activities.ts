@@ -140,7 +140,7 @@ export function seedGuild(guild: GuildView, others: StrongholdView[], stage: Sta
     { host: at(0).id, player: at(2).id, hero: "giac_hai", count: 640 },
     { host: at(3).id, player: at(0).id, hero: "nhat_dau", count: 300 },
   ];
-  if (stage === "late") guild.defense = { wave: 4, nextWaveAt: now + 48_000, points: 21 };
+  if (stage === "late") guild.defense = { wave: 4, nextWaveAt: now + 48_000, points: 21, host: at(1).id };
 }
 
 const side = (name: string, sect: SideReport["sect"], heroes: SideReport["heroes"], troops: Troops, left: number): SideReport => {
@@ -458,7 +458,7 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
       return { value: null };
     }
     case "defense.start":
-      guildMate({ defense: { wave: 0, nextWaveAt: worldNow() + 60_000, points: 0 } });
+      guildMate({ defense: { wave: 0, nextWaveAt: worldNow() + 60_000, points: 0, host: player.id } });
       return { value: null };
     case "guild.help":
       guildMate({ helps: guild.value!.helps.map((h) => (h.mine ? h : { ...h, helped: true, helps: Math.min(guildRules.maxHelps, h.helps + 1) })) });

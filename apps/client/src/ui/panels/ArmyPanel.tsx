@@ -31,6 +31,7 @@ const words = {
   chief: "Chủ tướng",
   deputy: "Phó tướng",
   swap: "Đổi vai",
+  addDeputy: "Chạm thêm một người nữa làm phó tướng thì đạo quân mạnh hơn.",
   busy: "Đang ở ngoài",
   guarding: "Đang giữ nhà",
   skill: (name: string) => `Tuyệt kỹ ${name}.`,
@@ -42,6 +43,7 @@ const words = {
   have: (n: number) => `có ${full(n)}`,
   foeKnown: (branch: string, answer: string) => `Địch đông ${branch}. ${answer} khắc được họ.`,
   foeMixed: "Địch trộn đều ba nhánh, không có nhánh nào để khắc riêng.",
+  foeUnknown: "Chưa do thám nên chưa rõ trong nhà có bao nhiêu quân. Đi bây giờ là đánh liều.",
   foeSeen: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân.`,
   noHeroes: "Hiệp khách của bạn đều đang ở ngoài. Chờ một đạo trở về rồi hãy xuất quân.",
   noTroops: "Sơn môn đang trống quân. Hãy luyện đệ tử ở Diễn Võ Trường.",
@@ -327,6 +329,7 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
                 );
               })}
             </div>
+            {lead.length === 1 && free.some((h) => h !== lead[0] && h !== player.garrisonHero) && <p class="muted">{words.addDeputy}</p>}
             {lead[0] && (
               <p class="muted">
                 {heroSpecs[lead[0]].active && words.skill(heroText[lead[0]].skill)} {heroText[lead[0]].effect}{" "}
@@ -360,6 +363,12 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
                     <span>
                       {foe.intel} {branch ? words.foeKnown(branches[branch].name, branches[counterOf(branch)].name) : words.foeMixed}
                     </span>
+                  </p>
+                )}
+                {hostile && foe.victim && !foe.intel && (
+                  <p class="intel" data-testid="army-unscouted">
+                    <Icon name="scout" />
+                    <span>{words.foeUnknown}</span>
                   </p>
                 )}
                 <div class="presets">

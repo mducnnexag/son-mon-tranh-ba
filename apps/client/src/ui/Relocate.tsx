@@ -17,6 +17,7 @@ const words = {
   ground: "Chỗ này là núi, nước hoặc vướng mép bản đồ. Cần 3 × 3 ô đất trống.",
   near: (name: string) => `Sát ${name} quá. Hai sơn môn phải cách nhau ít nhất ${map.strongholdSpacing} ô.`,
   out: "Còn quân ở ngoài. Gọi tất cả về rồi hãy dời nhà.",
+  here: "Sơn môn đang ở ngay đây. Chọn một chỗ khác.",
   good: "Đất tốt, dựng sơn môn được.",
   go: "Dời tới đây",
   cancel: "Thôi",
@@ -46,6 +47,7 @@ export function Relocate() {
   let problem: string | null = null;
   if (player.relocations <= 0 && tokens <= 0) problem = words.none;
   else if (myArmies().length > 0) problem = words.out;
+  else if (cell && cell.x === player.x && cell.y === player.y) problem = words.here;
   else if (cell && terrain) {
     const site = siteProblem(terrain, cell, [...strongholds.values()].filter((s) => s.id !== player.id), objects.values());
     if (site) problem = site.kind === "near" ? words.near(site.name) : words[site.kind];

@@ -26,6 +26,7 @@ import type { ConnectionStatus } from "../net/connection.ts";
 export const phase = signal<"loading" | "guest" | "playing">("loading");
 export const status = signal<ConnectionStatus>("connecting");
 export const world = signal<WorldInfo | null>(null);
+export const posts = signal<Extract<MapObject, { kind: "post" }>[]>([]);
 export const clockRunning = signal(true);
 
 export const me = signal<PlayerView | null>(null);
@@ -119,6 +120,7 @@ export function apply(message: ServerMessage): void {
       activity.value = d.activity;
       reports.value = d.reports;
       chat.value = d.chat;
+      posts.value = d.posts;
       world.value = d.world;
       for (const rev of [strongholdsRev, guildsRev, objectsRev, armiesRev]) rev.value++;
       break;

@@ -216,7 +216,7 @@ export function guildView(game: Game, guild: Guild, viewer: string, online: Read
         ? [{ host: army.target.id, player: army.owner, hero: army.heroes[0]!, count: countTroops(army.troops) }]
         : [],
     ),
-    defense: guild.defense && { wave: guild.defense.wave, nextWaveAt: guild.defense.nextWaveAt, points: guild.defense.points },
+    defense: guild.defense && { wave: guild.defense.wave, nextWaveAt: guild.defense.nextWaveAt, points: guild.defense.points, host: guild.defense.hostPlayer },
     defenseReadyAt: guild.defenseReadyAt,
   };
 }

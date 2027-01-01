@@ -140,7 +140,9 @@ export function GuideRing() {
       const player = me.value;
       if (!el) return;
       const target = player && player.quests.chapter === 0 ? find() : null;
-      const wait = target?.dataset.testid === "quest-tracker" ? 2_500 : 700;
+      const id = target?.dataset.testid;
+      // Xong việc ở công trình thì mời đóng ngay. Đang đọc chiến báo, xem hồ sơ hay chọn quân thì chớ giục.
+      const wait = id === "quest-tracker" ? 2_500 : id === "close" && panel.value?.kind !== "building" ? 10_000 : 700;
       if (!target || performance.now() - lastTouch < wait) {
         el.hidden = true;
         return;

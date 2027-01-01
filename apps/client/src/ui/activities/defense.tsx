@@ -2,11 +2,12 @@
 import { DEFENSE_MILESTONES, DEFENSE_REWARD, guildDefense as rules, scaledReward } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { defenseAbout, defenseWaves } from "@smtb/text";
-import { guild, worldNow, worldSeconds } from "../../state/game.ts";
+import { guild, strongholds, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { Bar, Button, Countdown, Icon, RewardList, run } from "../kit/index.tsx";
 import { activities } from "../text-b.ts";
 import { Banner } from "./art.tsx";
+import { flyTo } from "./go.ts";
 
 const text = activities.defense;
 
@@ -27,6 +28,7 @@ export function Defense({ player }: { player: PlayerView }) {
   const { defense, defenseReadyAt } = mine;
   const officer = mine.roster.some((m) => m.id === player.id && m.role !== "member");
   const level = player.buildings.main_hall;
+  const host = defense ? strongholds.get(defense.host) : undefined;
   return (
     <>
       <Banner kind="defense" title={!defense ? text.name : defense.wave === 0 ? text.prepare : (defenseWaves[defense.wave - 1] ?? text.wave(defense.wave, rules.waves))}>
@@ -51,6 +53,14 @@ export function Defense({ player }: { player: PlayerView }) {
             )}
           </p>
           <Bar value={defense.points / 100} label={text.points(defense.points)} color="var(--hoe-light)" />
+          {host &&
+            (host.id === player.id ? (
+              <p class="card">{text.atHome}</p>
+            ) : (
+              <Button kind="primary" big icon="shield" onClick={() => flyTo(host, { kind: "stronghold", id: host.id })} testid="defense-go">
+                {text.goHelp(host.name)}
+              </Button>
+            ))}
           <p>{defenseAbout}</p>
         </>
       ) : (

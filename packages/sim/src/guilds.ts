@@ -6,6 +6,7 @@ import { type Army, GameError, type Guild, type Player, type Rally } from "./con
 import type { Commands, Game } from "./game.ts";
 import { fail } from "./rules.ts";
 import { addTroops } from "./troops.ts";
+import { targetName } from "./views.ts";
 
 const fold = (text: string): string => text.normalize("NFC").toLocaleLowerCase("vi");
 
@@ -119,7 +120,7 @@ export const guildCommands: Commands = {
     game.touchRally(rally);
     game.touch(player.id, "heroes");
     for (const member of guild.members) {
-      if (member.id !== player.id) game.notify(member.id, { code: "rally_started", params: { name: player.name } });
+      if (member.id !== player.id) game.notify(member.id, { code: "rally_started", params: { name: player.name, target: targetName(game, target) } });
     }
     return null;
   },

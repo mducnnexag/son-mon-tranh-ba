@@ -128,6 +128,7 @@ describe("tập kết", () => {
     for (const id of ["a", "b", "c"]) game.player(id).buildings.main_hall = 5;
     refuse(game, "a", "rally.create", { ...create, target: { kind: "cell", x: 5, y: 5 } }, "bad_target");
     run(game, "a", "rally.create", create);
+    expect(game.takeOutput().notices).toContainEqual({ player: "b", notice: { code: "rally_started", params: { name: "Môn phái a", target: "Sơn tặc cấp 4" } } });
     expect(game.player("a").troops.guard1).toBe(900);
     expect(game.playerView("a").heroes.find((hero) => hero.id === "nhat_dau")!.armyId).toBe(theRally().id);
     refuse(game, "a", "rally.join", { rally: theRally().id, heroes: ["giac_hai"], troops: { guard1: 10 } }, "busy");

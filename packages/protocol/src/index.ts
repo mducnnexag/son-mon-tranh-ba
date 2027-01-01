@@ -115,6 +115,8 @@ export type ServerMessage =
       t: "welcome";
       d: {
         world: WorldInfo;
+        /** Trạm tiêu cục đứng yên suốt mùa, ai cũng biết chỗ. */
+        posts: Extract<MapObject, { kind: "post" }>[];
         clock: ClockState;
         me: PlayerView;
         strongholds: StrongholdView[];

@@ -757,6 +757,7 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
     });
   }
   game.report(victim.id, { kind: "scouted", byName: spy.name });
+  game.notify(victim.id, { code: "scouted", params: { by: spy.name } });
   game.emit({ type: "scout", player: spy.id });
   sendHome(game, bird);
 }
