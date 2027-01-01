@@ -137,6 +137,7 @@ export class MapView implements SceneView {
     });
     controls.addEventListener("start", () => {
       this.#flight = null;
+      this.#placer.letGo();
     });
     controls.enabled = false;
     this.#controls = controls;
@@ -252,6 +253,7 @@ export class MapView implements SceneView {
     const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
     if (!move) return;
     event.preventDefault();
+    this.#placer.letGo();
     const { target } = this.#controls;
     const goal = this.#flight ?? { toX: target.x, toZ: target.z, toD: this.camera.position.distanceTo(target) };
     this.#fly(goal.toX + move[0]!, goal.toZ + move[1]!, goal.toD, 220);
@@ -261,6 +263,7 @@ export class MapView implements SceneView {
     const wanted = cameraTo.peek();
     if (wanted) {
       cameraTo.value = null;
+      this.#placer.letGo();
       const distance = this.camera.position.distanceTo(this.#controls.target);
       this.#fly(wanted.x + 0.5, wanted.y + 0.5, wanted.zoom ? ZOOM[wanted.zoom] : Math.min(distance, ZOOM.mid));
     }

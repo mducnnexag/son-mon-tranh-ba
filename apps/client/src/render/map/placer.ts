@@ -35,6 +35,8 @@ export class Placer {
   /** Ô bắt đầu do máy tìm, tính từ chỗ này. */
   #start: Cell | null = null;
   #reveal: (cell: Cell) => void;
+  /** Camera còn đi theo bóng mờ. Người chơi tự lái camera rồi thì thôi. */
+  #follow = true;
   #hover: Cell | null = null;
   /** Đang nắm bóng mờ: lệch bao nhiêu giữa ngón tay và tâm ô lúc bắt đầu nắm. */
   #grip: { pointer: number; dx: number; dz: number } | null = null;
@@ -96,6 +98,11 @@ export class Placer {
     this.#pinned = true;
   }
 
+  /** Người chơi vừa tự lái camera: từ giờ tới khi đặt xong, đừng kéo camera về chỗ bóng mờ. */
+  letGo(): void {
+    this.#follow = false;
+  }
+
   #homes() {
     return [...strongholds.values()].map((s) => ({ x: s.x, y: s.y, friendly: strongholdRelation(s) !== "foe" }));
   }
@@ -105,7 +112,7 @@ export class Placer {
     const spot = nearestSpot(kind, this.#surface.terrain, from, me.peek(), this.#homes(), [...objects.values()]);
     this.#start = spot && from;
     this.#cell = spot;
-    if (spot) this.#reveal(spot);
+    if (spot && this.#follow) this.#reveal(spot);
   }
 
   #problem(kind: PlacingKind, cell: Cell, terrain: Terrain): PlacingProblem | null {
@@ -124,6 +131,7 @@ export class Placer {
     if (kind !== this.#kind) {
       this.#kind = kind;
       this.#pinned = false;
+      this.#follow = true;
       this.#grip = null;
       this.#hover = null;
       if (kind) this.#seek(kind, this.#cellAt(center));
