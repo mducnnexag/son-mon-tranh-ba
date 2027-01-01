@@ -44,7 +44,7 @@ export const maxScouts = 3;
 /** Môn phái do máy điều khiển. */
 export const npc = {
   /** Số ô đi được cho mỗi môn phái máy. */
-  cellsPerSect: 1_300,
+  cellsPerSect: 500,
   /** Cấp 1 thì người biết đi cướp đã vượt quá gấp đôi, đánh không được gì. */
   minLevel: 2,
   maxLevel: 8,
@@ -57,8 +57,8 @@ export const npc = {
   /** Nhịp suy nghĩ của mỗi môn phái. Mỗi lần hồi thêm một phần quân và ngân lượng. */
   thinkMs: 5 * 60_000,
   regenShare: 0.06,
-  /** Khiên sau khi bị cướp, ngắn hơn người thật để bản đồ luôn có mục tiêu. */
-  raidedShieldMs: 60 * 60_000,
+  /** Khiên sau khi bị cướp. Ngắn hơn người thật nhiều, để trăm người vào cùng lúc vẫn ai cũng có chỗ mà cướp. */
+  raidedShieldMs: 10 * 60_000,
   /** Cướp môn phái máy chỉ mang phần này của ác danh. */
   infamyShare: 0.5,
   /** Xác suất mỗi lần suy nghĩ. */

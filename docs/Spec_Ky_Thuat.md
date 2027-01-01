@@ -125,7 +125,7 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 | Mốc | Đạt được sau |
 | --- | --- |
 | Chính Điện cấp 4 | 11–16 phút |
-| Cướp được sơn môn đầu tiên | 35–47 phút |
+| Cướp được sơn môn đầu tiên | trong 45 phút nếu ít người, một nửa số người trong 51 phút nếu 100 người cùng vào |
 | Chính Điện cấp 6 | 1,5–3 giờ |
 | Chính Điện cấp 8 | khoảng 12 giờ |
 | Chính Điện cấp 10 | khoảng 31 giờ |
@@ -269,7 +269,19 @@ Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp.
 
 - **Bậc cướp** so theo cấp Chính Điện thay vì lực chiến, để người mạnh vẫn có lợi phẩm.
 - Đánh môn phái máy không mất khiên của mình và chỉ chịu nửa ác danh.
-- Sau khi bị cướp, chúng có khiên 1 giờ.
+- Sau khi bị cướp, chúng có khiên 10 phút.
+- Bản đồ 256 ô có khoảng 100 môn phái máy, cấp 2–8.
+
+Hai con số cuối chọn theo mô phỏng 100 người cùng vào một thế giới trong 10 phút đầu (`node packages/sim/balance/pacing.ts --crowd 100`). Số đo là phần người cướp được sơn môn đầu tiên:
+
+| Số môn phái | Khiên | Sau 1 giờ | Sau 2 giờ |
+| --- | --- | --- | --- |
+| 39, có cấp 1 | 1 giờ | 17% | 33% |
+| 68, có cấp 1 | 20 phút | 25% | 65% |
+| 102, từ cấp 2 | 20 phút | 44% | 92% |
+| **102, từ cấp 2** | **10 phút** | **54%** | **98%** |
+
+Môn phái cấp 1 bị bỏ vì người biết đi cướp đã hơn chúng quá gấp đôi, đánh không được gì.
 
 ### 4.11 Các luật còn lại
 
