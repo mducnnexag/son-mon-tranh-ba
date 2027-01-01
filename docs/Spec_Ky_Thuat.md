@@ -124,7 +124,7 @@ Mọi con số trong mục này là giá trị khởi điểm. Chúng nằm tron
 
 - **Ngân lượng không sản xuất được.** Chỉ có từ mỏ bạc, sơn tặc và cướp. Ngân lượng dùng để tham ngộ võ công, nên muốn học thì phải xuất chinh.
 - Hai hàng chờ xây dựng cho mọi người.
-- **Cỡ đạo:** 200 quân × cấp Chính Điện. **Số đạo:** 1 lúc đầu, 2 từ cấp 4, 3 từ cấp 8.
+- **Cỡ đạo:** 200 quân × cấp Chính Điện. **Số đạo:** 1 lúc đầu, 2 từ cấp 3, 3 từ cấp 8.
 - **Luyện quân:** mỗi đệ tử Ngoại Môn tốn 6 giây, 10 lương thực, 5 gỗ và 5 huyền thiết. Mỗi cấp Diễn Võ Trường trên cấp 1 giảm 4% thời gian. Ở cấp 10, luyện đủ 3 đạo 2.000 quân mất khoảng 6 giờ 24 phút. Mỗi cỗ Cơ Quan tốn 8 giây, 6 lương thực, 12 gỗ và 8 huyền thiết.
 - **Chữa thương:** tốn một nửa thời gian và tài nguyên so với luyện mới.
 - **Tài nguyên được bảo vệ:** 4 giờ sản lượng của mỏ cùng cấp.
@@ -134,7 +134,8 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 | Cấp | Thời gian xây Chính Điện | Chi phí mỗi loại | Sản lượng mỗi giờ của mỏ |
 | --- | --- | --- | --- |
 | 2 | 1 phút | 200 | 810 |
-| 4 | 30 phút | 720 | 1.500 |
+| 3 | 4 phút | 380 | 1.100 |
+| 4 | 20 phút | 720 | 1.500 |
 | 6 | 3 giờ | 2.600 | 2.700 |
 | 8 | 9 giờ | 9.400 | 4.900 |
 | 10 | 18 giờ | 34.000 | 8.900 |
@@ -147,8 +148,8 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 
 | Mốc | Đạt được sau |
 | --- | --- |
-| Chính Điện cấp 4 | 11–16 phút |
-| Cướp được sơn môn đầu tiên | trong 45 phút nếu ít người, một nửa số người trong 51 phút nếu 100 người cùng vào |
+| Chính Điện cấp 4 | 8–9 phút |
+| Cướp được sơn môn đầu tiên | trong 57 phút nếu ít người; một nửa số người trong 30 phút, chín phần mười trong 46 phút nếu 100 người cùng vào |
 | Chính Điện cấp 6 | 1,5–3 giờ |
 | Chính Điện cấp 8 | khoảng 12 giờ |
 | Chính Điện cấp 10 | khoảng 31 giờ |
@@ -316,7 +317,7 @@ Hai mươi bốn võ công của bản thử (tên tạm, cần tra trùng trư�
 
 - **Cướp quân đang thu thập:** ác danh +2.
 - **Ác danh từ 0 tới 100**, giảm 1 mỗi giờ. Từ 50 trở lên là **bị truy nã**: vị trí hiện trên bản đồ của mọi người, và ai cướp được thì nhận thêm 10% lợi phẩm mà không tăng ác danh.
-- **Khiên người mới:** 8 giờ hoặc tới khi Chính Điện đạt cấp 4, tùy cái nào đến trước.
+- **Khiên người mới:** 8 giờ hoặc tới khi Chính Điện đạt cấp 5, tùy cái nào đến trước. Bảng Chính Điện báo trước khi nâng lên cấp làm mất khiên.
 - **Khiên sau khi bị cướp:** 4 giờ.
 - Khiên mất ngay khi chủ nhân đi đánh người khác.
 - **Chống cày chung:** cùng một cặp người chơi, từ lần cướp thứ 3 trong 24 giờ thì không còn tàn quyển.
@@ -344,12 +345,24 @@ Mỗi ngày giang hồ dài 24 giờ thế giới. Lượt chơi, nhiệm vụ n
 | **Ma Đầu** | Ba lần mỗi ngày, một ma đầu xuất hiện trên bản đồ trong 45 phút. Ai cũng đánh được, thưởng theo sát thương. Ma đầu chỉ đánh ngã: không ai chết, 90% người ngã tự đứng dậy theo quân về |
 | **Lôi Đài** | 5 lượt mỗi ngày. Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn thế Công, Thủ hoặc Phá. Thắng người hạng trên thì đổi hạng |
 | **Hành Tẩu Giang Hồ** | 3 chương, mỗi chương 8 ải. Đạt 3 sao thì được quét lại |
-| **Bí Cảnh** | 2 lượt mỗi ngày, 12 tầng. Thắng mỗi tầng chọn 1 trong 3 phúc duyên. Không tốn quân thật |
+| **Bí Cảnh** | Mở từ Chính Điện cấp 3. 2 lượt mỗi ngày, 12 tầng. Thắng mỗi tầng chọn 1 trong 3 phúc duyên. Không tốn quân thật |
 | **Áp Tiêu** | 3 chuyến mỗi ngày, chọn hạng hàng rồi hộ tống tới trạm. Đi trên bản đồ thật nên có thể bị cướp |
 | **Thủ Sơn** | Mỗi bang một lần mỗi ngày: 8 đợt quân máy kéo tới, cả bang đồn trú cùng giữ |
 | **Quần Hùng Bảng** | Mỗi ngày một chủ đề, thưởng theo hạng khi hết ngày |
 
 **Nhịp nửa giờ đầu.** Hồi 1 xen việc làm được ngay (nâng nhà, chọn chiêu, Hành Tẩu ba ải) vào giữa các việc phải đợi (luyện 20 người, gom 300 tài nguyên, đánh sơn tặc), để lúc nào quân đi đường cũng còn việc khác. Hồi 2 chỉ đòi 240 đệ tử, tức luyện thêm một mẻ nhỏ. Người chơi máy làm theo nhiệm vụ thì xong hồi 1 ở phút 7–9 và hồi 2 ở phút 15–27, mỗi phái một lượt chạy (`node packages/sim/balance/pacing.ts 0.05 --quests`). Trước khi chỉnh, hai mốc này là phút 9–10 và 39–41.
+
+**Người chỉ làm theo chỉ dẫn.** Số đo trên là của người chơi máy biết tính toán. Một phép đo khác cho 120 người chơi máy, ở 6 thế giới, chỉ bấm đúng thứ dải nhiệm vụ mời, xem hết trận diễn lại theo thời lượng thật của giao diện, rồi đếm thời gian không có gì để bấm. Số ghi dưới đây là mức giữa:
+
+| | Trước | Sau |
+| --- | --- | --- |
+| Không có gì để bấm, phút 0–15 | 5 phút 24 | 1 phút 35 |
+| Không có gì để bấm, phút 15–30 | 13 phút 16 | 2 phút 50 |
+| Không có gì để bấm, phút 30–45 | 14 phút 14 | 12 phút 40 |
+| Quãng chờ dài nhất, phút 30–45 | 8 phút 30 | 3 phút |
+| Xong hồi 3 | phút 47, 40 người chưa xong | phút 24, ai cũng xong |
+
+Chỗ hổng lớn nhất là chỉ dẫn không hề nhắc tới đồ trong túi: phút 20, người chơi có hơn 10 thẻ tăng tốc mà vẫn ngồi đợi thợ xây. Từ phút 30 trở đi, phần lớn thời gian là đợi quân đi đường và đợi Chính Điện cấp 5, nên đây là chỗ nghỉ tự nhiên của buổi chơi đầu. Người chơi máy không biết chán và không đọc chữ, nên các số này chỉ nói được là **có việc để làm**, chưa nói được là vui. Công cụ đo này là bản tạm, chưa đưa vào repo.
 
 **Việc riêng của phái.** Hồi 2 của chính tuyến có thêm một việc cho mỗi phái, chỉ người phái đó thấy, để ai cũng chạm luật riêng của mình trong nửa giờ đầu dù chơi một mình. Ai đang dở hồi 2 từ trước khi có luật này thì không có thêm việc, và vẫn nhận được thưởng chương.
 
@@ -372,7 +385,7 @@ Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp.
 
 - **Bậc cướp** so theo cấp Chính Điện thay vì lực chiến, để người mạnh vẫn có lợi phẩm.
 - Đánh môn phái máy không mất khiên của mình và chỉ chịu nửa ác danh.
-- Sau khi bị cướp, chúng có khiên 10 phút.
+- Sau khi bị cướp, chúng có khiên 10 phút. Khiên này không cản đạo quân đã lên đường từ trước, để không ai đi cả chuyến rồi về tay không. Riêng người vừa cướp nhà đó thì phải đợi hết khiên.
 - Bản đồ 256 ô có khoảng 100 môn phái máy, cấp 2–8.
 - **Nga Mi chữa giúp được**, ở bất cứ đâu và không cần bang. Mỗi nhà lúc nào cũng có 30 người đau ốm cho mỗi cấp Chính Điện, nên không bao giờ hết việc. Số người mỗi lần, giá và thời gian chờ dùng chung với chữa giúp đồng bang. Mỗi người khỏi bệnh biếu 3 lương thực và 2 gỗ, mỗi lần giảm 2 ác danh. Quân và kho của nhà đó không đổi. Đang bị đánh thì không chữa được.
 
@@ -385,7 +398,7 @@ Hai con số cuối chọn theo mô phỏng 100 người cùng vào một thế 
 | 102, từ cấp 2 | 20 phút | 44% | 92% |
 | **102, từ cấp 2** | **10 phút** | **54%** | **98%** |
 
-Bảng trên đo ở bản 3 phái. Với 8 phái, 102 môn phái máy và khiên 10 phút, kết quả là **50% sau 1 giờ và 90% sau 2 giờ**. Lúc ít nhất vẫn còn 72 nơi đánh được, nên số mục tiêu không phải là chỗ nghẽn.
+Bảng trên đo ở bản 3 phái. Với 8 phái, 102 môn phái máy và khiên 10 phút, kết quả là 50% sau 1 giờ và 90% sau 2 giờ. Từ khi khiên của môn phái máy không cản đạo đang trên đường và đạo quân thứ hai mở ở cấp 3, kết quả là **95% sau 1 giờ và 100% sau 1 giờ rưỡi**. Trong các mốc đo, lúc ít nhất vẫn còn 77 nơi đánh được.
 
 Môn phái cấp 1 bị bỏ vì người biết đi cướp đã hơn chúng quá gấp đôi, đánh không được gì.
 
@@ -619,6 +632,7 @@ Nhân vật, công trình và ma đầu là **mid-poly**, bo mượt ở mặt, 
 
 - Màn chính: bản đồ, sơn môn, xuất quân, hiệp khách, Tàng Kinh Các, nhiệm vụ, hoạt động, bang hội, chiến báo, xếp hạng, chat.
 - Dải nhiệm vụ trên màn hình luôn chỉ việc nên làm tiếp và dẫn tới đúng chỗ. Đó cũng là phần hướng dẫn người mới.
+- Nhiệm vụ đang phải chờ thì dưới dải hiện thêm một việc phụ, chọn theo thứ tự: xây, luyện, cho hiệp khách lên cấp, Hành Tẩu, Bí Cảnh, Lôi Đài, đốt hương tăng tốc, rồi cho đạo quân rảnh đi dẹp trại hoặc gánh đồ. Quân ở nhà mỏng quá thì mời luyện thêm trước khi đi đánh. Giặc đang kéo tới thì không mời đem quân đi.
 - Nút bấm tối thiểu 44 × 44 điểm. Không dùng riêng màu sắc để phân biệt địch, ta: luôn kèm biểu tượng.
 - Mọi chữ nằm trong file ngôn ngữ, bản thử chỉ có tiếng Việt.
 - Bấm lệnh thì nút chuyển sang trạng thái chờ. Kết quả chỉ hiện khi máy chủ xác nhận.

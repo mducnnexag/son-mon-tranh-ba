@@ -10,6 +10,7 @@ import {
   maxArmies,
   maxScouts,
   type Modifiers,
+  npc as npcConfig,
   RESOURCES,
   type Resources,
   sectRules,
@@ -644,6 +645,19 @@ export function runArmyTimer(game: Game, army: Army): void {
   } else if (army.state === "march") arrive(game, army);
 }
 
+/**
+ * Khiên có cản đạo vừa tới cổng này không. Quân Thủ Sơn do chính bang mở nên không bị cản. Môn phái máy vừa bị người khác
+ * cướp trong lúc đạo này đang đi thì vẫn đánh được, để không ai đi cả chuyến rồi về tay không. Chính người vừa cướp thì phải
+ * đợi hết khiên, không thì cho hai đạo nối đuôi nhau là cướp được hai lần.
+ */
+function isTurnedAway(game: Game, army: Army, host: Player): boolean {
+  if (host.shieldUntil <= game.now || army.tag !== undefined) return false;
+  if (!host.npc || army.owner === null) return true;
+  const raiders = [army.owner, ...(army.parts ?? []).map((part) => part.player)];
+  const since = game.now - npcConfig.raidedShieldMs;
+  return raiders.some((id) => game.state.players.get(id)?.raidLog.some((entry) => entry.victim === host.id && entry.at > since));
+}
+
 function arrive(game: Game, army: Army): void {
   const { players, objects } = game.state;
   const target = army.target!;
@@ -663,9 +677,7 @@ function arrive(game: Game, army: Army): void {
         joinDefense(game, army, host);
         return;
       }
-      // Quân Thủ Sơn do chính bang mở, nên khiên không cản.
-      const shielded = host.shieldUntil > game.now && army.tag === undefined;
-      if (shielded || (army.owner !== null && game.allies(army.owner, host.id))) return abandonTarget(game, army);
+      if (isTurnedAway(game, army, host) || (army.owner !== null && game.allies(army.owner, host.id))) return abandonTarget(game, army);
       engage(game, army);
       return;
     }

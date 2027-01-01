@@ -89,7 +89,11 @@ export function destination(o: Objective, me: Me): Destination {
       case "power":
         return building(nextBuilding(me));
       case "techniques":
-      case "foreign_techniques":
+      case "foreign_techniques": {
+        // Thiếu mảnh thì vào Tàng Kinh Các chỉ để nhìn: dẫn thẳng tới nhà phái có mảnh đang truy tầm.
+        const quarry = quarryOf(o.what === "foreign_techniques", me);
+        return quarry ? map({ find: "stronghold", sect: quarry }) : open({ kind: "library" });
+      }
       case "tracking":
         return open({ kind: "library" });
       case "hero_level":
@@ -338,14 +342,21 @@ export function duelErrand(me: Pick<PlayerView, "quests">): string | null {
 /** Đã gom đủ mảnh của một võ công chưa học, tính cả mảnh vô danh trong túi. */
 const canLearn = (me: Pick<Me, "fragments" | "learned" | "sect" | "items" | "tracking">, foreign: boolean): boolean => TECHNIQUES.some((t) => completes(me, t) && (!foreign || techniques[t].sect !== me.sect));
 
+/** Phái cần đi cướp để có mảnh võ công đang truy tầm. `null` khi đã đủ mảnh, hoặc phải vào Tàng Kinh Các chọn thứ để truy tầm đã. */
+function quarryOf(foreign: boolean, me: Pick<Me, "fragments" | "learned" | "sect" | "items" | "tracking">): SectId | null {
+  if (!me.tracking || canLearn(me, foreign)) return null;
+  const { sect } = techniques[me.tracking];
+  return foreign && sect === me.sect ? null : sect;
+}
+
 /** Việc đang tự chạy thì trả về lúc xong, làm được ngay thì 0. Sắp hoàn tất miễn phí được cũng tính là làm được ngay. */
 function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): number {
   const { objective } = questInfo(quest.id);
   if (!objective) return 0;
   if (objective.what === "aid") return me.aidReadyAt > now ? me.aidReadyAt : 0;
-  // Chưa đủ mảnh thì vào Tàng Kinh Các cũng không bấm được gì: để việc khác lên trước, nhất là việc đi cướp cho có mảnh.
-  if (objective.kind === "reach" && (objective.what === "techniques" || objective.what === "foreign_techniques") && !canLearn(me, objective.what === "foreign_techniques")) return Infinity;
   const waiting = waitingFor(objective, me, armies);
+  // Chưa đủ mảnh thì phải đi cướp nhiều chuyến: mọi việc làm được ngay đều lên trước, nhưng vẫn hơn là ngồi chờ.
+  if (!waiting && objective.kind === "reach" && (objective.what === "techniques" || objective.what === "foreign_techniques") && !canLearn(me, objective.what === "foreign_techniques")) return 1;
   if (waiting) return freeNow(waiting, now) ? 0 : (waiting.end ?? (waiting.kind === "army" && waiting.state === "fight" ? now : Infinity));
   // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
   const to = destination(objective, me);
@@ -389,7 +400,7 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
   const to = destination(o, me);
   // Áp tiêu chọn người ở bảng riêng, nhưng cũng cần một đạo rảnh như mọi việc ngoài bản đồ.
   const escorts = o.what === "escort" && to.go === "panel" && to.panel.kind === "activities";
-  if (o.kind !== "count" || (to.go !== "map" && !escorts)) return null;
+  if (to.go !== "map" && !escorts) return null;
   for (const { id, mode, state, own } of armies) {
     if (!own?.target || state === "station" || state === "return") continue;
     const aim = own.target.kind;
@@ -399,6 +410,8 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
       gather: mode === "gather",
       raid: mode === "attack" && aim === "stronghold",
       fragment: mode === "attack" && aim === "stronghold",
+      techniques: mode === "attack" && aim === "stronghold",
+      foreign_techniques: mode === "attack" && aim === "stronghold",
       duel: mode === "attack" && (aim === "stronghold" || aim === "army"),
       ambush: mode === "ambush",
       field_win: mode === "attack" && aim === "army",
@@ -441,9 +454,25 @@ export function waitingFor(o: Objective, me: Omit<Busy, "quests">, armies: reado
 export function meanwhile(me: Pick<PlayerView, "buildings" | "builds" | "training">, have: Resources): BuildingId | null {
   // Diễn Võ Trường để dành cho việc luyện quân.
   const open = BUILDINGS.filter((b) => b !== "training" && upgradeBlock(me, have, b) === null).sort((a, b) => me.buildings[a] - me.buildings[b]);
-  if (open[0]) return open[0];
+  return open[0] ?? (canTrain(me, have) ? "training" : null);
+}
+
+/** Lò luyện đang rảnh và đủ của cho một tốp nhỏ. */
+export function canTrain(me: Pick<PlayerView, "builds" | "training">, have: Resources): boolean {
   const cost = trainCost("guard1", 20);
-  return !me.training && !me.builds.some((b) => b.building === "training") && RESOURCES.every((r) => have[r] >= cost[r]) ? "training" : null;
+  return !me.training && !me.builds.some((b) => b.building === "training") && RESOURCES.every((r) => have[r] >= cost[r]);
+}
+
+/**
+ * Việc kế tiếp là đi đánh mà quân ở nhà mỏng quá: tới nơi chỉ có thua. Cướp sơn môn cùng cấp thì cần chừng ba phần tư cỡ đạo,
+ * dẹp trại thì cần đông hơn trại một chút.
+ */
+const RAID_SHARE = 0.75;
+export function tooThin(o: Objective, me: Me & Pick<PlayerView, "armySize" | "troops">): boolean {
+  const home = countTroops(me.troops);
+  if (o.what === "bandit") return home < Math.min(me.armySize, bandit(o.minLevel ?? 1).troops * 1.3);
+  const raids = o.what === "raid" || o.what === "fragment" || ((o.what === "techniques" || o.what === "foreign_techniques") && quarryOf(o.what === "foreign_techniques", me));
+  return !!raids && home < me.armySize * RAID_SHARE;
 }
 
 /** Chừng này phần đệ tử đang nằm chờ chữa thì đạo quân đã mỏng thấy rõ. */

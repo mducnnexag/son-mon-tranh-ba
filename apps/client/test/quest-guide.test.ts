@@ -5,7 +5,7 @@ import { describeObjective } from "@smtb/text";
 import { placeHero } from "../src/ui/activities/arena.tsx";
 import { shareAt } from "../src/ui/activities/stage/script.ts";
 import { stanceEdge } from "../src/ui/activities/stance.tsx";
-import { claimable, destination, findTarget, focusOf, gatherErrand, meanwhile, shouldHeal, trainErrand, waitingFor, wants } from "../src/ui/activities/objective.ts";
+import { claimable, destination, findTarget, focusOf, gatherErrand, meanwhile, shouldHeal, tooThin, trainErrand, waitingFor, wants } from "../src/ui/activities/objective.ts";
 import { nextButtons } from "../src/ui/activities/tracker.tsx";
 import { countUnread } from "../src/ui/social/chat.tsx";
 
@@ -345,6 +345,30 @@ test("trong lúc chờ: thợ rảnh thì xây, hết thợ thì luyện, không
   expect(meanwhile(player(), poor)).toBeNull();
   const to = { go: "panel", panel: { kind: "building", building: "farm" } } as const;
   expect(nextButtons(to, null, null, ["quest-meanwhile"])).toEqual(["quest-meanwhile"]);
+});
+
+test("học võ công mà thiếu mảnh thì dẫn đi cướp đúng phái đang truy tầm, đủ mảnh thì về Tàng Kinh Các", () => {
+  const o: Objective = { kind: "reach", what: "techniques", count: 2 };
+  const library = { go: "panel", panel: { kind: "library" } };
+  expect(destination(o, player())).toMatchObject(library);
+  expect(destination(o, player({ tracking: "lien_phong_kiem" }))).toEqual({ go: "map", search: { find: "stronghold", sect: "hoa_son" } });
+  expect(destination(o, player({ tracking: "lien_phong_kiem", fragments: { lien_phong_kiem: 1 }, items: { fragment_any: 2 } }))).toMatchObject(library);
+  // Học chiêu phái khác mà đang truy tầm chiêu nhà thì phải vào đổi thứ truy tầm đã.
+  const foreign: Objective = { kind: "reach", what: "foreign_techniques", count: 1 };
+  expect(destination(foreign, player({ sect: "hoa_son", tracking: "lien_phong_kiem" }))).toMatchObject(library);
+  expect(destination(foreign, player({ tracking: "lien_phong_kiem" }))).toMatchObject({ search: { sect: "hoa_son" } });
+  const raiding = { id: "a1", mode: "attack", state: "march", end: NOW + 20_000, own: { target: { kind: "stronghold", id: "s1" } } };
+  expect(waitingFor(o, player({ tracking: "lien_phong_kiem" }), [raiding] as never)).toMatchObject({ kind: "army", id: "a1", state: "march" });
+});
+
+test("quân mỏng quá thì đừng giục đi cướp hay dẹp trại", () => {
+  const at = (o: Objective, guard1: number, more: object = {}) => tooThin(o, { ...player({ tracking: "lien_phong_kiem", ...more }), armySize: 600, troops: { guard1 } } as never);
+  const raid: Objective = { kind: "count", what: "raid", count: 1 };
+  const learn: Objective = { kind: "reach", what: "techniques", count: 2 };
+  expect([at(raid, 300), at(raid, 450)]).toEqual([true, false]);
+  expect([at(learn, 300), at(learn, 450), at(learn, 300, { items: { fragment_any: 3 } })]).toEqual([true, false, false]);
+  expect([at({ kind: "count", what: "bandit", count: 1, minLevel: 4 }, 200), at({ kind: "count", what: "bandit", count: 1, minLevel: 4 }, 300)]).toEqual([true, false]);
+  expect(at({ kind: "count", what: "scout", count: 1 }, 0)).toBe(false);
 });
 
 test("nhắc chữa thương khi đạo quân đã mỏng, thầy thuốc rảnh và kho đủ trả", () => {

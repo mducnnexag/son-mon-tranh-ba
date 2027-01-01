@@ -7,6 +7,7 @@ import {
   economy,
   healCost,
   MAX_BUILDING_LEVEL,
+  raid,
   RESOURCES,
   SECT_HEROES,
   sectRules,
@@ -60,6 +61,7 @@ const words = {
   max: "Đã tới cấp cao nhất. Thợ cả ngắm công trình rồi gật đầu.",
   needHall: (n: number) => `Cần Chính Điện cấp ${n} trước.`,
   toHall: "Tới Chính Điện",
+  shieldEnds: (level: number) => `Lên cấp ${level} thì khiên người mới hết, người khác sẽ cướp được nhà bạn. Nên gia cố Sơn Môn và luyện thêm quân trước.`,
   queueFull: "Cả hai tốp thợ đều đang bận. Chờ một việc xong, hoặc đốt hương cho nhanh.",
   short: "Chưa đủ tài nguyên. Ra giang hồ thu thập, hoặc đánh sơn tặc.",
   toMap: "Ra giang hồ",
@@ -184,6 +186,11 @@ function Upgrade({ building }: { building: BuildingId }) {
             </div>
           </dl>
           <Helper job="buildSpeed" />
+          {building === "main_hall" && next === raid.newbieShieldMaxLevel && player.shieldUntil > worldNow() && (
+            <p class="card row" data-tone="alert" data-testid="shield-ends">
+              <Icon name="shield" /> <span class="grow">{words.shieldEnds(next)}</span>
+            </p>
+          )}
           {block === "main_hall" && (
             <div class="card row" data-tone="alert">
               <span class="grow">{words.needHall(next)}</span>

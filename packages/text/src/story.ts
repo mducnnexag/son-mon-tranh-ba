@@ -231,7 +231,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c2_7: {
     title: "Thêm một tầng mái",
-    about: "Lên cấp 3, vị hiệp khách thứ hai sẽ tìm về. Lôi Đài, Áp Tiêu, Khách Điếm và bang hội cũng mở cửa đón bạn.",
+    about: "Lên cấp 3, vị hiệp khách thứ hai sẽ tìm về để dẫn đạo quân thứ hai. Lôi Đài, Áp Tiêu, Bí Cảnh, Khách Điếm và bang hội cũng mở cửa đón bạn.",
   },
 
   c3_1: {
@@ -260,7 +260,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c3_6: {
     title: "Nhà lớn gió lớn",
-    about: "Lên cấp 4, bạn có đạo quân thứ hai và tìm ra lối xuống hang sau núi. Đổi lại, khiên người mới sẽ hết. Gia cố Sơn Môn trước thì yên tâm hơn.",
+    about: "Lên cấp 4, mỗi đạo dẫn thêm được hai trăm người, Diễn Võ Trường cũng đủ chỗ để chế Cơ Quan. Nhà càng cao càng nhiều người dòm ngó, nhớ gia cố cả Sơn Môn.",
   },
 
   c4_7: {
@@ -289,7 +289,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c4_6: {
     title: "Tụ nghĩa dưới hiên",
-    about: "Lên cấp 5, vị hiệp khách thứ ba tìm về, và bạn gọi được anh em trong bang cùng tập kết đánh một mục tiêu.",
+    about: "Lên cấp 5, vị hiệp khách thứ ba tìm về, và bạn gọi được anh em trong bang cùng tập kết đánh một mục tiêu. Đổi lại, khiên người mới sẽ hết.",
   },
 
   c5_1: {

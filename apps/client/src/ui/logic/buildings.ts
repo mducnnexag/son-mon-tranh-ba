@@ -71,6 +71,7 @@ export function hallUnlocks(sect: SectId): HallUnlock[] {
     { level: unlocks.escort, text: "Áp tiêu" },
     { level: unlocks.dungeon, text: "Bí cảnh" },
     { level: unlocks.armies[1], text: "Đạo quân thứ hai" },
+    { level: unlocks.siege, text: "Cơ Quan, khi Diễn Võ Trường cũng lên cấp này" },
     { level: unlocks.rally, text: "Tập kết cùng bang" },
     { level: unlocks.armies[2], text: "Đạo quân thứ ba" },
     ...SECT_HEROES[sect].flatMap((hero, i) => (unlocks.heroes[i]! > 1 ? [{ level: unlocks.heroes[i]!, text: `${heroes[hero].name} gia nhập`, hero }] : [])),

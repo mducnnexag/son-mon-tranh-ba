@@ -1,18 +1,19 @@
 /** Dải nhiệm vụ trên HUD và vòng chỉ dẫn. Đây là phần hướng dẫn người mới: lúc nào cũng nói rõ một việc nên làm. */
 import { useEffect, useRef } from "preact/hooks";
 import { daily as dailyRules, economy } from "@smtb/config";
+import type { PlayerView } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
-import { buildings, describeObjective } from "@smtb/text";
+import { buildings, describeObjective, heroes, resourceNames } from "@smtb/text";
 import { armies as allArmies, armiesRev, me, resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, run, toast, type IconName } from "../kit/index.tsx";
 import { goTo, inSight, myStronghold, objectOf, placeOf } from "../land.ts";
 import { tracker as text } from "../text-b.ts";
-import { openStage } from "../logic/stage.ts";
+import { asideFor, asideTo, type Aside } from "../logic/aside.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, freeNow, healFirst, meanwhile, shouldHeal, waitingFor, type Destination, type Focus, type Search, type Waiting } from "./objective.ts";
+import { destination, focusOf, freeNow, healFirst, shouldHeal, tooThin, waitingFor, type Destination, type Focus, type Search, type Waiting } from "./objective.ts";
 
 type Watch = Extract<Focus, { kind: "watch" }>;
 
@@ -135,10 +136,9 @@ export function QuestTracker() {
   const to = info.objective && destination(info.objective, player);
   const atClinic = to?.go === "panel" && to.panel.kind === "building" && to.panel.building === "clinic";
   const heal = !atClinic && shouldHeal(player, have, armies);
-  const idle = waiting && !free && !heal;
-  const aside = idle ? meanwhile(player, have) : null;
-  const stage = idle && !aside ? openStage(player) : null;
-  const hint = info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : info.objective && healFirst(info.objective, player) ? ` · ${text.healFirst(countTroops(player.wounded))}` : "";
+  const thin = !waiting && !heal && !!info.objective && player.quests.chapter > 0 && tooThin(info.objective, player);
+  const aside = thin || (waiting && !free && !heal) ? asideFor(player, have, armies, { now: worldNow(), thin, ...during(player, waiting) }) : null;
+  const hint = info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : info.objective && healFirst(info.objective, player) ? ` · ${text.healFirst(countTroops(player.wounded))}` : to?.go === "map" && (info.objective?.what === "techniques" || info.objective?.what === "foreign_techniques") ? ` · ${text.needPieces}` : "";
 
   return (
     <>
@@ -162,21 +162,40 @@ export function QuestTracker() {
         </button>
       )}
       {aside && (
-        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: aside, ...(aside !== "training" && { tab: "upgrade" }) })} data-testid="quest-meanwhile">
-          <small>{text.meanwhile}</small>
-          <b>{aside === "training" ? text.meanwhileTrain : text.meanwhileBuild(buildings[aside].name, player.buildings[aside] + 1)}</b>
-          <Icon name="arrow" />
-        </button>
-      )}
-      {stage !== null && (
-        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "activities", tab: "campaign" })} data-testid="quest-meanwhile">
-          <small>{text.meanwhile}</small>
-          <b>{text.meanwhileStage(stage + 1)}</b>
+        <button type="button" class="b-tracker-aside" onClick={() => follow(asideTo(aside))} data-testid="quest-meanwhile">
+          <small>{thin ? text.thin : text.meanwhile}</small>
+          <b>{asideText(aside, player)}</b>
           <Icon name="arrow" />
         </button>
       )}
     </>
   );
+}
+
+/** Đang chờ gì thì việc phụ nên tránh gì. Giặc đang kéo tới nhà thì đừng mời ai đem quân đi. */
+const during = (player: Pick<PlayerView, "incoming"> & { besieged: boolean }, waiting: Waiting | null | undefined) => ({ stay: player.besieged || player.incoming.some((a) => a.target.kind === "stronghold"), drilling: waiting?.kind === "training", sent: waiting?.kind === "army" });
+
+function asideText(aside: Aside, player: PlayerView): string {
+  switch (aside.do) {
+    case "build":
+      return text.meanwhileBuild(buildings[aside.building].name, player.buildings[aside.building] + 1);
+    case "train":
+      return text.meanwhileTrain;
+    case "hero":
+      return text.meanwhileHero(heroes[aside.hero].name, aside.level);
+    case "speed":
+      return text.meanwhileSpeed(aside.on === "troops" ? null : buildings[aside.on].name);
+    case "bandit":
+      return text.meanwhileBandit;
+    case "stage":
+      return text.meanwhileStage(aside.index + 1);
+    case "dungeon":
+      return text.meanwhileDungeon(aside.going);
+    case "arena":
+      return text.meanwhileArena(aside.left);
+    case "gather":
+      return text.meanwhileGather(resourceNames[aside.resource].toLowerCase());
+  }
 }
 
 const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : w.kind === "raiders" && w.atGate ? text.atGate : w.kind === "raiders" && !w.end ? text.raidersSoon : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
@@ -209,6 +228,7 @@ export function nextButtons(to: Destination | "tap", open: Panel | null, selecte
       return to.job ? ["train-start", "heal-start", "tab-job"] : ["build-finish", "build-start", "tab-upgrade"];
     }
     if (open.kind === "activities" && want.kind === "activities") return want.tab === "encounters" ? ["encounter-open", "open-encounters"] : want.tab === "campaign" ? ["campaign-fight", "stage-*", "open-campaign"] : [];
+    if (open.kind === "heroes") return ["feed-level"];
     if (open.kind === "library") return ["track-*", "technique-*"];
     return [];
   }
@@ -276,9 +296,9 @@ function find(): HTMLElement | null {
     const waiting = waitingFor(objective, player, armies);
     if (waiting && !freeNow(waiting, worldNow())) {
       // Việc đang tự chạy thì chỉ sang việc làm được trong lúc chờ, không có thì để người chơi yên.
-      const aside = meanwhile(player, resources.value ?? player.res);
-      if (!aside && openStage(player) === null) return null;
-      to = aside ? { go: "panel", panel: { kind: "building", building: aside }, ...(aside === "training" && { job: true }) } : { go: "panel", panel: { kind: "activities", tab: "campaign" } };
+      const aside = asideFor(player, resources.value ?? player.res, armies, { now: worldNow(), ...during(player, waiting) });
+      if (!aside) return null;
+      to = asideTo(aside);
       start = ["quest-meanwhile"];
     } else to = destination(objective, player);
   }

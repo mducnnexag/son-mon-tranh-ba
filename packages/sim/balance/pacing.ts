@@ -530,8 +530,8 @@ class Bot {
   /** Nhiệm vụ không còn việc nào làm ngay được thì làm việc thường ngày. */
   #routine(): boolean {
     const { game } = this;
-    // Hồi 2 mà còn một trận phải dốc hết quân thì giữ quân ở nhà chờ người bị thương, không cho đi vác đồ.
-    if (this.player.act.chapter === 1 && this.#wants("raid")) return this.#dungeon() || this.#arena() || this.#campaign();
+    // Mấy hồi đầu mà còn một trận cướp thì giữ quân ở nhà cho đủ sức đánh, không cho đi vác đồ.
+    if (this.player.act.chapter <= 2 && this.#wants("raid")) return this.#dungeon() || this.#arena() || this.#campaign();
     return this.#lurk() || this.#fortify() || this.#boss() || this.#dungeon() || this.#arena() || this.#campaign() || this.#escort() || (game.random() < 0.5 ? this.#raid() : this.#bandit()) || this.#gather() || this.#bandit();
   }
 }

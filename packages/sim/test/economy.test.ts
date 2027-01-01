@@ -125,7 +125,7 @@ describe("xây", () => {
     refuse(game, "a", "build.finish", { queue }, "nothing_to_do");
   });
 
-  test("Chính Điện cấp 3, 5, 7, 9 mở hiệp khách, cấp 4 hết khiên người mới", () => {
+  test("Chính Điện cấp 3, 5, 7, 9 mở hiệp khách, cấp 5 hết khiên người mới", () => {
     const player = join(game, "a", "minh_giao", 20, 20, { level: 2, res: PLENTY, shield: true });
     const raise = () => {
       run(game, "a", "build.start", { building: "main_hall" });
@@ -134,11 +134,12 @@ describe("xây", () => {
     raise();
     expect(Object.keys(player.heroes)).toEqual(["quy_tieu_that", "do_tam_dao"]);
     expect(codes()).toContain("hero_joined");
+    raise();
     expect(player.shieldUntil).toBeGreaterThan(game.now);
     raise();
     expect(player.shieldUntil).toBe(game.now);
     expect(codes()).toContain("shield_lost");
-    for (let level = 5; level <= 9; level++) {
+    for (let level = 6; level <= 9; level++) {
       raise();
       expect(Object.keys(player.heroes)).toEqual(SECT_HEROES.minh_giao.slice(0, unlocks.heroes.filter((need) => need <= level).length));
     }

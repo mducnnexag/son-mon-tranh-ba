@@ -44,7 +44,7 @@ export const raid = {
   /** Cùng một cặp: từ lần thứ này trong 24 giờ thì hết tàn quyển. */
   sameVictimLimit: 3,
   newbieShieldMs: 8 * 3_600_000,
-  newbieShieldMaxLevel: 4,
+  newbieShieldMaxLevel: 5,
   raidedShieldMs: 4 * 3_600_000,
 } as const;
 

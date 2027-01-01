@@ -165,6 +165,26 @@ describe("khiên", () => {
     expect(player.shieldUntil).toBe(game.now);
   });
 
+  test("môn phái máy vừa bị người khác cướp thì đạo đang trên đường vẫn đánh được, người vừa cướp thì không", () => {
+    const troops = { ranged1: 300 };
+    join(game, "a", "thieu_lam", 20, 20, { level: 8, troops: { ranged1: 600 } });
+    join(game, "c", "hoa_son", 10, 20, { level: 8, troops: { ranged1: 600 } });
+    join(game, "b", "hoa_son", 30, 20, { level: LEVEL, npc: true, troops: { guard1: 60 }, res: RICH });
+    const send = (from: string, hero: number) =>
+      run(game, from, "army.send", { heroes: [SECT_HEROES[game.player(from).sect][hero]!], troops, target: { kind: "stronghold", id: "b" }, mode: "attack" }).army;
+    const first = send("a", 0);
+    until(game, () => army(first).state === "fight");
+    const again = send("a", 1);
+    const other = send("c", 0);
+    until(game, () => army(first).state === "return");
+    expect([army(again).state, army(other).state]).toEqual(["march", "march"]);
+    expect(game.player("b").shieldUntil).toBeGreaterThan(game.now);
+    until(game, () => game.state.armies.size === 0);
+    expect(army(again)).toBeUndefined();
+    expect(army(other)).toBeUndefined();
+    expect([game.player("a").stats.raids, game.player("c").stats.raids]).toEqual([1, 1]);
+  });
+
   test("mục tiêu có khiên khi quân còn trên đường thì quân quay về", () => {
     pair();
     const { army: id } = run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { ranged1: 500 }, target: { kind: "stronghold", id: "b" }, mode: "attack" });

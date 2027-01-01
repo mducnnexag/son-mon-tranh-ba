@@ -35,8 +35,8 @@ describe("xuất quân", () => {
     refuse(game, "a", "army.send", send, "army_limit");
   });
 
-  test("số đạo theo Chính Điện: 1, rồi 2 từ cấp 4, rồi 3 từ cấp 8", () => {
-    for (const [level, limit] of [[3, 1], [4, 2], [8, 3]] as const) {
+  test("số đạo theo Chính Điện: 1, rồi 2 từ cấp 3, rồi 3 từ cấp 8", () => {
+    for (const [level, limit] of [[2, 1], [3, 2], [7, 2], [8, 3]] as const) {
       const id = `p${level}`;
       const player = join(game, id, "thieu_lam", 10 + level * 5, 20, { level: 10, troops: { guard1: 100 } });
       player.buildings.main_hall = level;
