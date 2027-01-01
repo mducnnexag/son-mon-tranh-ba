@@ -23,7 +23,7 @@ import { MapView } from "../map/map-view.ts";
 import { BattleFx } from "./battle-fx.ts";
 import { drawGlyphs, GLYPHS, rectOf } from "./glyphs.ts";
 
-const PLAYS = ["signature", "hits", "branch", "status", "rage", "duel", "ambush", "trap", "tower", "aid", "battle_start", "victory", "rout", "boss", "boss_down", "siege"] as const;
+const PLAYS = ["signature", "hits", "branch", "status", "rage", "duel", "ambush", "trap", "tower", "aid", "battle_start", "victory", "rout", "boss", "boss_down", "siege", "trade"] as const;
 export type Play = (typeof PLAYS)[number];
 export type Shot = {
   play: Play;
@@ -187,6 +187,45 @@ function setup(shot: Shot): void {
       rivals.push(id);
     }
   }
+  me.value = { id: "me", x: SPOTS.plain.x, y: SPOTS.plain.y, incoming: [], blocked: [], heroes: [], structures: [] } as never;
+  if (play === "trade") {
+    // Bày đúng việc mà nghề riêng của người này giúp được.
+    const lead = armies.get(a)!;
+    armies.clear();
+    fighters = [];
+    const own = (heroes: HeroId[], cargo: number) => ({ ...lead.own!, heroes, cargo: { food: cargo, wood: 0, iron: 0, silver: 0 }, target: null });
+    const gather = (id: string, who: HeroId, x: number, y: number, resource: "food" | "wood" | "iron") => {
+      objects.set(`n${id}`, { id: `n${id}`, kind: "node", resource, level: 3, x, y, left: 900, by: "me" });
+      armies.set(id, { ...lead, id, hero: who, sect: heroes[who].sect, mode: "gather", state: "gather", path: [[x, y]], own: own([who], 0) });
+    };
+    const walk = (over: Partial<ArmyView>) => armies.set(a, { ...lead, path: [[cx - 2, cy + 1], [cx + 9, cy - 4]], start: worldNow(), speed: 0.45, size: 3, ...over });
+    if (hero === "giac_khong") {
+      objects.set(b, { id: b, kind: "bandit", level: 4, x: cx + 2, y: cy, fighting: true });
+      armies.set(a, { ...lead, path: [[cx, cy]], own: { ...own([hero], 0), target: { kind: "bandit", id: b } } });
+      join(a, 0.006);
+      join(b, weight);
+    } else if (hero === "diep_tinh") {
+      armies.set(a, { ...lead, hero: "huyen_vi", own: own(["huyen_vi", hero], 0) });
+      army(b, cx + dx, cy + dy, "p3", rival, a);
+      join(a, 0.006, 0, shot.rage ?? 62);
+      join(b, 0.008);
+    } else if (hero === "bach_thach") gather(a, hero, cx, cy, "food");
+    else if (hero === "lao_thiet") gather(a, hero, cx, cy, "iron");
+    else if (hero === "ha_ban_thanh") {
+      gather(a, hero, cx, cy, "wood");
+      gather(`${a}-2`, "co_kiem_no", cx + 3, cy - 2, "food");
+    } else if (hero === "to_cam_tu") {
+      walk({ owner: "p2", hero: rival, sect: heroes[rival].sect, state: "march", own: undefined as never });
+      me.value = { ...me.peek()!, garrisonHero: hero, incoming: [{ army: a, target: { kind: "stronghold" } }] } as never;
+    } else if (hero === "hac_nha") {
+      walk({ mode: "scout", state: "march", hero: null });
+      me.value = { ...me.peek()!, heroes: [{ id: hero, armyId: null }] } as never;
+    } else if (hero === "mac_linh") {
+      const trap = { id: b, kind: "trap" as const, x: cx, y: cy, readyAt: 0, expiresAt: 9e12 };
+      objects.set(b, { ...trap, owner: "me", ownerName: "Thử", guild: null });
+      me.value = { ...me.peek()!, heroes: [{ id: hero, armyId: null }], structures: [trap] } as never;
+    } else walk({ mode: hero === "quy_tieu_that" ? "attack" : "gather", state: "return", own: own([hero], 500) });
+  }
   strongholdsRev.value++;
   objectsRev.value++;
   armiesRev.value++;
@@ -208,6 +247,7 @@ function setup(shot: Shot): void {
     rage: () => tick(0.4),
     siege: () => tick(),
     boss: () => tick(),
+    trade: () => tick(),
     boss_down: () => {
       emit({ kind: "boss_down", ...at, x: cx + 2 });
       objects.delete(b);
@@ -231,9 +271,9 @@ function setup(shot: Shot): void {
   };
   // Hai nhịp mồi để quân đứng vào chỗ và các bên ghép cặp; hiệu ứng bắt đầu ở giây 0.
   script = [{ at: -1.5, run: () => tick(0) }, { at: 0, run: scripts[play] }];
-  if (["hits", "branch", "siege", "boss", "status", "rage"].includes(play)) for (let i = 1; i < 12; i++) script.push({ at: i, run: () => tick(play === "status" || play === "rage" ? 0.4 : 1) });
+  if (["hits", "branch", "siege", "boss", "status", "rage", "trade"].includes(play)) for (let i = 1; i < 12; i++) script.push({ at: i, run: () => tick(play === "status" || play === "rage" ? 0.4 : 1) });
   elapsed = -2.2;
-  place(cx + (stronghold ? 1.2 : bossy ? 0.7 : 0) + 0.5, cy + 0.5, shot.camera ?? 24);
+  place(cx + (stronghold ? 1.2 : bossy || (play === "trade" && hero === "giac_khong") ? 0.9 : 0) + 0.5, cy + 0.5, shot.camera ?? 24);
   snow.position.set(cx, 0, cy);
   for (let i = 0; i < 12; i++) step(0, false);
   snow.position.y = fx.context!.ground(cx + 0.5, cy + 0.5) + 0.02;
@@ -328,7 +368,7 @@ function fill(select: HTMLSelectElement, options: readonly (readonly [string, st
   for (const [value, text] of options) select.add(new Option(text, value));
 }
 fill(field<HTMLSelectElement>("play"), PLAYS.map((p) => [p, p]));
-fill(field<HTMLSelectElement>("hero"), HEROES.filter((h) => heroes[h].active).map((h) => [h, `${heroText[h].name}: ${heroText[h].skill}`]));
+fill(field<HTMLSelectElement>("hero"), HEROES.map((h) => [h, `${heroText[h].name}: ${heroText[h].skill}`]));
 fill(field<HTMLSelectElement>("branch"), [["", "trộn"], ...BRANCHES.map((b) => [b, b] as const)]);
 for (const [name, value] of params) {
   const input = bar.elements.namedItem(name);

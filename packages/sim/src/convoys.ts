@@ -201,7 +201,9 @@ function grove(game: Game, center: Point, spot: Point): Point | null {
   const spread = 6;
   let open: Point | null = null;
   for (let i = 0; i < 24; i++) {
-    const at = { x: Math.round(center.x + (game.random() * 2 - 1) * spread), y: Math.round(center.y + (game.random() * 2 - 1) * spread) };
+    // Sát mép bản đồ, làm tròn số âm nhỏ ra `-0`: lưu rồi đọc lại thành `0`, hai bên khác nhau. Cộng 0 thì hết.
+    const near = (middle: number) => Math.round(middle + (game.random() * 2 - 1) * spread) + 0;
+    const at = { x: near(center.x), y: near(center.y) };
     // Ghé chỗ này mà đã lọt vào tầm đánh úp thì không còn là chỗ khác nữa.
     if (!game.land.isWalkable(at.x, at.y) || distance(at, spot) < sectRules.duong_mon.ambushRadius * 2) continue;
     if (isCover(game, at)) return at;

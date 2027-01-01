@@ -182,6 +182,15 @@ describe("bể chứa các bản hiệu ứng", () => {
     expect(at(pool, 6)).toEqual({ active: false, tags: [] });
   });
 
+  it("hình đứng yên của nghề riêng vẫn vẽ nhưng không bắt bản đồ chạy hết tốc", () => {
+    const pool = make(8, 4);
+    pool.data[pool.liveSlot(true)] = 7;
+    expect(at(pool, 1)).toEqual({ active: false, tags: [7] });
+    pool.data[pool.liveSlot(true)] = 7;
+    pool.data[pool.liveSlot()] = 8;
+    expect(at(pool, 1.1)).toEqual({ active: true, tags: [7, 8] });
+  });
+
   it("bản bám theo đạo quân nối ngay sau dãy và biến mất nếu khung sau không vẽ lại", () => {
     const pool = make(8, 4);
     put(pool, 1, 0, 9);

@@ -67,8 +67,9 @@ function randomFreeCell(terrain: Terrain, rng: Rng, occupied: Occupied): Cell | 
 
 /** Ô trống gần `(x, y)` nhất có thể, trong bán kính cho trước. Các ô xa như nhau thì chọn ngẫu nhiên. */
 export function freeCellNear(terrain: Terrain, rng: Rng, occupied: Occupied, x: number, y: number, radius: number): Cell | null {
-  const cx = Math.round(x);
-  const cy = Math.round(y);
+  // Cộng 0 để số âm nhỏ không làm tròn ra `-0`.
+  const cx = Math.round(x) + 0;
+  const cy = Math.round(y) + 0;
   for (let ring = 0; ring <= radius; ring++) {
     const found: Cell[] = [];
     for (let dy = -ring; dy <= ring; dy++) {

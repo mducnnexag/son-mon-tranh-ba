@@ -21,6 +21,7 @@ import { branchesIn, canCast, Roster } from "./roster.ts";
 import { aid, ambush, battleStart, bossDown, duel, routed, structureDown, trap, victory } from "./scenes.ts";
 import { branchFor, CONTACT, strike } from "./strikes.ts";
 import { ease, pulse, Timeline } from "./timeline.ts";
+import { Trades } from "./trades.ts";
 
 /** Chỗ đứng của một bên: mặt đất dưới chân, và hướng quay mặt nếu biết. */
 export type Spot = { x: number; y: number; z: number; yaw?: number };
@@ -62,6 +63,7 @@ export class BattleFx {
   #ctx: Ctx | null = null;
   #roster = new Roster();
   #claims = new Claims();
+  #trades = new Trades();
   #queue: Effect[] = [];
   #stop: (() => void) | null = null;
   #last = 0;
@@ -101,6 +103,7 @@ export class BattleFx {
     this.#queue.length = 0;
     this.#clear();
     this.#roster.clear();
+    this.#trades.clear();
     this.#ticks.clear();
     this.timeScale = 1;
     this.#stopLeft = this.#shake.left = 0;
@@ -172,6 +175,7 @@ export class BattleFx {
       if (canCast(unit) && now - unit.castAt > 1) drawCharge(ctx, unit, now, chargeOf(unit));
     }
     this.#drawTide(ctx, frame, now);
+    this.#trades.update(ctx, frame, roster.units, roster.foes, locate);
 
     const drawn = ctx.kit.flush();
     this.active = ctx.numbers.flush() || drawn || !this.timeline.idle;

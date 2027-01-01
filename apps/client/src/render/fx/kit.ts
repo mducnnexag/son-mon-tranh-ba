@@ -243,6 +243,8 @@ const LIVE = { glyphs: 240, marks: 64, solids: 1, strokes: 64, shells: 32 } as c
 
 export class FxKit {
   readonly particles: Particles;
+  /** Bật trong lúc vẽ những thứ bám theo đạo đứng yên: chúng không giữ cho bản đồ phải vẽ hết tốc độ. */
+  still = false;
   #glyphs: FxPool;
   #marks: FxPool;
   #solids: FxPool;
@@ -448,7 +450,7 @@ export class FxKit {
    */
   liveGlyph(shape: GlyphId, x: number, y: number, z: number, size: number, tint: Color, light: Color, alpha: number, angle: number, face: 0 | 2 | 5): void {
     const pool = face === 2 ? this.#marks : this.#glyphs;
-    const o = pool.liveSlot();
+    const o = pool.liveSlot(this.still);
     if (o < 0) return;
     const { data } = pool;
     data[o] = x;
@@ -474,7 +476,7 @@ export class FxKit {
   }
 
   liveShell(shape: keyof typeof SHELL, x: number, y: number, z: number, radius: number, height: number, spin: number, tint: Color, light: Color, alpha: number): void {
-    const o = this.#shells.liveSlot();
+    const o = this.#shells.liveSlot(this.still);
     if (o < 0) return;
     const { data } = this.#shells;
     data[o] = x;
@@ -493,7 +495,7 @@ export class FxKit {
 
   /** Cung sống một khung hình, nằm ngang quanh (x, y, z). */
   liveArc(style: keyof typeof STROKE, x: number, y: number, z: number, radius: number, from: number, sweep: number, rise: number, width: number, tint: Color, light: Color, alpha: number): void {
-    const o = this.#strokes.liveSlot();
+    const o = this.#strokes.liveSlot(this.still);
     if (o < 0) return;
     const { data } = this.#strokes;
     data[o] = x;

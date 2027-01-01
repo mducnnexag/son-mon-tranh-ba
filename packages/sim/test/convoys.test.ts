@@ -4,6 +4,7 @@ import { BEARINGS, type NoticeCode } from "@smtb/protocol";
 import { beforeEach, describe, expect, test } from "vitest";
 import { dayEnd, dayOf } from "../src/activities/day.ts";
 import type { Army } from "../src/contract.ts";
+import { sendConvoy } from "../src/convoys.ts";
 import { Game } from "../src/game.ts";
 import { newWorld } from "../src/index.ts";
 import { terrainOf } from "../src/land.ts";
@@ -334,4 +335,20 @@ describe("đường đi trên bản đồ thật", () => {
       expect(real.now - since).toBeLessThanOrEqual(3 * MINUTE);
     }
   });
+});
+
+test("nấp sát mép bản đồ thì đường đoàn đi không có số -0, kẻo lưu rồi đọc lại ra thế giới khác", () => {
+  const { ground } = terrainOf(SEED, SIZE);
+  for (let y = 8; y < 40; y++) for (let x = 0; x < 12; x++) ground[y * SIZE + x] = Ground.plain;
+  for (let y = 23; y <= 25; y++) for (let x = 5; x <= 7; x++) ground[y * SIZE + x] = Ground.forest;
+  hide(game, { guard1: 60 }, { x: 6, y: 24 });
+  for (let i = 0; i < 400; i++) {
+    const spot = game.armiesOf("d")[0]!;
+    sendConvoy(game, spot);
+    for (const band of bands()) {
+      expect(band.path.flat().filter((n) => Object.is(n, -0))).toEqual([]);
+      game.removeArmy(band);
+    }
+    expect(game.freeCellNear(-0.3, 20, 3)).toSatisfy((cell: { x: number }) => !Object.is(cell.x, -0));
+  }
 });

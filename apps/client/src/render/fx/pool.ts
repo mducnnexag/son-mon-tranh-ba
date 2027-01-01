@@ -23,6 +23,7 @@ export class FxPool {
   #lifeAt: number;
   #liveMax: number;
   #live = 0;
+  #still = 0;
   #count = 0;
   /** Bản bị ghi đè tiếp theo khi đã đầy. */
   #victim = 0;
@@ -79,9 +80,11 @@ export class FxPool {
     return o;
   }
 
-  /** Chỗ ghi cho một bản chỉ sống trong khung hình này, `-1` khi hết chỗ. */
-  liveSlot(): number {
-    return this.#live >= this.#liveMax ? -1 : (this.capacity + this.#live++) * this.stride;
+  /** Chỗ ghi cho một bản chỉ sống trong khung hình này, `-1` khi hết chỗ. `still`: vẽ thưa cũng được, không tính là đang chạy. */
+  liveSlot(still = false): number {
+    if (this.#live >= this.#liveMax) return -1;
+    if (still) this.#still++;
+    return (this.capacity + this.#live++) * this.stride;
   }
 
   #dead(i: number, now: number): boolean {
@@ -109,7 +112,7 @@ export class FxPool {
     this.#count = this.#to = kept;
   }
 
-  /** Đẩy phần vừa ghi lên card hình. Trả về `true` khi còn thứ để vẽ. */
+  /** Đẩy phần vừa ghi lên card hình. Trả về `true` khi còn thứ đang chạy. */
   flush(): boolean {
     this.#settle(shared.uTime.value, WASTE);
     const { stride, data } = this;
@@ -134,10 +137,11 @@ export class FxPool {
     if (updateRanges.length > 0) this.#buffer.needsUpdate = true;
     this.mesh.geometry.instanceCount = count + live;
     this.mesh.visible = count + live > 0;
-    this.#live = 0;
+    const active = count > 0 || live > this.#still;
+    this.#live = this.#still = 0;
     this.#from = Infinity;
     this.#to = 0;
-    return this.mesh.visible;
+    return active;
   }
 
   #mark(which: 0 | 1, from: number, to: number): void {
@@ -149,7 +153,7 @@ export class FxPool {
 
   /** Xóa mọi bản đang sống. */
   clear(): void {
-    this.#count = this.#live = 0;
+    this.#count = this.#live = this.#still = 0;
   }
 
   dispose(): void {

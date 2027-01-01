@@ -638,7 +638,9 @@ Nhân vật, công trình và ma đầu là **mid-poly**, bo mượt ở mặt, 
 ### Hiệu ứng giao chiến
 
 - **Số hiện trên màn hình là số thật.** Máy chủ gửi số quân mất của từng đích trong từng đòn; trình duyệt không tự bịa.
-- **26 tuyệt kỹ chủ động có hình riêng**, ví dụ hồ lô đổ sóng rượu của Tiêu Bất Y. 14 người còn lại có tuyệt kỹ luôn hiệu lực nên không có cảnh ra chiêu.
+- **26 tuyệt kỹ chủ động có hình riêng**, ví dụ hồ lô đổ sóng rượu của Tiêu Bất Y.
+- **14 tuyệt kỹ luôn hiệu lực hiện hình đúng lúc đang giúp thật**, kèm một con dấu nhỏ cạnh hiệp khách. Ví dụ A Phúc chỉ tung bụi khi trên vai có của chở về, tơ của Tô Cẩm Tú chỉ quấn chân đạo đang kéo tới nhà mình. Lúc bắt đầu có tác dụng thì xướng tên tuyệt kỹ một lần. A Linh và Mộc Đinh ra tận Dược Lư và công trình đang xây trong sơn môn.
+- **Không để lộ tin:** quân của người khác chỉ hiện hình nghề theo điều ai cũng thấy được, không theo số của đang chở.
 - Mỗi chiêu theo một nhịp: báo trước, trúng đòn, tan. Hình lớn không che chủ tướng quá nửa giây.
 - Mọi hiệu ứng vẽ chung trong vài lượt vẽ, có trần số hình và tự bớt khi đông trận.
 - Người chọn giảm chuyển động thì không rung, không chớp, chỉ còn hình chính và con số.

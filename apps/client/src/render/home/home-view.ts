@@ -1,5 +1,5 @@
 import type { Signal } from "@preact/signals";
-import { BUILDINGS, type BuildingId, SECT_HEROES, TROOPS, type SectId } from "@smtb/config";
+import { BUILDINGS, type BuildingId, type HeroId, SECT_HEROES, TROOPS, type SectId } from "@smtb/config";
 import { buildings as buildingText } from "@smtb/text";
 import { Color, Mesh, PerspectiveCamera, Scene, Vector3 } from "three";
 import { getModel, type Lod, type ModelId, strongholdSlots } from "../../models/index.ts";
@@ -22,7 +22,7 @@ import { forcedHour, type Pace, type SceneView } from "../view.ts";
 import { Mist, Motes, SkyMood } from "./air.ts";
 import { Backdrop } from "./backdrop.ts";
 import { clampPose, farPitch, fitMountain, FOV, focusAt, pitchAt, type Pose, type Range } from "./orbit.ts";
-import { HomePeople } from "./people.ts";
+import { HomePeople, standAt, type Workplace } from "./people.ts";
 import { pickBuilding } from "./pick-building.ts";
 import { buildingModel, Sites } from "./sites.ts";
 
@@ -90,6 +90,7 @@ export class HomeView implements SceneView {
   #veil = 0;
   #openable = new Set<BuildingId>();
   #checkedAt = 0;
+  #craftAt = 0;
   #smokeAt = 0;
   #seen: unknown = null;
   #cleanups: (() => void)[] = [];
@@ -372,9 +373,12 @@ export class HomeView implements SceneView {
     this.#sites.update(now, this.#particles);
     const busy = this.#sites.list.filter((s) => s.busy);
     const player = me.peek();
+    const sites = busy.map(workplace);
+    const clinic = !this.#intro && player?.healing ? workplace(this.#sites.get("clinic")) : null;
+    if (!this.#intro && player) this.#craft(now, time, sites[0] ?? null, clinic);
     this.#people.update(
       time, dt, night, !this.#intro && player?.training != null,
-      busy.map((s) => ({ ...strongholdSlots[s.building], yaw: strongholdSlots[s.building].rotation, reach: 1.35 * s.scale })),
+      sites, clinic,
       `troop:${this.#sect ?? "thieu_lam"}:guard`, fake ? this.#decals : null,
     );
     if (fake) for (const s of this.#sites.list) this.#decals.add(Decal.shadow, s.at.x - 0.3, s.at.y + 0.03, s.at.z + 0.1, 2.1, SHADOW, 0.3);
@@ -395,6 +399,25 @@ export class HomeView implements SceneView {
     for (const site of this.#sites.list) {
       const slot = strongholdSlots[site.building];
       this.#decals.add(Decal.glow, slot.x + Math.sin(slot.rotation) * 0.8, slot.y + 0.06, slot.z + Math.cos(slot.rotation) * 0.8, 2.3, LANTERN, 0.42 * night);
+    }
+  }
+
+  /** A Linh sắc thuốc, Mộc Đinh đục đẽo: hơi thuốc và dăm gỗ bay lên khi họ rảnh ở nhà và nhà đang có việc cho họ. */
+  #craft(now: number, time: number, site: Workplace | null, clinic: Workplace | null): void {
+    if (now < this.#craftAt) return;
+    this.#craftAt = now + 130;
+    const idle = (id: HeroId) => me.peek()!.heroes.some((h) => h.id === id && h.armyId === null);
+    const spin = Math.sin(time * 7.3);
+    if (site && idle("moc_dinh")) {
+      const at = standAt(site);
+      const [x, z] = [at.x + Math.sin(at.yaw) * 0.42, at.z + Math.cos(at.yaw) * 0.42];
+      for (const side of [-1, 1]) this.#particles.bit({ x, y: at.y + 0.42, z, vx: side * 0.5 + spin * 0.3, vy: 1.5 + spin * 0.4, vz: 0.5 * Math.cos(time * 5), gravity: -3.4, size: 0.06, life: 0.95, spin: 7, tint: side > 0 ? CHIP : PAPER });
+    }
+    if (clinic && idle("a_linh")) {
+      const at = standAt(clinic);
+      const [x, z] = [at.x + Math.sin(at.yaw) * 0.45, at.z + Math.cos(at.yaw) * 0.45];
+      this.#particles.puff({ x, y: at.y + 0.3, z, vx: 0.1 * spin, vy: 0.55, vz: 0, size: 0.06, grow: 3, drag: 0.2, life: 2.1, spin: 0.6, tint: HERB });
+      if (spin > 0.35) this.#particles.bit({ x: x + spin * 0.3, y: at.y + 0.9, z, vx: -spin * 0.35, vy: -0.25, vz: 0, size: 0.07, life: 1.3, spin: 3, tint: LEAF });
     }
   }
 
@@ -466,5 +489,9 @@ export class HomeView implements SceneView {
 }
 
 const FOCUS = new Vector3(0, 3, -1.2);
+const CHIP = new Color("#d9a35c");
+const HERB = new Color("#cfe3b4");
+const LEAF = new Color("#6f9a4a");
+const workplace = ({ building, scale }: { building: BuildingId; scale: number }): Workplace => ({ ...strongholdSlots[building], yaw: strongholdSlots[building].rotation, reach: 1.35 * scale });
 /** Hai nhà trên đỉnh, và độ dịch ngang của nhãn. Trên điện thoại hai nhãn này đè nhau, không dịch thì Tàng Kinh Các mất tên. */
 const SUMMIT: Partial<Record<BuildingId, number>> = { main_hall: -0.6, library: 0.8 };

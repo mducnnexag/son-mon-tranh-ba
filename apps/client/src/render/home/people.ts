@@ -14,6 +14,9 @@ import { swing } from "../map/tempo.ts";
 import { along, ERRANDS, pathLength, route, type SpotId } from "./paths.ts";
 
 const SCALE = 1.02;
+/** Người có nghề giúp việc nhà thì ra tận nơi làm, khi nơi đó đang có việc. */
+export const HOME_TRADES: Partial<Record<HeroId, "heal" | "build">> = { a_linh: "heal", moc_dinh: "build" };
+export type Workplace = { x: number; y: number; z: number; yaw: number; reach: number };
 const WALK_SPEED = 0.55;
 
 type Walker = { model: string; style: Style; phase: number; side: number; speed: number; at: SpotId; path: SpotId[]; length: number; gone: number; wait: number; x: number; y: number; z: number; yaw: number };
@@ -35,13 +38,27 @@ export function drillSlots(count: number, width: number): { x: number; z: number
   });
 }
 
+/** Đứng chếch bên phải cửa, quay mặt vào việc đang làm nhưng vẫn cho người xem thấy nghiêng mặt. */
+export function standAt(job: Workplace, out = { x: 0, y: 0, z: 0, yaw: 0 }): { x: number; y: number; z: number; yaw: number } {
+  const [c, s] = [Math.cos(job.yaw), Math.sin(job.yaw)];
+  const side = job.reach * 0.92;
+  const ahead = job.reach * 0.78;
+  out.x = job.x + c * side + s * ahead;
+  out.y = job.y + 0.02;
+  out.z = job.z - s * side + c * ahead;
+  out.yaw = job.yaw - 1.9;
+  return out;
+}
+
 /** Đệ tử luyện võ, đệ tử đi lại giữa các công trình, thợ xây và hiệp khách ở nhà. */
 export class HomePeople {
   readonly pool = new ModelPool(paper("march"), { extra: true, shade: personShade });
   readonly figures = new MixedPool(paper("march"), { room: 8 });
   #walkers: Walker[] = [];
   #drill: { model: string; style: Style; x: number; y: number; z: number; yaw: number; phase: number }[] = [];
-  #heroes: { model: string; style: Style; x: number; y: number; z: number; yaw: number; phase: number; strike: number }[] = [];
+  #heroes: { id: HeroId; model: string; style: Style; x: number; y: number; z: number; yaw: number; phase: number; strike: number }[] = [];
+  /** Chỗ đứng ở nơi làm việc, dùng lại cho đỡ cấp phát. */
+  #post = { x: 0, y: 0, z: 0, yaw: 0 };
   #key = "";
 
   /** `trainingScale`: bề rộng sân Diễn Võ Trường lúc này. */
@@ -62,14 +79,17 @@ export class HomePeople {
       this.#drill.push({ model: `troop:${sect}:siege`, style: "siege", ...place(yardWidth * 0.3, -yardWidth * 0.36), phase: 0.4 });
     }
 
-    this.#heroes = heroes.slice(0, 3).map((hero, i) => {
+    // Chỗ đứng có ba: người biết nghề nhà được giữ chỗ trước, để lúc có việc là thấy họ.
+    const staff = [...heroes.slice(0, 3)];
+    for (const hero of heroes.slice(3)) if (HOME_TRADES[hero]) staff[staff.findLastIndex((id) => !HOME_TRADES[id])] = hero;
+    this.#heroes = staff.map((hero, i) => {
       const spot =
         i === 0
           ? { x: -0.95, y: 5.86, z: -6.35, yaw: 0.15, strike: 0 }
           : i === 1
             ? { ...place(-yardWidth * 0.27, -yardWidth * 0.16), strike: 0.8 }
             : { x: 1.75, y: 5.86, z: -6.5, yaw: -0.3, strike: 0 };
-      return { model: `hero:${hero}`, style: heroStyle(hero), phase: hash2(i, 4), ...spot };
+      return { id: hero, model: `hero:${hero}`, style: heroStyle(hero), phase: hash2(i, 4), ...spot };
     });
 
     // Cỗ máy không leo cầu thang: người đi lại chỉ lấy ba nhánh kia.
@@ -94,8 +114,8 @@ export class HomePeople {
     walker.wait = 1.5 + Math.random() * 4;
   }
 
-  /** `sites`: công trình đang xây, mỗi nơi có vài người thợ. `busy`: đang luyện quân thật. */
-  update(time: number, dt: number, night: number, busy: boolean, sites: readonly { x: number; y: number; z: number; yaw: number; reach: number }[], worker: string, decals: GroundDecals | null): void {
+  /** `sites`: công trình đang xây, mỗi nơi có vài người thợ. `clinic`: Dược Lư, khi đang chữa thương. `busy`: đang luyện quân thật. */
+  update(time: number, dt: number, night: number, busy: boolean, sites: readonly Workplace[], clinic: Workplace | null, worker: string, decals: GroundDecals | null): void {
     const { pool, figures } = this;
     const shade = (x: number, y: number, z: number, size: number) => decals?.add(Decal.shadow, x, y + 0.03, z, size, SHADOW, 0.34);
     pool.begin();
@@ -110,8 +130,12 @@ export class HomePeople {
       shade(p.x, p.y, p.z, 0.2);
     }
     for (const h of this.#heroes) {
-      figures.add(h.model, "near", h.x, h.y, h.z, h.yaw, SCALE, packStyle(h.style, h.phase, true), 0, h.strike > 0 ? blow(0) : 0, 0);
-      shade(h.x, h.y, h.z, 0.26);
+      const trade = HOME_TRADES[h.id];
+      const job = trade === "build" ? sites[0] : trade === "heal" ? clinic : null;
+      const at = job ? standAt(job, this.#post) : h;
+      const strike = job ? packStrike(trade === "build" ? 1 : 0.45, swing((time * (trade === "build" ? 1.15 : 0.55)) % 1)) : h.strike > 0 ? blow(0) : 0;
+      figures.add(h.model, "near", at.x, at.y, at.z, at.yaw, SCALE, packStyle(h.style, h.phase, true), 0, strike, 0);
+      shade(at.x, at.y, at.z, 0.26);
     }
     const out = Math.ceil(this.#walkers.length * (1 - 0.55 * night));
     for (let i = 0; i < out; i++) {
