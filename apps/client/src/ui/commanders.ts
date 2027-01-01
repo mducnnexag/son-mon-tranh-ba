@@ -4,14 +4,15 @@ import type { PlayerView } from "@smtb/protocol";
 import { armyPower, heroModifiers, type EquippedHero } from "@smtb/sim/shared";
 import { mostTroops } from "./logic/force.ts";
 
-export function equipped(player: PlayerView, ids: readonly HeroId[]): EquippedHero[] {
+type Roster = Pick<PlayerView, "heroes">;
+export function equipped(player: Roster, ids: readonly HeroId[]): EquippedHero[] {
   return ids.flatMap((id) => {
     const hero = player.heroes.find((h) => h.id === id);
     return hero ? [{ id, level: hero.level, techniques: Object.values(hero.slots) }] : [];
   });
 }
-export const leadModifiers = (player: PlayerView, ids: readonly HeroId[]): Modifiers => heroModifiers(equipped(player, ids));
-export const forcePower = (player: PlayerView, ids: readonly HeroId[], troops: Troops): number => armyPower(troops, equipped(player, ids));
+export const leadModifiers = (player: Roster, ids: readonly HeroId[]): Modifiers => heroModifiers(equipped(player, ids));
+export const forcePower = (player: Roster, ids: readonly HeroId[], troops: Troops): number => armyPower(troops, equipped(player, ids));
 
 /** Hiệp khách đang ở nhà, cấp cao đứng trước. */
 export const freeHeroes = (player: PlayerView): HeroId[] => player.heroes.filter((h) => !h.armyId).sort((a, b) => b.level - a.level).map((h) => h.id);

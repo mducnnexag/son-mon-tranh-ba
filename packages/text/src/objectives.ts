@@ -69,5 +69,9 @@ export function describeObjective(objective: Objective, goal: number): string {
       return `Đánh úp ${n} đạo quân địch`;
     case "trap":
       return `Đặt ${n} cái bẫy trên bản đồ`;
+    case "aid":
+      return `Chữa giúp sơn môn khác ${n} lần`;
+    case "defend":
+      return `Giữ vững sơn môn trước ${n} đạo kéo tới đánh`;
   }
 }

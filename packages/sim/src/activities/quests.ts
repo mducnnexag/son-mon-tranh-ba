@@ -13,6 +13,7 @@ import {
   DAILY_CHESTS,
   goalOf,
   type Objective,
+  questsOf,
   scaledGoal,
   unlocks,
 } from "@smtb/config";
@@ -34,7 +35,7 @@ const bountyDefs = new Map<string, BountyDef>(BOUNTIES.map((def) => [def.id, def
 // ───────────── Chính tuyến ─────────────
 
 export function openChapter(game: GameCore, player: Player, index: number): Progress[] {
-  return (CHAPTERS[index]?.quests ?? []).map(({ id, objective }) => {
+  return questsOf(CHAPTERS[index], player.sect).map(({ id, objective }) => {
     const goal = goalOf(objective);
     // Tín Vật gom cả ngày mới đủ, nên ai đã mời trước khi chương mở thì tính luôn, không bắt mời thêm người nữa.
     const start = objective.what === "recruit" ? guestHeroes(player) : liveProgress(game, player, objective, 0);
@@ -55,7 +56,7 @@ function progressOf(game: GameCore, player: Player, quest: Progress): number {
 /** Chương mới cần lên đài, áp tiêu hay vào hang mà lượt hôm nay đã hết thì cho thêm vừa đủ, để không ai phải chờ sang ngày. */
 function lendAttempts(game: GameCore, player: Player, index: number): void {
   const { arena, escort, dungeon } = player.act;
-  for (const { objective } of CHAPTERS[index]?.quests ?? []) {
+  for (const { objective } of questsOf(CHAPTERS[index], player.sect)) {
     if (objective.kind !== "count") continue;
     if (objective.what === "arena") arena.attempts = Math.max(arena.attempts, Math.min(objective.count, arenaConfig.attemptsPerDay));
     if (objective.what === "escort") escort.left = Math.max(escort.left, 1);
@@ -66,10 +67,19 @@ function lendAttempts(game: GameCore, player: Player, index: number): void {
 
 function refresh(game: GameCore, player: Player, quest: Progress): boolean {
   if (isDone(quest)) return false;
+  // Mốc ghi lúc mở chương. Bản mới hạ mốc xuống thì người đang làm dở cũng được hưởng; nâng lên thì thôi.
+  const objective = questDefs.get(quest.id)?.objective;
+  const eased = objective !== undefined && goalOf(objective) < quest.goal;
+  if (eased) quest.goal = goalOf(objective);
   const progress = progressOf(game, player, quest);
-  if (progress === quest.progress) return false;
+  if (progress === quest.progress) return eased;
   quest.progress = progress;
   return true;
+}
+
+/** Điều kiện của các việc chính tuyến còn dở. */
+export function openObjectives({ act }: Player): Objective[] {
+  return act.main.flatMap((quest) => (isDone(quest) ? [] : (questDefs.get(quest.id)?.objective ?? [])));
 }
 
 /** Nhiều thay đổi (chọn võ công, mất quân, vào bang) không phát sự kiện, nên mỗi giây đọc lại một lần. */

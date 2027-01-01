@@ -2,7 +2,7 @@
 import type { SoundName } from "../../audio/index.ts";
 import { technique as techniqueRules } from "@smtb/config";
 import type { Notice, NoticeCode } from "@smtb/protocol";
-import { bossText, branches, buildings, heroes, techniques, troopNames } from "@smtb/text";
+import { bossText, branches, buildings, convoyNear, heroes, techniques, troopNames } from "@smtb/text";
 import type { IconName } from "../kit/icons.tsx";
 import { notice as text } from "../text-b.ts";
 import { encounterText, questInfo } from "./content.ts";
@@ -86,6 +86,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   trap_lost: (p) => ({ text: text.trapLost(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
   tower_attacked: (p) => ({ text: text.towerAttacked(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
   tower_down: (p) => ({ text: text.towerDown(str(p, "by", "name")), icon: "gate", tone: "bad", sound: "loss" }),
+  convoy_near: (p) => ({ text: convoyNear(str(p, "from")), icon: "ambush", tone: "good", sound: "march" }),
   aided: (p) => ({ text: text.aided(who(p), num(p, "count")), icon: "wounded", tone: "good", sound: "reward" }),
   army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "build_done" }),
   army_lost: (p) => ({ text: p?.boss ? text.armyStunned : text.armyLost, icon: "wounded", tone: "bad", sound: "loss" }),

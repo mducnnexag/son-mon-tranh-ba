@@ -1,5 +1,6 @@
 /** Lôi Đài, Ma Đầu, Áp Tiêu, Thủ Sơn và Quần Hùng Bảng. */
 import { arena, type ContestBoard, contestPoints, type SectId, troops } from "@smtb/config";
+import type { Bearing } from "@smtb/protocol";
 
 /** Mẹo đoán thế khi lên đài: môn phái máy và người chưa tự xếp đội hình ra thế quen tay hơn một nửa số lần. */
 export const arenaHabits: Record<SectId, string> = {
@@ -28,6 +29,20 @@ export function bossText(level: number): { name: string; line: string } {
 }
 export const bossAbout =
   "Người luyện theo sách thiếu trang, sức mạnh tăng mà thần trí thì lạc. Cả giang hồ cùng đánh cho họ tỉnh lại. Ai đánh trúng cũng có thưởng, gây nhiều sát thương hơn thì hạng cao hơn.";
+
+const bearings: Record<Bearing, string> = {
+  north: "phía bắc",
+  north_east: "phía đông bắc",
+  east: "phía đông",
+  south_east: "phía đông nam",
+  south: "phía nam",
+  south_west: "phía tây nam",
+  west: "phía tây",
+  north_west: "phía tây bắc",
+};
+/** Nhắn riêng cho người đang nấp. Hướng lạ thì câu vẫn đọc được. */
+export const convoyNear = (from: string | undefined): string =>
+  `Nghe có tiếng vó ngựa từ ${bearings[from as Bearing] ?? "xa"}. Nấp yên, có khách chở hàng sắp đi ngang.`;
 
 /** Theo thứ tự của `escort.tiers`. */
 export const escortCargo: { name: string; about: string }[] = [

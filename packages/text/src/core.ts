@@ -25,7 +25,7 @@ export const sects: Record<SectId, { name: string; motto: string; trait: string;
   nga_mi: {
     name: "Nga Mi",
     motto: "Kiếm để cứu người, hoa để nhớ người.",
-    trait: "Dược Lư chữa nhanh hơn 30%, và chữa giúp được quân bị thương của người cùng bang.",
+    trait: "Dược Lư chữa nhanh hơn 30%, và chữa giúp được người cùng bang lẫn môn phái ẩn cư.",
     style: "Hợp với người thích làm chỗ dựa cho cả bang.",
     elite: "Loan Vũ Nữ Hiệp",
   },

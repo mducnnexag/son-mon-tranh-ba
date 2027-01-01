@@ -1,9 +1,9 @@
 /** Thủ Sơn: tám đợt quân máy kéo tới sơn môn của người mở, cả bang đồn trú cùng giữ, điểm chung cho cả bang. */
 import { defense, DEFENSE_MILESTONES, DEFENSE_REWARD, guildDefense, type Troops, unlocks } from "@smtb/config";
 import type { Notice } from "@smtb/protocol";
-import { type GameCore, GameError, type GameEvent, type Guild } from "../contract.ts";
+import type { GameCore, GameEvent, Guild } from "../contract.ts";
 import { dayEnd } from "./day.ts";
-import { fail, type Handlers, mergeRewards, scaledFor } from "./shared.ts";
+import { fail, type Handlers, marchOn, mergeRewards, scaledFor } from "./shared.ts";
 
 const TAG = "defense:";
 const tagOf = (guild: string, wave: number) => `${TAG}${guild}:${wave}`;
@@ -44,17 +44,6 @@ function waveTroops(size: number, wave: number, second: boolean): Troops {
   return Object.fromEntries(order.map(({ branch, share }) => [`${branch}${second ? 2 : 1}`, Math.round(count * share)]));
 }
 
-/** Nơi quân kéo tới, xoay quanh sơn môn theo từng đợt. Chỗ đó bị chặn thì thử hướng kế bên, rồi lùi gần lại. */
-function wavePlace(game: GameCore, host: { x: number; y: number }, wave: number): { x: number; y: number } | null {
-  for (const distance of [defense.distance, defense.distance / 2]) {
-    for (let turn = 0; turn < 8; turn++) {
-      const angle = ((wave * 3 + turn) * Math.PI) / 4;
-      const cell = game.freeCellNear(Math.round(host.x + Math.cos(angle) * distance), Math.round(host.y + Math.sin(angle) * distance), 4);
-      if (cell) return cell;
-    }
-  }
-  return null;
-}
 
 export function tickDefenses(game: GameCore): void {
   const { defenses } = game.state.world.act;
@@ -88,15 +77,7 @@ function launchWave(game: GameCore, guild: Guild, host: { id: string; x: number;
 }
 
 function sendWave(game: GameCore, guild: Guild, host: { id: string; x: number; y: number }, troops: Troops, wave: number, heroLevel: number): boolean {
-  const from = wavePlace(game, host, wave);
-  if (!from) return false;
-  try {
-    game.launchNpcArmy({ from, target: { kind: "stronghold", id: host.id }, troops, heroLevel, tag: tagOf(guild.id, wave) });
-    return true;
-  } catch (error) {
-    if (error instanceof GameError) return false;
-    throw error;
-  }
+  return marchOn(game, host, { distance: defense.distance, side: wave * 3, troops, heroLevel, tag: tagOf(guild.id, wave) });
 }
 
 function repel(game: GameCore, guild: Guild, wave: number): void {

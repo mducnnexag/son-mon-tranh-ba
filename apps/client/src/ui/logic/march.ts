@@ -25,15 +25,20 @@ export const scoutSeconds = (from: Cell, to: Cell): number => distance(from, to)
 /** Trữ lượng lúc đầy của mỏ, để vẽ thanh còn lại. */
 export const nodeCapacity = (resource: ResourceId, level: number): number => map.nodeBase * level * map.nodeShare[resource];
 
-/** Thu thập: mang được bao nhiêu và mất bao lâu. Chưa tính người cùng bang ở gần giúp thêm. */
-export function gatherPlan(left: number, carry: number, resource: ResourceId, modifiers: Modifiers = {}, sect?: SectId): { amount: number; seconds: number } {
-  const amount = Math.min(left, carry);
+/** Mỗi giờ khai thác được bao nhiêu. Chưa tính người cùng bang ở gần giúp thêm, nên thực tế chỉ có nhanh hơn. */
+export function gatherRate(resource: ResourceId | null, modifiers: Modifiers = {}, sect?: SectId): number {
   const bonus =
     (sect === "cai_bang" ? sectRules.cai_bang.gatherSpeed : 0) +
     (modifiers.gatherSpeed ?? 0) +
     (resource === "food" ? (modifiers.gatherFood ?? 0) : 0) +
     (resource === "iron" ? (modifiers.gatherIron ?? 0) : 0);
-  return { amount, seconds: (amount / (army.gatherPerHour * (1 + bonus))) * 3600 };
+  return army.gatherPerHour * (1 + bonus);
+}
+
+/** Thu thập: mang được bao nhiêu và mất bao lâu. */
+export function gatherPlan(left: number, carry: number, resource: ResourceId, modifiers: Modifiers = {}, sect?: SectId): { amount: number; seconds: number } {
+  const amount = Math.min(left, carry);
+  return { amount, seconds: (amount / gatherRate(resource, modifiers, sect)) * 3600 };
 }
 
 /** Số giây phá một tháp canh: càng nhiều Cơ Quan càng nhanh. */

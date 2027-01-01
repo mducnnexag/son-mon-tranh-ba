@@ -55,6 +55,8 @@ const REPORT_EVERY_MS = 250;
 const PAIR_EVERY_MS = 400;
 /** Vùng nhìn báo lên máy chủ được làm tròn theo bội số này để không gửi liên tục khi kéo. */
 const VIEW_STEP = 4;
+/** Trên màn hình dọc, ô đang đặt nằm cao hơn giữa chừng này (1 là mép trên), vì nửa dưới là bảng xác nhận. */
+const PLACING_LIFT = 0.24;
 /** Nhích xa hơn chừng này ô thì chép lại cây, nhà trong vùng nhìn. */
 const REFILL_STEP = 2;
 const REFILL_MARGIN = 4;
@@ -118,7 +120,7 @@ export class MapView implements SceneView {
     this.#places = new PlaceLayer(this.#surface, pools);
     this.#armies = new ArmyLayer(this.#surface, pools);
     this.#routes = new Routes(this.#surface);
-    this.#placer = new Placer(this.#surface);
+    this.#placer = new Placer(this.#surface, (cell) => this.#showPlacing(cell));
     this.#watchPlacing(canvas);
     this.#fx = new BattleFx(this.scene, (x, z) => this.#surface.at(x, z));
     this.scene.add(this.#terrain.group, this.#scenery.group, this.#clouds.group, this.#crowd.group, this.#figures.mesh, this.#ghosts.group, this.#flags.group, this.#places.group, this.#armies.group, this.#routes.mesh);
@@ -498,10 +500,22 @@ export class MapView implements SceneView {
     frame.decals.add(Decal.selected, at.x, y + 0.06, at.z, radius, HOE);
   }
 
-  /** Bóng mờ nằm cao hơn giữa màn hình một chút: nửa dưới điện thoại là bảng xác nhận. */
+  /** Điểm giữa phần bản đồ còn nhìn thấy khi bảng xác nhận đang mở. */
   #placingCenter(): { x: number; z: number } {
-    const hit = this.#groundAt(0, this.#height > this.#width ? 0.24 : 0);
+    const hit = this.#groundAt(0, this.#height > this.#width ? PLACING_LIFT : 0);
     return hit ? { x: hit.x, z: hit.z } : this.#controls.target;
+  }
+
+  /** Đưa ô bắt đầu vào giữa phần màn hình không bị bảng che. Đã nằm gần đó rồi thì để yên cho khỏi chóng mặt. */
+  #showPlacing(cell: { x: number; y: number }): void {
+    const tall = this.#height > this.#width;
+    const at = this.#screen.set(cell.x + 0.5, this.#surface.at(cell.x + 0.5, cell.y + 0.5), cell.y + 0.5).project(this.camera);
+    if (at.z < 1 && Math.abs(at.x) < (tall ? 0.35 : 0.08) && Math.abs(at.y - (tall ? PLACING_LIFT : 0)) < (tall ? 0.2 : 0.35)) return;
+    const distance = Math.min(this.camera.position.distanceTo(this.#controls.target), ZOOM.mid);
+    const tilt = this.#tilt(distance);
+    const up = Math.atan(PLACING_LIFT * Math.tan(MathUtils.degToRad(this.camera.fov / 2)));
+    const ahead = tall ? distance * (Math.cos(tilt) * Math.tan(tilt + up) - Math.sin(tilt)) : 0;
+    this.#fly(cell.x + 0.5, cell.y + 0.5 + ahead, distance);
   }
 
   /** Đặt được sơn môn ở ô này không. Máy chủ vẫn kiểm tra lại. */

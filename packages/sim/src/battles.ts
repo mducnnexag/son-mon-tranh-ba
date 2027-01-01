@@ -64,6 +64,7 @@ function startArmyFight(game: Game, army: Army): FightState {
   army.state = "fight";
   army.fight = openFight(game, army.troops, { wounded: countTroops(army.wounded), dead: countTroops(army.dead) });
   game.timers.set(`army:${army.id}`, null);
+  game.timers.set(`convoy:${army.id}`, null);
   game.touchArmy(army);
   touchTarget(game, army.target);
   for (const id of participants(army)) game.touch(id, "heroes");
@@ -133,9 +134,9 @@ export function joinDefense(game: Game, army: Army, host: Player): void {
   if (game.state.world.sieges[host.id]) startArmyFight(game, army);
 }
 
-function banditTroops(level: number): Troops {
+export function banditTroops(level: number, share = 1): Troops {
   const { troops, tier } = banditSpec(level);
-  return spread(troops, tier);
+  return spread(Math.max(1, Math.floor(troops * share)), tier);
 }
 
 function bossTroops(level: number): Troops {
@@ -415,7 +416,10 @@ function resolve(game: Game, front: Front): void {
   else if (target.kind === "army") lootArmy(game, defenders[0]!, shares, gains, true);
   else if (target.kind === "bandit") beatBandit(game, defenders[0]!.object!, shares, gains);
 
-  const xpPool = target.kind === "bandit" ? banditSpec(defenders[0]!.object!.level).xp : boss ? 0 : lossesOf(defenders) * xpPerEnemyLost;
+  const convoy = defenders[0]?.army?.convoy;
+  let xpPool = boss ? 0 : lossesOf(defenders) * xpPerEnemyLost;
+  if (target.kind === "bandit") xpPool = banditSpec(defenders[0]!.object!.level).xp;
+  else if (convoy) xpPool = banditSpec(convoy.level).xp * convoy.share;
   for (const { unit, share } of shares) {
     const army = unit.army!;
     const gain = gains.get(unit) ?? noGains();
@@ -461,7 +465,10 @@ function repel(game: Game, front: Front, winner: Unit, loser: Unit): void {
   const xp = winner.object ? 0 : Math.round((lossesOf([loser]) * xpPerEnemyLost) / standing);
   celebrate(winner);
   if (army) gainXp(game, army, xp);
-  if (winner.host) giveHomeXp(game, winner.host, xp);
+  if (winner.host) {
+    giveHomeXp(game, winner.host, xp);
+    game.emit({ type: "defend", player: winner.host.id });
+  }
   if (army) endTag(game, army, true);
   reportBattle(game, winner, [loser], "win", "defend", placeOf(game, front), gains.get(winner) ?? noGains(), xp);
   game.effect({ kind: "battle_end", x: loser.side.x, y: loser.side.y, winner: winner.id.split("/")[0]! }, loser.side.x, loser.side.y);

@@ -46,11 +46,11 @@ test("nhiệm vụ đạt tới đọc thẳng trạng thái, nhận được đ
 test("nhiệm vụ đếm cộng theo sự kiện và chỉ báo một tin khi xong", () => {
   const game = world();
   const player = join(game);
-  game.emit({ type: "train", player: player.id, troop: "guard1", count: 20 });
-  expect(find(game.playerView(player.id).quests.main, "c1_2").progress).toBe(20);
+  game.emit({ type: "train", player: player.id, troop: "guard1", count: 15 });
+  expect(find(game.playerView(player.id).quests.main, "c1_2").progress).toBe(15);
   expect(notices(game, "quest_done")).toHaveLength(0);
   game.emit({ type: "train", player: player.id, troop: "swift1", count: 50 });
-  expect(find(game.playerView(player.id).quests.main, "c1_2").progress).toBe(30);
+  expect(find(game.playerView(player.id).quests.main, "c1_2").progress).toBe(20);
   const [notice] = notices(game, "quest_done");
   expect(notice!.notice.params).toMatchObject({ kind: "main", id: "c1_2" });
   game.emit({ type: "train", player: player.id, troop: "swift1", count: 50 });
@@ -89,10 +89,10 @@ test("xong chương thì nhận thưởng một lần và mở chương sau từ
 test("đã đủ quân một lần thì giữ, chưa đủ thì theo số thật", () => {
   const game = world();
   const player = join(game);
-  player.act.main = [{ id: "c2_6", progress: 0, goal: 320, claimed: false }];
-  player.troops = { guard1: 300 };
+  player.act.main = [{ id: "c2_6", progress: 0, goal: 240, claimed: false }];
+  player.troops = { guard1: 200 };
   game.advance(game.now + 1_000);
-  expect(player.act.main[0]!.progress).toBe(300);
+  expect(player.act.main[0]!.progress).toBe(200);
   player.troops = { guard1: 100 };
   game.advance(game.now + 1_000);
   expect(player.act.main[0]!.progress).toBe(100);
@@ -100,7 +100,7 @@ test("đã đủ quân một lần thì giữ, chưa đủ thì theo số thật
   game.advance(game.now + 1_000);
   player.troops = { guard1: 1 };
   game.advance(game.now + 1_000);
-  expect(player.act.main[0]!.progress).toBe(320);
+  expect(player.act.main[0]!.progress).toBe(240);
   run(game, player, "quest.claim", { quest: "c2_6" });
 });
 
@@ -213,9 +213,10 @@ const tokensOf = (chapter: ChapterDef) => [...chapter.quests, chapter].reduce((s
 
 test("chính tuyến: việc mới nào cũng làm được ngay ở chương giao việc", () => {
   CHAPTERS.forEach((chapter, index) => {
-    for (const { id, objective } of chapter.quests) {
-      // Việc riêng của một phái không được nằm trong chính tuyến.
-      expect(["ambush", "trap"], id).not.toContain(objective.what);
+    for (const { id, objective, sect } of chapter.quests) {
+      // Việc chỉ một phái làm được thì chỉ giao cho phái đó.
+      const only = { ambush: "duong_mon", trap: "mac_gia", aid: "nga_mi" } as Partial<Record<Objective["what"], SectId>>;
+      if (only[objective.what]) expect(sect, id).toBe(only[objective.what]);
       if (objective.what === "recruit") expect(hallAt(index), id).toBeGreaterThanOrEqual(recruit.minMainHall);
       if (objective.kind === "reach" && objective.what === "heroes") {
         const own = unlocks.heroes.filter((hall) => hall <= hallAt(index + 1)).length;

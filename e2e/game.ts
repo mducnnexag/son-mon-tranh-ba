@@ -214,6 +214,8 @@ export class Seat {
   async aim(kind: "trap" | "tower" | "ambush", cell: Cell): Promise<Cell> {
     await this.lookAt({ x: cell.x, y: cell.y + 2 });
     await this.click(`place-${kind}`);
+    // Bật chế độ đặt thì camera bay tới ô hợp lệ gần nhất, nên đưa nó về chỗ cần đặt trước khi chạm.
+    await this.lookAt({ x: cell.x, y: cell.y + 2 });
     return this.pick(cell, "placing-panel");
   }
 

@@ -6,6 +6,7 @@
  * Thêm `&sect=mac_gia` để vào vai phái khác. Các trận quanh nhà do `mock-battles.ts` bày, `&cast=…` để chọn người diễn.
  */
 import {
+  hermitAid,
   BUILDINGS,
   buildSeconds,
   daily,
@@ -649,6 +650,19 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
         case "guild.aid": {
           const { player: whom } = args as CommandArgs["guild.aid"];
           if (current.aidReadyAt > worldNow()) throw new CommandError("on_cooldown");
+          const hermit = strongholds.find((s) => s.id === whom);
+          if (hermit?.npc) {
+            if (current.sect !== "nga_mi") throw new CommandError("wrong_sect");
+            if (hermit.underAttack) throw new CommandError("busy");
+            const { healed, silver, reward } = hermitAid(current.buildings.clinic, hermit.level);
+            const res = { ...current.res, silver: current.res.silver - silver };
+            if (res.silver < 0) throw new CommandError("not_enough_silver");
+            for (const id of RESOURCES) res[id] += reward.res?.[id] ?? 0;
+            const infamy = Math.max(reward.infamy ?? 0, -current.infamy);
+            apply({ t: "me", d: { res, infamy: current.infamy + infamy, aidReadyAt: worldNow() + sectRules.nga_mi.aidCooldownMs } });
+            advance("aid");
+            return reply({ healed, reward: { res: reward.res, ...(infamy && { infamy }) } });
+          }
           const patient = guildNow.value!.roster.find((m) => m.id === whom);
           if (!patient?.wounded) throw new CommandError("nothing_to_do");
           const healed = Math.min(patient.wounded, sectRules.nga_mi.aidPerClinic * current.buildings.clinic);

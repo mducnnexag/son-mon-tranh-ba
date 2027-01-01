@@ -1,3 +1,4 @@
+import type { Reward } from "./activities/types.ts";
 import type { HeroId, SectId, StanceId, StructureId, TroopId, Resources } from "./ids.ts";
 
 /** Chính phái, trung lập, tà phái. Chính phái không theo người đang bị truy nã. */
@@ -53,6 +54,11 @@ export const sectRules = {
     aidPerClinic: 60,
     aidSilverPerTroop: 1,
     aidCooldownMs: 30 * 60_000,
+    /**
+     * Chữa giúp môn phái ẩn cư, cùng giá và cùng thời gian chờ. Ở đó lúc nào cũng có chừng `patients` người đau ốm cho
+     * mỗi cấp Chính Điện của họ. Mỗi người khỏi bệnh biếu lại một ít, và người chữa giảm được chừng này ác danh.
+     */
+    hermit: { patients: 30, thanks: { food: 3, wood: 2 }, infamy: -2 },
   },
   hoa_son: {
     /** Thắng tỷ võ thì sĩ khí tăng gấp chừng này lần người khác. */
@@ -77,6 +83,31 @@ export const sectRules = {
     structures: { trap: 3, tower: 1 } satisfies Record<StructureId, number>,
   },
 } as const;
+
+/**
+ * Đoàn sơn tặc chở của: một đạo Đường Môn bắt đầu nấp thì có lúc một đoàn đi ngang chỗ nấp, để người chơi một mình cũng
+ * có cái mà đánh úp. Thắng thì được đúng bằng dẹp một trại sơn tặc cùng cấp.
+ */
+export const convoy = {
+  /** Chưa đánh úp được đoàn nào trong đời: đoàn lên đường sau chừng này, rồi đi chừng này nữa thì ngang qua chỗ nấp. */
+  first: { leaveMs: [15_000, 25_000], walkMs: [105_000, 145_000] },
+  /** Những lần sau: nấp chừng này thì đoàn mới lên đường. */
+  laterMs: [12 * 60_000, 40 * 60_000],
+  /** Số đoàn mỗi ngày giang hồ cho mỗi người, không kể những đoàn còn là "lần đầu". */
+  perDay: 3,
+  /** Lực chiến của đoàn không quá chừng này lần quân đang nấp. */
+  strength: 0.5,
+  /** Đường chim bay từ chỗ nấp tới nơi đoàn xuất phát và nơi nó đi tới, tính bằng ô. Chật quá thì lấy khoảng gần hơn. */
+  reach: [[20, 32], [12, 20], [6, 12]],
+} as const;
+
+/** Một lần chữa giúp môn phái ẩn cư: số người, giá và quà. Giao diện gọi cùng hàm này để báo trước. */
+export function hermitAid(clinic: number, level: number): { healed: number; silver: number; reward: Reward } {
+  const { aidPerClinic, aidSilverPerTroop, hermit } = sectRules.nga_mi;
+  const healed = Math.min(aidPerClinic * clinic, hermit.patients * level);
+  const { food, wood } = hermit.thanks;
+  return { healed, silver: healed * aidSilverPerTroop, reward: { res: { food: healed * food, wood: healed * wood }, infamy: hermit.infamy } };
+}
 
 /** Tỷ võ đầu trận: hai đạo đều có hiệp khách dẫn và không bên nào từ chối. Chỉ cộng cho bên thắng. */
 export const openingDuel = { morale: 0.05 } as const;

@@ -342,6 +342,9 @@ export type ChatMessage = { id: string; at: number; channel: "world" | "guild"; 
 
 /** Thông báo ngắn. Chữ do trình duyệt dựng từ `code` và `params`. */
 export type Notice = { code: NoticeCode; params?: Record<string, string | number>; reward?: Reward };
+/** Tám hướng, kể theo chiều kim đồng hồ. Trên bản đồ, bắc là phía `y` nhỏ. */
+export const BEARINGS = ["north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"] as const;
+export type Bearing = (typeof BEARINGS)[number];
 export type NoticeCode =
   | "raided"
   | "army_attacked"
@@ -378,6 +381,8 @@ export type NoticeCode =
   | "trap_lost"
   | "tower_attacked"
   | "tower_down"
+  /** Chỉ gửi cho người đang nấp: một đoàn sơn tặc chở của sắp đi ngang. `from` là một `Bearing`, hướng nghe thấy tiếng. */
+  | "convoy_near"
   | "aided"
   | "army_returned"
   | "army_lost"

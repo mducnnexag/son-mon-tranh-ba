@@ -1,11 +1,11 @@
 import { expect, test, vi } from "vitest";
-import { BOUNTIES, CHAPTERS, DAILIES, type Objective } from "@smtb/config";
+import { BOUNTIES, CHAPTERS, DAILIES, STAGES, type Objective } from "@smtb/config";
 import type { MapObject, StrongholdView } from "@smtb/protocol";
 import { describeObjective } from "@smtb/text";
 import { placeHero } from "../src/ui/activities/arena.tsx";
 import { shareAt } from "../src/ui/activities/stage/script.ts";
 import { stanceEdge } from "../src/ui/activities/stance.tsx";
-import { claimable, destination, findTarget, focusOf, meanwhile, waitingFor } from "../src/ui/activities/objective.ts";
+import { claimable, destination, findTarget, focusOf, gatherErrand, meanwhile, trainErrand, waitingFor, wants } from "../src/ui/activities/objective.ts";
 import { nextButtons } from "../src/ui/activities/tracker.tsx";
 import { countUnread } from "../src/ui/social/chat.tsx";
 
@@ -24,6 +24,11 @@ const base = {
   fragments: {},
   guildId: null,
   encounters: [],
+  wounded: {},
+  heroes: [],
+  incoming: [],
+  aidReadyAt: 0,
+  campaign: { stars: [] as number[], sweeps: 0 },
   maxArmies: 1,
   quests: { chapter: 0, main: [], chapterClaimable: false },
 };
@@ -47,8 +52,8 @@ test("nhiệm vụ đầu tiên là nâng Chính Điện và vòng chỉ dẫn �
   expect(to).toEqual({ go: "panel", panel: { kind: "building", building: "main_hall" } });
   expect(nextButtons(to, null, null)).toEqual(["quest-tracker"]);
   expect(nextButtons(to, { kind: "building", building: "main_hall" }, null)).toContain("build-start");
-  expect(nextButtons("claim", { kind: "building", building: "main_hall" }, null)).toEqual(["close"]);
-  expect(nextButtons("claim", null, null)).toEqual(["quest-tracker"]);
+  expect(nextButtons("tap", { kind: "building", building: "main_hall" }, null)).toEqual(["close"]);
+  expect(nextButtons("tap", null, null)).toEqual(["quest-tracker"]);
 });
 
 test("công trình có hai thẻ thì vòng chỉ đúng thẻ trước khi chỉ nút", () => {
@@ -139,6 +144,164 @@ test("đạo quân đang đi đánh sơn tặc thì nhiệm vụ sơn tặc là 
   const training = { troop: "guard1", count: 200, start: NOW, end: NOW + 1_200_000 };
   expect(focusOf(player({ quests, training }), NOW, [army("march", NOW + 20_000)])).toMatchObject({ quest: { id: find("bandit") } });
   expect(focusOf(player({ quests, training }), NOW, [army("fight", null)])).toMatchObject({ quest: { id: find("bandit") } });
+});
+
+const taskId = (what: string, chapter = 0) => CHAPTERS[chapter]!.quests.find((q) => (q.objective as { what: string }).what === what)!.id;
+const sent = (mode: string, state: string, more: { target?: object; arriveAt?: number | null; gatherEndsAt?: number | null; start?: number; digs?: string | null; heroes?: string[] } = {}) =>
+  ({ id: "a1", mode, state, start: more.start ?? NOW, path: [[0, 0], [9, 9]], digs: more.digs ?? null, own: { target: more.target ?? null, heroes: more.heroes ?? [], arriveAt: more.arriveAt ?? null, gatherEndsAt: more.gatherEndsAt ?? null } }) as never;
+const chapterOne = (main: object[], chapter = 0) => ({ quests: { chapter, main, chapterClaimable: false } });
+
+test("trận đầu sắp tới hoặc đang đánh thì giữ người chơi ở lại xem, kể cả khi có thưởng chờ nhận", () => {
+  const target = { kind: "bandit", id: "b1" };
+  const me = (chapter = 0, progress = 0) => player(chapterOne([quest(hall!.id, 2), quest(taskId("bandit"), progress)], chapter));
+  const at = (who: Me, state: string, arriveAt: number | null, aim: object = target) => focusOf(who, NOW, [sent("attack", state, { target: aim, arriveAt })]).kind;
+  expect(at(me(), "march", NOW + 20_000)).toBe("watch");
+  expect(at(me(), "fight", null)).toBe("watch");
+  // Còn xa thì cứ tranh thủ làm việc khác.
+  expect(at(me(), "march", NOW + 180_000)).toBe("claim");
+  expect(at(me(), "return", NOW + 20_000)).toBe("claim");
+  expect(at(me(), "march", NOW + 20_000, { kind: "stronghold", id: "s1" })).toBe("claim");
+  // Đánh xong rồi, hoặc đã qua hồi một, thì không giữ nữa.
+  expect(at(me(0, 2), "fight", null)).toBe("claim");
+  expect(at(me(1), "fight", null)).toBe("claim");
+});
+
+test("đào đủ số nhiệm vụ cần thì chỉ vào đạo quân mà gọi về", () => {
+  const gather = { id: taskId("gather"), progress: 100, goal: 700, claimed: false };
+  // 600 đơn vị, mỗi giờ 12.000: đúng ba phút.
+  const at = (now: number, more: object = {}, who: object = {}) => focusOf(player({ ...chapterOne([gather]), ...who }), now, [sent("gather", "gather", { start: NOW, gatherEndsAt: NOW + 600_000, digs: "iron", ...more })]).kind;
+  expect(at(NOW + 170_000)).toBe("do");
+  expect(at(NOW + 183_000)).toBe("recall");
+  // Cái Bang đào nhanh hơn nên xong sớm hơn.
+  expect(at(NOW + 170_000, {}, { sect: "cai_bang" })).toBe("recall");
+  // Sắp đầy gùi thì để quân làm nốt.
+  expect(at(NOW + 183_000, { gatherEndsAt: NOW + 200_000 })).toBe("do");
+  // Việc đòi lúa mà đang đào sắt thì chưa đủ.
+  const food = { id: "c2_cai_bang", progress: 0, goal: 600, claimed: false };
+  const dig = (digs: string) => focusOf(player(chapterOne([food], 1)), NOW + 183_000, [sent("gather", "gather", { gatherEndsAt: NOW + 600_000, digs })]).kind;
+  expect([dig("iron"), dig("food")]).toEqual(["do", "recall"]);
+});
+
+test("mở bảng thu thập: nhớ việc còn dở, đúng loại mỏ, và thôi khi đã có đạo đi lo", () => {
+  const me = (main: object[], more: object = {}) => ({ quests: { chapter: 0, main }, daily: { quests: [] }, bounties: { board: [] }, ...more }) as unknown as Parameters<typeof gatherErrand>[0];
+  const gather = { id: taskId("gather"), progress: 150, goal: 600, claimed: false };
+  expect(gatherErrand(me([gather]), "iron", [])).toMatchObject({ id: gather.id, short: 450 });
+  expect(gatherErrand(me([{ ...gather, progress: 600 }]), "iron", [])).toBeNull();
+  expect(gatherErrand(me([]), "iron", [])).toBeNull();
+  const food = { id: "c2_cai_bang", progress: 0, goal: 800, claimed: false };
+  expect(gatherErrand(me([food]), "iron", [])).toBeNull();
+  expect(gatherErrand(me([food]), "food", [])).toMatchObject({ short: 800 });
+  expect(gatherErrand(me([gather]), "iron", [{ mode: "gather", state: "march" }])).toBeNull();
+  expect(gatherErrand(me([gather]), "iron", [{ mode: "gather", state: "return" }, { mode: "attack", state: "march" }])).toMatchObject({ short: 450 });
+});
+
+test("mở bảng luyện: chọn sẵn đúng số người nhiệm vụ còn thiếu, chính tuyến trước việc ngày", () => {
+  const me = (main: object[], daily: object[] = [], board: object[] = []) => ({ quests: { chapter: 0, main }, daily: { quests: daily }, bounties: { board } }) as unknown as Parameters<typeof trainErrand>[0];
+  const train = { id: taskId("train"), progress: 5, goal: 20, claimed: false };
+  const troops = { id: taskId("troops", 1), progress: 170, goal: 240, claimed: false };
+  expect(trainErrand(me([train]))).toMatchObject({ id: train.id, short: 15, branch: null });
+  expect(trainErrand(me([troops]))).toMatchObject({ id: troops.id, short: 70 });
+  expect(trainErrand(me([{ ...train, progress: 20 }]))).toBeNull();
+  const day = DAILIES.find((q) => q.objective.what === "train")!;
+  const today = { id: day.id, progress: 0, goal: 40, claimed: false, points: 5 };
+  expect(trainErrand(me([], [today]))).toMatchObject({ id: day.id, short: 40 });
+  expect(trainErrand(me([troops], [today]))).toMatchObject({ id: troops.id });
+  // Việc giang hồ đòi đúng nhánh, và chỉ tính khi đã nhận.
+  const notice = BOUNTIES.find((q) => q.objective.what === "train" && q.objective.branch);
+  if (notice) {
+    const posted = (state: string) => me([], [], [{ slot: 0, id: notice.id, rarity: 1, state, progress: 0, goal: 30 }]);
+    expect(trainErrand(posted("open"))).toBeNull();
+    expect(trainErrand(posted("active"))).toMatchObject({ short: 30, branch: (notice.objective as { branch: string }).branch });
+  }
+});
+
+test("đạo quân đầu còn đi đường, thợ và lò luyện đều bận thì chỉ sang Hành Tẩu, không đứng chờ", () => {
+  const main = CHAPTERS[0]!.quests.map(({ id, objective: o }) => ({ id, progress: 0, goal: o.kind === "count" ? o.count : 1, claimed: ["c1_1", "c1_3", "c1_6"].includes(id) }));
+  const me = player({
+    ...chapterOne(main),
+    buildings: { ...buildings, main_hall: 2, farm: 2 },
+    training: { troop: "guard1", count: 20, start: NOW, end: NOW + 60_000 },
+    builds: [{ id: "q", building: "lumber", level: 2, start: NOW, end: NOW + 60_000, helps: 0 }],
+  });
+  const army = sent("attack", "march", { target: { kind: "bandit", id: "b1" }, arriveAt: NOW + 45_000 });
+  expect(focusOf(me, NOW, [army])).toMatchObject({ kind: "do", quest: { id: taskId("campaign") } });
+  expect(focusOf(me, NOW + 30_000, [army])).toMatchObject({ kind: "watch" });
+  const to = destination(CHAPTERS[0]!.quests.find((q) => q.objective.what === "campaign")!.objective, me);
+  expect(nextButtons(to, null, null)).toEqual(["quest-tracker"]);
+  expect(nextButtons(to, { kind: "activities", tab: "campaign" }, null)).toEqual(["campaign-fight", "stage-*", "open-campaign"]);
+});
+
+test("do thám: việc còn dở thì nút do thám đứng đầu, xong rồi thì thôi", () => {
+  const scout = { id: taskId("scout", 1), progress: 0, goal: 1, claimed: false };
+  expect(wants(player(chapterOne([scout], 1)), "scout")).toBe(true);
+  expect(wants(player(chapterOne([{ ...scout, progress: 1 }], 1)), "scout")).toBe(false);
+  const to = destination({ kind: "count", what: "scout", count: 1 }, player());
+  expect(nextButtons(to, null, "stronghold")).toEqual(["act-scout"]);
+  expect(nextButtons(destination({ kind: "count", what: "raid", count: 1 }, player()), null, "stronghold")).toEqual(["act-attack"]);
+});
+
+test("cần đủ người lành lặn: nhiều người bị thương thì tới Dược Lư trước, rồi mới luyện thêm", () => {
+  const o = CHAPTERS[1]!.quests.find((q) => q.objective.what === "troops")!.objective;
+  const at = (more: object) => destination(o, player(more));
+  const clinic = { panel: { building: "clinic" }, job: true };
+  const training = { panel: { building: "training" }, job: true };
+  expect(at({})).toMatchObject(training);
+  expect(at({ wounded: { guard1: 5 } })).toMatchObject(training);
+  expect(at({ wounded: { guard1: 30, swift1: 30 } })).toMatchObject(clinic);
+  const healing = { start: NOW, end: NOW + 60_000 };
+  expect(at({ wounded: { guard1: 60 }, healing })).toMatchObject(training);
+  // Đang luyện mà còn người nằm chờ chữa thì chưa phải lúc ngồi đợi.
+  const busy = { training: { troop: "guard1", count: 50, start: NOW, end: NOW + 60_000 } };
+  expect(waitingFor(o, player({ ...busy, wounded: { guard1: 60 } }))).toBeNull();
+  expect(waitingFor(o, player({ ...busy, wounded: { guard1: 60 }, healing }))).toMatchObject({ kind: "training" });
+});
+
+test("ải kế tiếp đòi Chính Điện cao hơn thì dẫn tới Chính Điện", () => {
+  const o: Objective = { kind: "reach", what: "campaign", stage: STAGES.length };
+  const at = (main_hall: number, cleared: number) => destination(o, player({ buildings: { ...buildings, main_hall }, campaign: { stars: Array<number>(cleared).fill(3), sweeps: 0 } }));
+  const gate = STAGES.findIndex((s, i) => i > 0 && s.minMainHall > STAGES[i - 1]!.minMainHall);
+  const level = STAGES[gate]!.minMainHall;
+  expect(at(level - 1, gate - 1)).toMatchObject({ panel: { tab: "campaign" } });
+  expect(at(level - 1, gate)).toMatchObject({ panel: { building: "main_hall" } });
+  expect(at(level, gate)).toMatchObject({ panel: { tab: "campaign" } });
+});
+
+test("việc riêng của từng phái ở hồi hai đều dẫn đúng chỗ", () => {
+  const to = (sect: string) => {
+    const def = CHAPTERS[1]!.quests.find((q) => q.sect === sect)!;
+    return destination(def.objective, player({ sect, buildings: { ...buildings, main_hall: 2 } }));
+  };
+  expect(to("thieu_lam")).toMatchObject({ search: { find: "home" } });
+  expect(to("vo_dang")).toMatchObject({ panel: { tab: "campaign" } });
+  expect(to("nga_mi")).toMatchObject({ search: { find: "hermit" } });
+  expect(to("hoa_son")).toMatchObject({ search: { find: "stronghold" } });
+  expect(to("cai_bang")).toMatchObject({ search: { find: "node", resource: "food" } });
+  expect(to("duong_mon")).toMatchObject({ search: { find: "lair" } });
+  expect(to("minh_giao")).toMatchObject({ search: { find: "stronghold" } });
+  expect(to("mac_gia")).toMatchObject({ search: { find: "yard" } });
+});
+
+test("chữa giúp: môn phái ẩn cư gần nhất, chừa nhà đang bị đánh, và đợi hết giờ nghỉ", () => {
+  const s = (id: string, x: number, more: Partial<StrongholdView> = {}): Partial<StrongholdView> => ({ id, x, y: 0, npc: true, underAttack: false, ...more });
+  const found = findTarget({ find: "hermit" }, seeker, world([], [s("me", 0, { npc: false }), s("nguoi", 2, { npc: false }), s("chay", 3, { underAttack: true }), s("gan", 9), s("xa", 20)]));
+  expect(found?.target).toEqual({ kind: "stronghold", id: "gan" });
+  const main = [{ id: "c2_nga_mi", progress: 0, goal: 1, claimed: false }, { id: taskId("scout", 1), progress: 0, goal: 1, claimed: false }];
+  const at = (aidReadyAt: number) => focusOf(player({ sect: "nga_mi", aidReadyAt, ...chapterOne(main, 1) }), NOW);
+  expect(at(0)).toMatchObject({ quest: { id: "c2_nga_mi" } });
+  expect(at(NOW + 60_000)).toMatchObject({ quest: { id: taskId("scout", 1) } });
+  expect(nextButtons(destination({ kind: "count", what: "aid", count: 1 }, player()), null, "stronghold")).toEqual(["act-aid"]);
+});
+
+test("giữ nhà: chưa có giặc thì làm việc khác, giặc đang tới thì ở nhà đợi", () => {
+  const main = [{ id: "c2_thieu_lam", progress: 0, goal: 1, claimed: false }, { id: taskId("scout", 1), progress: 0, goal: 1, claimed: false }];
+  const at = (incoming: object[]) => focusOf(player({ incoming, ...chapterOne(main, 1) }), NOW);
+  expect(at([])).toMatchObject({ quest: { id: taskId("scout", 1) } });
+  expect(at([{ target: { kind: "army", id: "a1" }, arriveAt: NOW + 5_000 }])).toMatchObject({ quest: { id: taskId("scout", 1) } });
+  const raid = { target: { kind: "stronghold" }, arriveAt: NOW + 60_000 };
+  expect(at([raid])).toMatchObject({ kind: "do", quest: { id: "c2_thieu_lam" } });
+  const o: Objective = { kind: "count", what: "defend", count: 1 };
+  expect(waitingFor(o, player({ incoming: [raid] }))).toEqual({ kind: "raiders", end: NOW + 60_000 });
+  expect(waitingFor(o, player())).toEqual({ kind: "raiders", end: null });
 });
 
 test("trong lúc chờ: thợ rảnh thì xây, hết thợ thì luyện, không đủ của thì thôi", () => {

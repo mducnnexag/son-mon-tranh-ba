@@ -7,14 +7,17 @@ import {
   economy,
   MAX_BUILDING_LEVEL,
   RESOURCES,
+  STAGES,
   recruit,
   structures,
   techniques,
   trainCost,
   troops as troopSpecs,
   unlocks,
+  type BranchId,
   type BuildingId,
   type Objective,
+  type QuestId,
   type ResourceId,
   type Resources,
   type SectId,
@@ -22,15 +25,22 @@ import {
 import { canPlaceStronghold, countTroops, Ground, isWalkable, positionAt, type Moving, type Terrain } from "@smtb/sim/shared";
 import type { ArmyView, MapObject, PlayerView, QuestView, StrongholdView, Target } from "@smtb/protocol";
 import type { Panel } from "../../state/ui.ts";
+import { leadModifiers } from "../commanders.ts";
 import { upgradeBlock } from "../logic/buildings.ts";
+import { gatherRate } from "../logic/march.ts";
 import { questInfo } from "./content.ts";
 
 /** Cần đi tìm gì trên bản đồ. */
 export type Search =
   | { find: "bandit"; minLevel: number }
   | { find: "node"; resource: ResourceId | null }
-  | { find: "stronghold"; sect: SectId | null }
+  /** `scout`: chỉ cần thả chim câu, đừng đem quân tới. */
+  | { find: "stronghold"; sect: SectId | null; scout?: true }
   | { find: "ally" }
+  /** Môn phái ẩn cư, để Nga Mi tới chữa bệnh. */
+  | { find: "hermit" }
+  /** Sơn môn của mình. */
+  | { find: "home" }
   | { find: "army" }
   /** Ô rừng hoặc đèo để nấp, và ô trống gần nhà để đặt bẫy. */
   | { find: "lair" }
@@ -40,7 +50,12 @@ export type Search =
 /** `job`: tới công trình để luyện quân hay chữa thương, không phải để nâng cấp. */
 export type Destination = { go: "panel"; panel: Panel; job?: true } | { go: "map"; search: Search };
 
-type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "guildId" | "encounters">;
+type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "guildId" | "encounters" | "healing" | "wounded" | "aidReadyAt" | "incoming" | "campaign">;
+
+/** Người bị thương chiếm từ chừng này số cần có thì chữa trước, rẻ và nhanh hơn luyện người mới. */
+const MANY_HURT = 0.05;
+/** Nên tới Dược Lư trước khi luyện thêm: nhiều người đang nằm đó mà thầy thuốc còn rảnh tay. */
+export const healFirst = (o: Objective, me: Pick<Me, "healing" | "wounded">): boolean => o.kind === "reach" && o.what === "troops" && !me.healing && countTroops(me.wounded) >= o.count * MANY_HURT;
 
 /** Công trình nên nâng tiếp: thấp nhất trong số chưa chạm trần của Chính Điện, hết thì tới Chính Điện. */
 export function nextBuilding(me: Pick<Me, "buildings" | "builds">): BuildingId {
@@ -63,7 +78,7 @@ export function destination(o: Objective, me: Me): Destination {
         // Công trình khác không vượt được cấp Chính Điện, nên khi bị chặn thì dẫn tới Chính Điện trước.
         return building(o.building !== "main_hall" && me.buildings[o.building] >= me.buildings.main_hall ? "main_hall" : o.building);
       case "troops":
-        return work("training");
+        return work(healFirst(o, me) ? "clinic" : "training");
       case "power":
         return building(nextBuilding(me));
       case "techniques":
@@ -76,8 +91,11 @@ export function destination(o: Objective, me: Me): Destination {
         return inn();
       case "guild":
         return me.buildings.main_hall < unlocks.guild ? building("main_hall") : open({ kind: "guild" });
-      case "campaign":
-        return me.buildings.main_hall < unlocks.campaign ? building("main_hall") : open({ kind: "activities", tab: "campaign" });
+      case "campaign": {
+        // Ải kế tiếp có thể đòi Chính Điện cao hơn mức mở Hành Tẩu.
+        const next = STAGES[me.campaign.stars.filter(Boolean).length];
+        return me.buildings.main_hall < (next?.minMainHall ?? unlocks.campaign) ? building("main_hall") : open({ kind: "activities", tab: "campaign" });
+      }
     }
   }
   const activity = (tab: NonNullable<Extract<Panel, { kind: "activities" }>["tab"]>, level = 1) =>
@@ -100,9 +118,14 @@ export function destination(o: Objective, me: Me): Destination {
       return map({ find: "lair" });
     case "trap":
       return map({ find: "yard" });
+    case "scout":
+      return map({ find: "stronghold", sect: null, scout: true });
+    case "aid":
+      return map({ find: "hermit" });
+    case "defend":
+      return map({ find: "home" });
     case "duel":
     case "raid":
-    case "scout":
       return map({ find: "stronghold", sect: me.tracking && o.what === "raid" ? techniques[me.tracking].sect : null });
     case "fragment":
       return me.tracking ? map({ find: "stronghold", sect: techniques[me.tracking].sect }) : open({ kind: "library" });
@@ -183,6 +206,12 @@ export function findTarget(
     case "ally":
       for (const s of world.strongholds) if (s.id !== me.id && s.guild && s.guild === world.guildTag) offer(far(s.x, s.y) - (s.underAttack ? 1_000 : 0), { kind: "stronghold", id: s.id }, s.x, s.y);
       break;
+    case "hermit":
+      // Nhà đang bị đánh thì chưa vào chữa được.
+      for (const s of world.strongholds) if (s.npc) offer(far(s.x, s.y) + (s.underAttack ? 1_000 : 0), { kind: "stronghold", id: s.id }, s.x, s.y);
+      break;
+    case "home":
+      return { target: { kind: "stronghold", id: me.id }, x: me.x, y: me.y };
     case "army":
       for (const a of world.armies) {
         if (a.owner === me.id || a.mode === "scout" || (a.guild && a.guild === world.guildTag)) continue;
@@ -217,18 +246,90 @@ export function findTarget(
 export const isDone = (q: Pick<QuestView, "progress" | "goal">): boolean => q.progress >= q.goal;
 
 export type Focus =
+  /** Trận đầu đời sắp đánh hoặc đang đánh: ở lại bản đồ mà xem. */
+  | { kind: "watch"; quest: QuestView; army: Sent; target: Target }
+  /** Đạo quân đã đào đủ cho nhiệm vụ: gọi về cho sớm. */
+  | { kind: "recall"; quest: QuestView; army: Sent }
   | { kind: "claim"; quest: QuestView }
   | { kind: "chapter" }
   | { kind: "do"; quest: QuestView }
   | { kind: "none" };
 
-type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing" | "maxArmies"> & Me;
-type Sent = Pick<ArmyView, "id" | "mode" | "state" | "start" | "own">;
+type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing" | "maxArmies" | "heroes"> & Me;
+/** `digs`: loại tài nguyên của mỏ đạo này đang khai thác, khi còn thấy mỏ. */
+type Sent = Pick<ArmyView, "id" | "mode" | "state" | "start" | "path" | "own"> & { digs?: ResourceId | null };
+
+const undone = (q: QuestView): boolean => !q.claimed && !isDone(q);
+/** Chính tuyến đang có việc loại này chưa xong. */
+export const wants = (me: Pick<PlayerView, "quests">, what: Objective["what"]): boolean => me.quests.main.some((q) => undone(q) && questInfo(q.id).objective?.what === what);
+
+/**
+ * Trận đầu còn không quá chừng này là tới nơi thì thôi chỉ sang việc khác: làm dở việc kia là lỡ trận. Còn lâu hơn thì vừa
+ * đủ đánh một ải Hành Tẩu, không để người mới ngồi nhìn quân đi.
+ */
+const WATCH_MS = 30_000;
+/** Trận đầu đời đang tới gần hoặc đang đánh. Chỉ tính toán sơn tặc trong hồi một. */
+function firstBattle(me: Busy, now: number, armies: readonly Sent[]): Extract<Focus, { kind: "watch" }> | null {
+  const quest = me.quests.chapter === 0 && me.quests.main.find((q) => undone(q) && questInfo(q.id).objective?.what === "bandit");
+  if (!quest) return null;
+  for (const army of armies) {
+    const target = army.own?.target;
+    if (army.mode !== "attack" || target?.kind !== "bandit") continue;
+    if (army.state === "fight" || (army.state === "march" && (army.own!.arriveAt ?? Infinity) - now <= WATCH_MS)) return { kind: "watch", quest, army, target };
+  }
+  return null;
+}
+
+/** Trừ hao giờ hai máy lệch nhau, để không gọi về lúc còn thiếu vài đơn vị. */
+const DIG_SLACK_MS = 2_000;
+/** Còn chưa tới chừng này là tự đầy gùi thì cứ để quân làm nốt. */
+const RECALL_WORTH_MS = 30_000;
+/** Đạo đang khai thác đã đào đủ phần nhiệm vụ còn thiếu. Tính theo tốc độ chậm nhất nên không bao giờ gọi hụt. */
+function dugEnough(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): Sent | null {
+  const { objective: o } = questInfo(quest.id);
+  if (o?.what !== "gather") return null;
+  for (const army of armies) {
+    const { own, digs = null } = army;
+    if (army.mode !== "gather" || army.state !== "gather" || !own || (o.resource && digs !== o.resource)) continue;
+    const dug = ((now - army.start - DIG_SLACK_MS) / 3_600_000) * gatherRate(digs, leadModifiers(me, own.heroes), me.sect);
+    if (dug >= quest.goal - quest.progress && (own.gatherEndsAt ?? Infinity) - now > RECALL_WORTH_MS) return army;
+  }
+  return null;
+}
+
+/** Việc còn dở và còn thiếu bao nhiêu. Chính tuyến trước, rồi việc giang hồ đã nhận, rồi việc ngày. */
+export type Errand = { id: string; name: string; short: number };
+type Tasks = Pick<PlayerView, "quests" | "daily" | "bounties">;
+function errand(me: Tasks, fits: (o: Objective) => boolean): (Errand & { objective: Objective }) | null {
+  const open = [...me.quests.main, ...me.bounties.board.filter((b) => b.state === "active").map((b) => ({ ...b, claimed: false })), ...me.daily.quests];
+  for (const q of open) {
+    const { name, objective } = questInfo(q.id);
+    if (undone(q) && objective && fits(objective)) return { id: q.id, name, short: q.goal - q.progress, objective };
+  }
+  return null;
+}
+/** Việc thu thập hợp với mỏ này. Đã có đạo đi lo rồi thì thôi. */
+export function gatherErrand(me: Tasks, resource: ResourceId, armies: readonly Pick<Sent, "mode" | "state">[]): Errand | null {
+  if (armies.some((a) => a.mode === "gather" && a.state !== "return")) return null;
+  return errand(me, (o) => o.what === "gather" && (!o.resource || o.resource === resource));
+}
+/** Việc luyện thêm người, hoặc có đủ người lành lặn. `branch`: phải đúng nhánh ấy mới tính. */
+export function trainErrand(me: Tasks): (Errand & { branch: BranchId | null }) | null {
+  const found = errand(me, (o) => o.what === "train" || o.what === "troops");
+  return found && { ...found, branch: (found.objective.what === "train" && found.objective.branch) || null };
+}
+
+/** Việc riêng của Hoa Sơn ở hồi hai: chỉ xin một lần tỷ võ, thắng thua trận ấy không quan trọng. Trả về tên việc. */
+const DUEL_ONLY: QuestId = "c2_hoa_son";
+export function duelErrand(me: Pick<PlayerView, "quests">): string | null {
+  return me.quests.main.some((q) => q.id === DUEL_ONLY && undone(q)) ? questInfo(DUEL_ONLY).name : null;
+}
 
 /** Việc đang tự chạy thì trả về lúc xong, làm được ngay thì 0. Sắp hoàn tất miễn phí được cũng tính là làm được ngay. */
 function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): number {
   const { objective } = questInfo(quest.id);
   if (!objective) return 0;
+  if (objective.what === "aid") return me.aidReadyAt > now ? me.aidReadyAt : 0;
   const waiting = waitingFor(objective, me, armies);
   if (waiting) return freeNow(waiting, now) ? 0 : (waiting.end ?? (waiting.kind === "army" && waiting.state === "fight" ? now : Infinity));
   // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
@@ -239,18 +340,34 @@ function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[
 }
 export const freeNow = (w: Waiting, now: number): boolean => w.kind === "building" && w.end - now <= economy.freeFinishSec * 1000;
 
-/** Nhận thưởng trước, rồi tới việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc sắp xong nhất. */
+/** Trận đầu đời đứng trên hết, rồi nhận thưởng, rồi việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc sắp xong nhất. */
 export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Focus {
   const { main, chapterClaimable } = me.quests;
+  const battle = firstBattle(me, now, armies);
+  if (battle) return battle;
   const ready = main.find((q) => isDone(q) && !q.claimed);
   if (ready) return { kind: "claim", quest: ready };
   if (chapterClaimable) return { kind: "chapter" };
   const open = main.filter((q) => !q.claimed);
+  // Toán cướp của nhiệm vụ giữ nhà đang trên đường tới: đừng chỉ người ta đem quân đi chỗ khác.
+  const guard = raidersAt(me) && open.find((q) => questInfo(q.id).objective?.what === "defend");
+  if (guard) return { kind: "do", quest: guard };
+  for (const quest of open) {
+    const army = dugEnough(quest, me, now, armies);
+    if (army) return { kind: "recall", quest, army };
+  }
   const [next] = open.map((quest) => ({ quest, at: readyAt(quest, me, now, armies) })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
   return next ? { kind: "do", quest: next.quest } : { kind: "none" };
 }
 
-export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "ambush" | "demolish" | "away"; end: number | null };
+/** Lúc toán giặc gần nhất tới cổng nhà mình. */
+const raidersAt = (me: Pick<Me, "incoming">): number | null => {
+  const times = me.incoming.filter((i) => i.target.kind === "stronghold").map((i) => i.arriveAt);
+  return times.length ? Math.min(...times) : null;
+};
+
+/** `raiders`: ngồi nhà đợi giặc tới. `end` là lúc chúng tới cổng, chưa thấy bóng thì `null`. */
+export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "raiders"; end: number | null } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "ambush" | "demolish" | "away"; end: number | null };
 
 /** Đạo quân đang đi làm đúng việc ấy, hoặc mọi đạo đều ở ngoài nên phải đợi một đạo về. */
 function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonly Sent[]): Waiting | null {
@@ -274,7 +391,7 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
   }
   // Chim câu không chiếm chỗ của đạo quân nào.
   const out = armies.filter((a) => a.mode !== "scout");
-  if (o.what === "scout" || o.what === "trap" || !out[0] || out.length < me.maxArmies) return null;
+  if (o.what === "scout" || o.what === "trap" || o.what === "aid" || !out[0] || out.length < me.maxArmies) return null;
   const arrival = (a: Sent) => (a.state === "return" ? a.own?.arriveAt : null) ?? Infinity;
   const first = out.reduce((a, b) => (arrival(b) < arrival(a) ? b : a), out[0]!);
   return { kind: "army", id: first.id, state: "away", end: Number.isFinite(arrival(first)) ? arrival(first) : null };
@@ -290,7 +407,10 @@ export function waitingFor(o: Objective, me: Omit<Busy, "quests">, armies: reado
     const queue = me.builds.reduce((a, b) => (b.end < a.end ? b : a));
     return { kind: "building", start: queue.start, end: queue.end };
   }
+  if (o.what === "defend") return { kind: "raiders", end: raidersAt(me) };
   const trains = (o.kind === "count" && o.what === "train") || (o.kind === "reach" && o.what === "troops");
+  // Chữa và luyện chạy song song: còn việc nào bỏ trống thì chưa phải là chờ.
+  if (healFirst(o, me)) return null;
   if (trains && me.training && !(o.kind === "count" && o.what === "train" && o.branch && troopSpecs[me.training.troop].branch !== o.branch)) {
     return { kind: "training", start: me.training.start, end: me.training.end };
   }

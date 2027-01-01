@@ -1,24 +1,43 @@
 /** Dải nhiệm vụ trên HUD và vòng chỉ dẫn. Đây là phần hướng dẫn người mới: lúc nào cũng nói rõ một việc nên làm. */
 import { useEffect, useRef } from "preact/hooks";
 import { daily as dailyRules, economy } from "@smtb/config";
+import { countTroops } from "@smtb/sim/shared";
 import { buildings, describeObjective } from "@smtb/text";
 import { armies as allArmies, armiesRev, me, resources, worldNow, worldSeconds } from "../../state/game.ts";
-import { panel, scene, selection, type Panel } from "../../state/ui.ts";
-import { duration, full, Icon, type IconName } from "../kit/index.tsx";
-import { goTo, placeOf } from "../land.ts";
+import { cameraAt, panel, scene, selection, type Panel } from "../../state/ui.ts";
+import { duration, full, Icon, run, toast, type IconName } from "../kit/index.tsx";
+import { goTo, objectOf, placeOf } from "../land.ts";
 import { tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, freeNow, meanwhile, waitingFor, type Destination, type Search, type Waiting } from "./objective.ts";
+import { destination, focusOf, freeNow, healFirst, meanwhile, waitingFor, type Destination, type Focus, type Search, type Waiting } from "./objective.ts";
 
-const waitIcon: Record<Waiting["kind"], IconName> = { building: "home", training: "troops", healing: "wounded", army: "attack" };
+type Watch = Extract<Focus, { kind: "watch" }>;
+
+const waitIcon: Record<Waiting["kind"], IconName> = { building: "home", training: "troops", healing: "wounded", raiders: "shield", army: "attack" };
 
 /** Mọi đạo của mình đang ở ngoài, kể cả chim câu. */
 const sentByMe = () => {
   void armiesRev.value;
-  return [...allArmies.values()].filter((a) => a.owner === me.value?.id);
+  return [...allArmies.values()].flatMap((a) => (a.owner === me.value?.id ? [{ ...a, digs: (a.own?.target && objectOf(a.own.target, "node")?.resource) ?? null }] : []));
 };
+
+async function recall(army: string): Promise<void> {
+  if ((await run("army.recall", { army })) !== undefined) toast(text.recalled, { icon: "back", tone: "good" });
+}
+
+/** Chỗ sắp đánh. Toán cướp khuất khỏi vùng nhìn thì lấy cuối đường đi của đạo quân. */
+function battleground({ army, target }: Watch): { x: number; y: number } {
+  const [x, y] = army.path.at(-1)!;
+  return placeOf(target) ?? { x, y };
+}
+/** Đang nhìn đúng chỗ sắp đánh, không có bảng nào che. */
+function watching(focus: Watch): boolean {
+  const at = battleground(focus);
+  const { x, y, width, height } = cameraAt.value;
+  return scene.value === "map" && !panel.value && Math.abs(at.x - x) < width * 0.4 && Math.abs(at.y - y) < height * 0.4;
+}
 
 export function QuestTracker() {
   const player = me.value;
@@ -41,6 +60,43 @@ export function QuestTracker() {
 
   const { name: chapterName } = chapterText(player.quests.chapter, player.sect);
   const chapter = `Hồi ${player.quests.chapter + 1} · ${chapterName}`;
+  if (focus.kind === "watch") {
+    void worldSeconds.value;
+    const { army } = focus;
+    const left = Math.max(0, ((army.own?.arriveAt ?? 0) - worldNow()) / 1000);
+    return (
+      // Không chọn đạo quân: thẻ của nó che mất trận, mà nút lớn nhất trên đó lại là "Gọi về".
+      <button type="button" class="b-tracker" onClick={() => goTo(battleground(focus))} data-testid="quest-tracker" data-state="watch">
+        <Icon name="attack" tone="var(--son)" />
+        <span class="b-tracker-text">
+          <small>{chapter}</small>
+          <b>{text.watch}</b>
+          <small class="num">{army.state === "fight" ? text.watchNow : text.watchSoon(left > 0 ? duration(left) : "")}</small>
+        </span>
+        <Icon name="arrow" />
+      </button>
+    );
+  }
+  if (focus.kind === "recall") {
+    const target = { kind: "army", id: focus.army.id } as const;
+    return (
+      <>
+        <button type="button" class="b-tracker" onClick={() => goTo(placeOf(target), target)} data-testid="quest-tracker" data-state="recall">
+          <Icon name="gather" tone="var(--hoe)" />
+          <span class="b-tracker-text">
+            <small>{chapter}</small>
+            <b>{text.dugEnough(focus.quest.goal - focus.quest.progress)}</b>
+            <small data-wrap>{text.dugHint}</small>
+          </span>
+          <Icon name="arrow" />
+        </button>
+        <button type="button" class="b-tracker-aside" onClick={() => void recall(target.id)} data-testid="quest-recall">
+          <Icon name="back" />
+          <b>{text.recall}</b>
+        </button>
+      </>
+    );
+  }
   if (focus.kind !== "do") {
     const title = focus.kind === "claim" ? questInfo(focus.quest.id).name : chapterName;
     return (
@@ -68,7 +124,7 @@ export function QuestTracker() {
   if (waiting) void worldSeconds.value;
   const left = waiting?.end ? Math.max(0, (waiting.end - worldNow()) / 1000) : 0;
   const free = waiting?.kind === "building" && left > 0 && left <= economy.freeFinishSec;
-  const share = waiting?.end && waiting.kind !== "army" ? 1 - left / Math.max(1, (waiting.end - waiting.start) / 1000) : quest.progress / Math.max(1, quest.goal);
+  const share = waiting?.end && "start" in waiting ? 1 - left / Math.max(1, (waiting.end - waiting.start) / 1000) : quest.progress / Math.max(1, quest.goal);
   const go = () => {
     if (waiting?.kind === "army") goTo(placeOf({ kind: "army", id: waiting.id }), { kind: "army", id: waiting.id });
     else if (info.objective) follow(destination(info.objective, player));
@@ -76,6 +132,7 @@ export function QuestTracker() {
   };
   const label = info.objective ? describeObjective(info.objective, quest.goal) : info.name;
   const aside = waiting && !free ? meanwhile(player, resources.value ?? player.res) : null;
+  const hint = info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : info.objective && healFirst(info.objective, player) ? ` · ${text.healFirst(countTroops(player.wounded))}` : "";
 
   return (
     <>
@@ -87,7 +144,7 @@ export function QuestTracker() {
           <span class="b-tracker-bar">
             <i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
           </span>
-          <small class="num">{waiting ? (free ? text.finishFree : waitText(waiting, left)) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
+          <small class="num" data-wrap>{waiting ? (free ? text.finishFree : waitText(waiting, left)) : `${full(quest.progress)}/${full(quest.goal)}${hint}`}</small>
         </span>
         <Icon name="arrow" />
       </button>
@@ -102,24 +159,27 @@ export function QuestTracker() {
   );
 }
 
-const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
+const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : w.kind === "raiders" && !w.end ? text.raidersSoon : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
 
 // ───────────── Vòng chỉ dẫn ─────────────
 
 /** Trên bản đồ: thứ cần chạm, rồi nút cần bấm ở thẻ của nó. */
-const MAP_STEP: Record<Search["find"], [selected: string, button: string]> = {
+const MAP_STEP: Record<Search["find"], [selected: string, button: string] | null> = {
   bandit: ["bandit", "attack"],
   node: ["node", "gather"],
   stronghold: ["stronghold", "attack"],
   ally: ["stronghold", "reinforce"],
+  hermit: ["stronghold", "aid"],
+  // Chỉ cần ở nhà, không có nút nào phải bấm.
+  home: null,
   army: ["army", "attack"],
   lair: ["cell", "ambush"],
   yard: ["cell", "trap"],
 };
 
-/** Nút nên bấm kế tiếp, theo `data-testid`. Thử lần lượt, cái nào đang hiện thì khoanh. */
-export function nextButtons(to: Destination | "claim", open: Panel | null, selected: string | null, start = ["quest-tracker"]): string[] {
-  if (to === "claim") return open ? ["close"] : start;
+/** Nút nên bấm kế tiếp, theo `data-testid`. Thử lần lượt, cái nào đang hiện thì khoanh. `tap`: chạm nút bắt đầu là xong. */
+export function nextButtons(to: Destination | "tap", open: Panel | null, selected: string | null, start = ["quest-tracker"]): string[] {
+  if (to === "tap") return open ? ["close"] : start;
   if (to.go === "panel") {
     const want = to.panel;
     if (!open || open.kind !== want.kind) return start;
@@ -128,14 +188,16 @@ export function nextButtons(to: Destination | "claim", open: Panel | null, selec
       // Công trình có việc riêng thì nút nâng cấp nằm ở thẻ bên cạnh, và ngược lại.
       return to.job ? ["train-start", "heal-start", "tab-job"] : ["build-finish", "build-start", "tab-upgrade"];
     }
-    if (open.kind === "activities" && want.kind === "activities") return want.tab === "encounters" ? ["encounter-open"] : [];
+    if (open.kind === "activities" && want.kind === "activities") return want.tab === "encounters" ? ["encounter-open", "open-encounters"] : want.tab === "campaign" ? ["campaign-fight", "stage-*", "open-campaign"] : [];
     if (open.kind === "library") return ["track-*", "technique-*"];
     return [];
   }
   if (open?.kind === "army") return ["army-send"];
   if (open) return ["close"];
-  const [wanted, button] = MAP_STEP[to.search.find];
-  if (selected === wanted) return [`act-${button}`];
+  const step = MAP_STEP[to.search.find];
+  if (!step) return [];
+  const [wanted, button] = step;
+  if (selected === wanted) return [`act-${"scout" in to.search ? "scout" : button}`];
   return start;
 }
 
@@ -150,10 +212,14 @@ export function GuideRing() {
       const el = ring.current;
       const player = me.value;
       if (!el) return;
-      const target = player && player.quests.chapter === 0 ? find() : null;
+      const guided = player?.quests.chapter === 0;
+      const focus = guided ? focusOf(player, worldNow(), sentByMe()) : null;
+      // Đang xem trận đầu thì chưa tính là ngừng tay: trận xong còn vài giây nhìn quân mình thắng rồi mới giục nhận thưởng.
+      if (focus?.kind === "watch" && watching(focus)) lastTouch = performance.now() + 1_500;
+      const target = guided ? find() : null;
       const id = target?.dataset.testid;
-      // Xong việc ở công trình thì mời đóng ngay. Đang đọc chiến báo, xem hồ sơ hay chọn quân thì chớ giục.
-      const wait = id === "quest-tracker" ? 2_500 : id === "close" && panel.value?.kind !== "building" ? 10_000 : 700;
+      // Xong việc ở công trình thì mời đóng ngay. Đang đọc chiến báo, xem hồ sơ hay chọn quân thì chớ giục, trừ khi sắp lỡ trận đầu.
+      const wait = id === "quest-tracker" ? 2_500 : id === "close" && panel.value?.kind !== "building" ? (focus?.kind === "watch" ? 2_500 : 10_000) : 700;
       if (!target || performance.now() - lastTouch < wait) {
         el.hidden = true;
         return;
@@ -181,8 +247,9 @@ function find(): HTMLElement | null {
   const armies = sentByMe();
   const focus = focusOf(player, worldNow(), armies);
   if (focus.kind === "none") return null;
-  let to: Destination | "claim" = "claim";
-  let start: string[] | undefined;
+  if (focus.kind === "watch" && watching(focus)) return null;
+  let to: Destination | "tap" = "tap";
+  let start: string[] | undefined = focus.kind === "recall" ? ["quest-recall"] : undefined;
   if (focus.kind === "do") {
     const { objective } = questInfo(focus.quest.id);
     if (!objective) return null;
@@ -199,7 +266,7 @@ function find(): HTMLElement | null {
   for (const id of nextButtons(to, panel.value, selected, start)) {
     const match = id.endsWith("*") ? `[data-testid^="${id.slice(0, -1)}"]` : `[data-testid="${id}"]`;
     for (const el of document.querySelectorAll<HTMLElement>(match)) {
-      if (el.offsetWidth === 0 || (el as HTMLButtonElement).disabled || el.ariaSelected === "true") continue;
+      if (el.offsetWidth === 0 || (el as HTMLButtonElement).disabled || el.ariaSelected === "true" || el.dataset.state === "done") continue;
       if (onTop(el)) return el;
       if (!el.closest(".sheet")) continue;
       // Nút cần bấm đang bị cuộn khuất trong bảng: kéo vào tầm mắt một lần, sau đó để người chơi tự cuộn.

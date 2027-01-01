@@ -59,6 +59,7 @@ import type {
   WorldObject,
   WorldState,
 } from "./contract.ts";
+import { sendConvoy } from "./convoys.ts";
 import { npcStance } from "./duels.ts";
 import { economyCommands, finishBuilds, finishHealing, finishTraining } from "./economy.ts";
 import * as forces from "./forces.ts";
@@ -192,6 +193,9 @@ export class Game implements GameCore {
         break;
       case "build":
         finishBuilds(this, players.get(id)!);
+        break;
+      case "convoy":
+        sendConvoy(this, armies.get(id)!);
         break;
       case "heal":
         finishHealing(this, players.get(id)!);
@@ -462,8 +466,7 @@ export class Game implements GameCore {
   removeArmy(army: Army): void {
     this.state.armies.delete(army.id);
     for (const set of this.#armiesOf.values()) set.delete(army.id);
-    this.timers.set(`army:${army.id}`, null);
-    this.timers.set(`warn:${army.id}`, null);
+    for (const kind of ["army", "convoy", "warn"]) this.timers.set(`${kind}:${army.id}`, null);
     this.#output.armies.delete(army.id);
     this.#output.removed.armies.push(army.id);
     // Kẻ đang đuổi theo nó không còn nhắm vào ai nữa.

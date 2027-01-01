@@ -11,7 +11,9 @@ import { encounterCommands, expireEncounters, maybeEncounter } from "./encounter
 import { consoleEscort, escortCommands, finishEscort } from "./escort.ts";
 import { addProgress, openChapter, pollReach, questCommands, questViews, rollDaily, tickBounties } from "./quests.ts";
 import { type ActivityEvent, type Handlers, humans } from "./shared.ts";
+import type { ActivityState } from "./state.ts";
 import { dungeonView, trialCommands } from "./trials.ts";
+import { tickVisitors } from "./visitors.ts";
 
 const commands: Handlers = {
   ...questCommands,
@@ -62,9 +64,9 @@ function onPlayerEvent(game: GameCore, player: Player, event: GameEvent): void {
 export const activities: ActivityModule = {
   createPlayerState(game, player) {
     const day = dayOf(game.now);
-    return {
+    const state: ActivityState = {
       chapter: 0,
-      main: player.npc ? [] : openChapter(game, player, 0),
+      main: [],
       day,
       daily: player.npc ? { quests: [], points: 0, chests: daily.chests.map(() => false) } : rollDaily(game, player),
       bounties: { refreshAt: 0, board: [] },
@@ -76,6 +78,12 @@ export const activities: ActivityModule = {
       contest: { day, score: 0 },
       activeAt: game.now,
     };
+    if (!player.npc) {
+      // Có việc đọc ngay số ải đã qua, nên phải gắn phần hoạt động vào người trước.
+      player.act = state;
+      state.main = openChapter(game, player, 0);
+    }
+    return state;
   },
 
   createWorldState(now) {
@@ -106,6 +114,7 @@ export const activities: ActivityModule = {
       tickBounties(game, player);
       expireEncounters(game, player);
       pollReach(game, player);
+      tickVisitors(game, player);
     }
   },
 

@@ -21,6 +21,7 @@ import type { ArmyMode, NoticeCode, Target } from "@smtb/protocol";
 import { engage, joinDefense, leaveFight } from "./battles.ts";
 import { isHeld, standUp } from "./combat.ts";
 import type { Army, Player, WorldObject } from "./contract.ts";
+import { planConvoy } from "./convoys.ts";
 import { stanceOr } from "./duels.ts";
 import { admitWounded } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
@@ -230,6 +231,7 @@ export function scheduleArmy(game: Game, army: Army): void {
   // Đuổi theo quân đang đi thì xét mỗi giây, không hẹn giờ.
   else if (army.state === "march" && (army.target?.kind !== "army" || isScout(army))) at = arriveAt(army);
   game.timers.set(`army:${army.id}`, at);
+  game.timers.set(`convoy:${army.id}`, (army.state === "ambush" && army.convoyAt) || null);
   game.timers.set(`warn:${army.id}`, (army.warnAt ?? 0) > game.now ? army.warnAt! : null);
 }
 
@@ -384,7 +386,7 @@ type Launch = {
   from: Point;
   to: Point;
   /** Phần cố định của riêng vài loại đạo. */
-  extra?: Pick<Army, "parts" | "escort" | "tag">;
+  extra?: Pick<Army, "parts" | "escort" | "tag" | "convoy">;
 };
 
 /** Tạo một đạo và cho lên đường. Quân phải được lấy ra khỏi sơn môn từ trước. Ném lỗi nếu không có đường. */
@@ -505,6 +507,7 @@ function ownArmy(game: Game, player: Player, id: string): Army {
 /** Thôi nấp, thôi phá tháp. */
 export function stopWork(army: Army): void {
   delete army.ambushAt;
+  delete army.convoyAt;
   delete army.seenBy;
   delete army.demolishAt;
 }
@@ -680,6 +683,8 @@ function arrive(game: Game, army: Army): void {
       return;
     }
     case "cell":
+      // Đoàn sơn tặc đi hết đường mà không ai chặn.
+      if (army.owner === null) return game.removeArmy(army);
       halt(game, army);
       if (army.mode === "ambush") hide(game, army);
       else stationAt(game, army);
@@ -696,6 +701,7 @@ function arrive(game: Game, army: Army): void {
 function hide(game: Game, army: Army): void {
   army.state = "ambush";
   army.ambushAt = game.now;
+  planConvoy(game, army);
   updateSight(game, [army]);
   scheduleArmy(game, army);
   game.touchArmy(army);

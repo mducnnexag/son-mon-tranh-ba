@@ -52,7 +52,8 @@ type SpecialResults = {
   "ranking.get": { rows: RankingRow[]; me: RankingRow | null };
   "profile.get": ProfileView;
   "guild.help": { helped: number };
-  "guild.aid": { healed: number };
+  /** `reward`: quà cảm ơn và phần ác danh được giảm, chỉ có khi chữa cho môn phái ẩn cư. */
+  "guild.aid": { healed: number; reward?: Reward };
   "structure.build": { structure: string };
 };
 export type CommandResults = { [K in CommandName]: K extends keyof SpecialResults ? SpecialResults[K] : null };

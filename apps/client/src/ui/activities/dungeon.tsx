@@ -74,6 +74,7 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
       log: result.log,
       reward: result.reward,
       scene: "dungeon",
+      virtual: true,
       title: `${text.floor(floor)}: ${floorText(floor).name}`,
       ...(!result.won ? { note: cleared > 0 ? text.fell : text.fellEmpty } : floor >= rules.floors ? { note: text.topped } : {}),
     });

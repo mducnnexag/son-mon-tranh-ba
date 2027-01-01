@@ -266,6 +266,30 @@
   right: calc(50% - 142px);
   bottom: 2px;
 }
+/* Máy thấp: thu hình lại để lời giới thiệu và nút cùng nằm trọn, máy thấp nữa thì nút bám đáy. */
+@media (max-height: 780px) {
+  .b-newcomer {
+    gap: 10px;
+  }
+  .b-newcomer .b-grand-top {
+    min-height: 164px;
+  }
+  .b-newcomer-disc {
+    width: 148px;
+    height: 148px;
+  }
+  .b-newcomer .b-grand-portrait .portrait {
+    --size: 152px !important;
+  }
+}
+.b-newcomer > .row:last-child {
+  position: sticky;
+  z-index: 1;
+  bottom: -6px;
+  width: 100%;
+  padding-block: 6px;
+  background: var(--paper);
+}
 .b-tokens {
   display: grid;
   gap: 8px;
@@ -395,8 +419,10 @@
   line-height: 1.25;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  /* Cạnh bản đồ nhỏ thì cột chữ hẹp, tên dài nhất cũng phải đọc được trọn. */
+  -webkit-line-clamp: 3;
   overflow: hidden;
+  text-wrap: pretty;
 }
 .b-tracker-text small {
   overflow: hidden;
@@ -405,6 +431,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink-2);
+}
+.b-tracker-text small[data-wrap] {
+  white-space: normal;
 }
 .b-tracker-bar {
   height: 5px;

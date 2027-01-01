@@ -53,9 +53,19 @@ export type Objective =
   /** Đánh úp được địch: chỉ Đường Môn làm được. */
   | { kind: "count"; what: "ambush"; count: number }
   /** Đặt bẫy: chỉ Mặc Gia, hoặc người có hiệp khách cho đặt thêm bẫy. */
-  | { kind: "count"; what: "trap"; count: number };
+  | { kind: "count"; what: "trap"; count: number }
+  /** Chữa giúp người ngoài, đồng bang hay môn phái ẩn cư: chỉ Nga Mi làm được. */
+  | { kind: "count"; what: "aid"; count: number }
+  /** Giữ được sơn môn nhà mình trước một đạo kéo tới đánh. */
+  | { kind: "count"; what: "defend"; count: number };
 
-export type QuestDef = { id: string; objective: Objective; reward: Reward };
+export type QuestDef = {
+  id: string;
+  objective: Objective;
+  /** Chỉ giao cho người của phái này. */
+  sect?: SectId;
+  reward: Reward;
+};
 
 /** Một chương của nhiệm vụ chính tuyến. Xong hết nhiệm vụ trong chương thì nhận `reward` và mở chương sau. */
 export type ChapterDef = { id: string; quests: QuestDef[]; reward: Reward };

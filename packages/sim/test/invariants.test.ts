@@ -1,9 +1,10 @@
 /** Chuỗi lệnh ngẫu nhiên: những điều phải luôn đúng dù người chơi làm gì. */
-import { BUILDINGS, HEROES, type HeroId, ITEMS, maxArmies, type SectId, SLOTS, STANCES, TECHNIQUES, TROOPS, type Troops } from "@smtb/config";
+import { BUILDINGS, convoy as convoyConfig, HEROES, type HeroId, ITEMS, maxArmies, type SectId, SLOTS, STANCES, TECHNIQUES, TROOPS, type Troops } from "@smtb/config";
 import type { PlayerView, Target } from "@smtb/protocol";
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { GameError, type GameEvent, type GameState } from "../src/contract.ts";
+import { sendConvoy } from "../src/convoys.ts";
 import { Game } from "../src/game.ts";
 import { terrainOf } from "../src/land.ts";
 import { limitOf, structuresOf } from "../src/structures.ts";
@@ -20,7 +21,8 @@ const ACTIONS = [
   ...["send", "send", "send", "send", "send", "send", "send", "redirect", "redirect", "recall", "recall", "scout"],
   ...["guildCreate", "guildJoin", "guildJoin", "guildLeave", "guildKick", "help", "rally", "rally", "rallyJoin", "rallyJoin", "rallyCancel"],
   ...["escort", "npcArmy", "chase", "chase", "wait", "wait"],
-  ...["lurk", "lurk", "lurk", "trap", "trap", "tower", "unbuild", "demolish", "demolish", "aid", "recruit", "recruit"],
+  ...["lurk", "lurk", "lurk", "trap", "trap", "tower", "unbuild", "demolish", "demolish", "aid", "aid", "recruit", "recruit"],
+  ...["convoy", "convoy", "hunt", "hunt"],
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -68,7 +70,7 @@ function build(events: GameEvent[]): Game {
 const at = <T>(list: readonly T[], i: number): T | undefined => list[i % Math.max(1, list.length)];
 
 /** Lệnh riêng của phái nào thì phần lớn giao cho người phái đó. */
-const EXPERTS: Partial<Record<Action, string>> = { lurk: "c", trap: "a", tower: "a", unbuild: "a", aid: "b" };
+const EXPERTS: Partial<Record<Action, string>> = { lurk: "c", trap: "a", tower: "a", unbuild: "a", aid: "b", convoy: "c" };
 
 function perform(game: Game, { action, who, a, b, c }: Step): void {
   const id = (c % 5 > 0 && EXPERTS[action]) || PLAYERS[who]!;
@@ -138,6 +140,17 @@ function perform(game: Game, { action, who, a, b, c }: Step): void {
       return void game.execute(id, "army.send", { heroes: leaders, troops, target: { kind: "structure", id: tower }, mode: "attack" });
     }
     case "aid": return void game.execute(id, "guild.aid", { player: host });
+    case "convoy": {
+      // Cho đoàn chở của lên đường ngay, khỏi chờ tới giờ hẹn.
+      const lurking = at(armies.filter((army) => army.state === "ambush" && army.owner === id), a);
+      if (lurking) sendConvoy(game, lurking);
+      return;
+    }
+    case "hunt": {
+      const band = at(armies.filter((army) => army.convoy), b)?.id ?? foe?.id ?? "x";
+      if (c % 3 === 0) return void game.execute(id, "army.redirect", { army: mine, target: { kind: "army", id: band }, mode: "attack" });
+      return void game.execute(id, "army.send", { heroes: leaders, troops, target: { kind: "army", id: band }, mode: "attack" });
+    }
     case "recruit": return void game.execute(id, "hero.recruit", { hero: at(HEROES, a)! });
     case "wait": return;
   }
@@ -176,6 +189,8 @@ function checkState(state: GameState): void {
     expect(whole(player.troops) && whole(player.wounded)).toBe(true);
     expect(Object.values(player.items).every((n) => n > 0)).toBe(true);
     if (player.garrisonHero) put(player.id, [player.garrisonHero], "nhà");
+    // Đoàn của lần đầu được tính thêm ngoài số mỗi ngày.
+    expect(player.convoys?.count ?? 0).toBeLessThanOrEqual(convoyConfig.perDay + 1);
     const out =
       state.armies.filter((army) => army.mode !== "scout" && (army.parts ? army.parts.some((part) => part.player === player.id) : army.owner === player.id)).length +
       state.rallies.filter((rally) => rally.parts.some((part) => part.player === player.id)).length;
@@ -188,6 +203,8 @@ function checkState(state: GameState): void {
     expect(army.state === "ambush").toBe(army.ambushAt !== undefined);
     expect(army.state === "demolish").toBe(army.demolishAt !== undefined);
     if (army.seenBy) expect(army.state).toBe("ambush");
+    expect(army.convoyAt !== undefined).toBe(army.state === "ambush");
+    if (army.convoy) expect([army.owner, ["march", "fight"].includes(army.state)]).toEqual([null, true]);
     if (army.parts) for (const part of army.parts) put(part.player, part.heroes, army.id);
     else if (army.owner) put(army.owner, army.heroes, army.id);
   }

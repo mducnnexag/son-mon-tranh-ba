@@ -29,11 +29,11 @@ export const noGains = (): Gains => ({ loot: noResources(), infamy: new Map(), f
 /** Đạo bị đánh nhỏ hơn phần này của bên thắng thì không tính là chiến công, để không ai nuôi quân mồi. */
 const WORTHY_SHARE = 0.1;
 
-/** Xếp hàng lên đạo, không quá sức mang. Trả về phần mang được. */
-function load(game: Game, unit: Unit, offered: Resources): Resources {
+/** Xếp hàng lên đạo, không quá sức mang trừ khi có xe ngựa chở giúp. Trả về phần mang được. */
+function load(game: Game, unit: Unit, offered: Resources, carts = false): Resources {
   const army = unit.army!;
   const room = Math.max(0, carryCapacity(army.troops, armyModifiers(game, army), true) - sumResources(army.cargo));
-  const scale = Math.min(1, room / Math.max(1, sumResources(offered)));
+  const scale = carts ? 1 : Math.min(1, room / Math.max(1, sumResources(offered)));
   const taken = noResources();
   for (const key of RESOURCES) {
     taken[key] = Math.floor(offered[key] * scale);
@@ -140,7 +140,7 @@ export function lootArmy(game: Game, loser: Unit, winners: readonly Winner[], ou
     const offered = noResources();
     for (const key of RESOURCES) offered[key] = spoils[key] * share;
     const gains = noGains();
-    gains.loot = load(game, unit, offered);
+    gains.loot = load(game, unit, offered, army.convoy !== undefined);
     for (const key of RESOURCES) army.cargo[key] = Math.max(0, army.cargo[key] - gains.loot[key]);
     const silver = Math.floor(robbed * share);
     winner.cargo.silver += silver;
@@ -152,6 +152,7 @@ export function lootArmy(game: Game, loser: Unit, winners: readonly Winner[], ou
       const player = game.player(id);
       if (player.npc) continue;
       if (aggressor && wasGathering && victim) disgrace(game, gains, player, victim, raid.gathererInfamy);
+      if (army.convoy) countBandit(game, gains, player, army.convoy.level);
       if (!worthy) continue;
       player.stats.fieldWins++;
       game.touchQuietly(id);
@@ -181,11 +182,15 @@ export function beatBandit(game: Game, object: WorldObject & { level: number }, 
     out.set(unit, gains);
     for (const id of participants(army)) {
       const player = game.player(id);
-      if (player.npc) continue;
-      player.stats.bandits++;
-      game.touchQuietly(id);
-      if (game.random() < fragmentConfig.banditChance) award(game, gains, player, game.pickFragment(player, TECHNIQUES));
-      game.emit({ type: "bandit", player: id, level: object.level });
+      if (!player.npc) countBandit(game, gains, player, object.level);
     }
   }
+}
+
+/** Phần ngoài của cải khi dẹp một toán sơn tặc, đóng trại hay đang đi đường đều như nhau. */
+function countBandit(game: Game, gains: Gains, player: Player, level: number): void {
+  player.stats.bandits++;
+  game.touchQuietly(player.id);
+  if (game.random() < fragmentConfig.banditChance) award(game, gains, player, game.pickFragment(player, TECHNIQUES));
+  game.emit({ type: "bandit", player: player.id, level });
 }

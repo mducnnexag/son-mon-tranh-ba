@@ -1,5 +1,5 @@
 /** Bang hội: thành viên, giúp đỡ, tập kết. Thủ Sơn do hoạt động lo. */
-import { guild as config, sectRules, unlocks } from "@smtb/config";
+import { guild as config, hermitAid, type Reward, sectRules, unlocks } from "@smtb/config";
 import type { Target } from "@smtb/protocol";
 import { abandonTarget, aim, checkDeparture, dispatch, dropShield, prepareArmy, takeForce, touchListeners } from "./armies.ts";
 import { type Army, GameError, type Guild, type Player, type Rally } from "./contract.ts";
@@ -18,6 +18,27 @@ function guildOf(game: Game, player: Player): Guild {
 }
 
 const memberOf = (guild: Guild, player: string) => guild.members.find((member) => member.id === player) ?? fail("target_gone");
+
+/**
+ * Ở môn phái ẩn cư lúc nào cũng có người trượt dốc, rắn cắn, luyện sai, nên không hỏi tới số quân bị thương của họ và
+ * cũng không làm quân họ đông thêm. Không cần vào bang, chung thời gian chờ với chữa giúp đồng bang.
+ */
+function aidHermit(game: Game, player: Player, hermit: Player): { healed: number; reward: Reward } {
+  if (player.sect !== "nga_mi") fail("wrong_sect");
+  if (player.aidReadyAt > game.now) fail("on_cooldown");
+  if (game.state.world.sieges[hermit.id]) fail("busy");
+  const { healed, silver, reward } = hermitAid(player.buildings.clinic, hermit.buildings.main_hall);
+  game.spend(player.id, { silver });
+  player.aidReadyAt = game.now + sectRules.nga_mi.aidCooldownMs;
+  game.touch(player.id, "aidReadyAt");
+  // Chỉ kể phần ác danh giảm được thật.
+  const { infamy = 0, ...gift } = reward;
+  const eased = Math.max(infamy, -game.infamyOf(player.id));
+  const given = game.give(player.id, eased < 0 ? { ...gift, infamy: eased } : gift);
+  game.emit({ type: "aid", player: player.id });
+  game.track(player.id, "aid", { count: healed, npc: true });
+  return { healed, reward: given };
+}
 
 export const guildCommands: Commands = {
   "guild.create"(game, player, { name, tag }) {
@@ -105,8 +126,10 @@ export const guildCommands: Commands = {
     return { helped };
   },
 
-  /** Nga Mi chữa ngay cho đồng bang, tốn bạc của người chữa. Người nặng nhất được chữa trước. */
+  /** Nga Mi chữa ngay cho đồng bang hoặc môn phái ẩn cư, tốn bạc của người chữa. Người nặng nhất được chữa trước. */
   "guild.aid"(game, player, { player: id }) {
+    const hermit = game.state.players.get(id);
+    if (hermit?.npc) return aidHermit(game, player, hermit);
     const guild = guildOf(game, player);
     if (player.sect !== "nga_mi") fail("wrong_sect");
     const patient = game.player(memberOf(guild, id).id);
@@ -125,7 +148,8 @@ export const guildCommands: Commands = {
     game.touch(patient.id, "wounded", "troops");
     game.notify(patient.id, { code: "aided", params: { by: player.name, count } });
     game.emit({ type: "help", player: player.id, count: 1 });
-    game.track(player.id, "aid", { count });
+    game.emit({ type: "aid", player: player.id });
+    game.track(player.id, "aid", { count, npc: false });
     return { healed: count };
   },
 

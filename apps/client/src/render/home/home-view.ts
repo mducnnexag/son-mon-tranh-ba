@@ -74,6 +74,8 @@ export class HomeView implements SceneView {
   #width = 1;
   #height = 1;
   #portrait = true;
+  /** Điện thoại xoay ngang: núi nhỏ lại mà nhãn vẫn cỡ ấy. */
+  #short = false;
   #range: Range = { near: NEAREST, far: 40 };
   /** Hình dời xuống bao nhiêu điểm ảnh để núi nằm dưới thanh tài nguyên. */
   #lower = 0;
@@ -150,10 +152,12 @@ export class HomeView implements SceneView {
     this.#width = width;
     this.#height = height;
     this.#portrait = width / height < 0.85;
+    this.#short = !this.#portrait && height < 480;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     // Trên điện thoại, thanh tài nguyên và việc đang chờ chiếm gần một phần ba phía trên, hàng đợi và thanh chuyển mục chiếm phía dưới.
-    const fit = this.#portrait ? fitMountain(width / height, farPitch(true), 0.315, 0.16) : fitMountain(width / height, farPitch(false), 0.1, 0.12);
+    const [top, bottom] = this.#portrait ? [0.315, 0.16] : this.#short ? [0.18, 0.17] : [0.1, 0.12];
+    const fit = fitMountain(width / height, farPitch(this.#portrait), top!, bottom!);
     this.#range = { near: NEAREST, far: fit.distance };
     this.#lower = fit.shift * height;
     this.#pose = clampPose(full ? { ...this.#pose, distance: this.#range.far } : this.#pose, this.#range);
@@ -427,16 +431,17 @@ export class HomeView implements SceneView {
       const job = player.builds.find((b) => b.building === building);
       const progress = job && { share: clamp((at - job.start) / Math.max(1, job.end - job.start), 0, 1), text: duration(Math.max(0, Math.ceil((job.end - at) / 1000))) };
       // Trên điện thoại, nhãn của hai nhà trên đỉnh treo dưới thềm để không chui vào dưới thanh hàng đợi.
-      // Trúc Lâm đứng ngay trước Khoáng Động nên lúc nào cũng treo dưới thềm, nếu không nhãn che mất nóc nhà sau.
-      const below = building === "lumber" || (this.#portrait && SUMMIT[building] !== undefined);
-      const aside = this.#portrait ? (SUMMIT[building] ?? 0) : 0;
+      // Trúc Lâm đứng ngay trước Khoáng Động nên cũng treo dưới thềm, nếu không nhãn che mất nóc nhà sau.
+      const below = (building === "lumber" && !this.#short) || (this.#portrait && SUMMIT[building] !== undefined);
+      // Xoay ngang thì hai bên núi trống, nên nhãn của nhà bên nào dạt ra bên ấy. Bên trái có thẻ nhiệm vụ nên dạt ít hơn.
+      const aside = this.#portrait ? (SUMMIT[building] ?? 0) : this.#short && slot.x !== 0 ? (slot.x > 0 ? 3.6 : -2.6) : 0;
       // Dược Lư đứng ngay dưới Tàng Kinh Các. Nhà lên cấp thì cao thêm, không hạ nhãn xuống thì nó đẩy mất nhãn Tàng Kinh Các.
       const height = this.#portrait && building === "clinic" ? Math.min(site.height, 1.2) : site.height;
       const focused = open?.kind === "building" && open.building === building;
       this.#labels.put(
         {
           id: building, kind: "building", badge: String(player.buildings[building]), text: buildingText[building].name,
-          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: building === "lumber" ? -30 : below ? -26 : 4, ...(progress && { progress }),
+          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: !below ? (this.#short && building === "wall" ? -8 : 4) : building === "lumber" ? -30 : -26, ...(progress && { progress }),
         },
         slot.x + aside, slot.y + (below ? 0 : height), slot.z + (below ? 1.5 * site.scale : 0),
       );

@@ -51,7 +51,7 @@ const clean = (text: string) => {
 };
 
 test("mã nào cũng thành câu trọn vẹn, kể cả khi thiếu hoặc lạ tham số", () => {
-  expect(NOTICE_CODES).toHaveLength(39);
+  expect(NOTICE_CODES).toHaveLength(40);
   const strange = { id: "khong_co", hero: "ai_do", technique: "la_lam", building: "nha_kho", troop: "ngua", kind: "gi_do", count: "nhieu", level: "cao" };
   for (const code of NOTICE_CODES) {
     for (const params of [undefined, {}, strange]) {

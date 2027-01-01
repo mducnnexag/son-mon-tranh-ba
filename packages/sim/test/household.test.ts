@@ -3,6 +3,7 @@ import {
   auraRadius,
   buildSeconds,
   healSeconds,
+  hermitAid,
   type HeroId,
   heroes as specs,
   recruit,
@@ -293,6 +294,79 @@ describe("Nga Mi chữa giúp", () => {
     patient.wounded = { guard1: 500 };
     game.player("n").res.silver = 0;
     refuse(game, "n", "guild.aid", { player: "t" }, "not_enough_silver");
+  });
+
+  describe("môn phái ẩn cư", () => {
+    const hermit = (level = 5) => {
+      join(game, "n", "nga_mi", 20, 20, { level: 3, res: PLENTY });
+      return join(game, "h", "cai_bang", 44, 44, { level, npc: true, troops: { guard1: 80 } });
+    };
+
+    test("không cần bang, lúc nào cũng có người ốm; nhận quà và bớt ác danh, quân và kho của họ y nguyên", () => {
+      const host = hermit();
+      game.addInfamy("n", 10);
+      const before = { ...game.player("n").res };
+      const theirs = JSON.stringify(host);
+      const infamy = game.infamyOf("n");
+      const { healed, silver, reward } = hermitAid(3, 5);
+      expect(healed).toBe(5 * sectRules.nga_mi.hermit.patients);
+      game.takeOutput();
+      expect(run(game, "n", "guild.aid", { player: "h" })).toEqual({ healed, reward });
+      const { res } = game.player("n");
+      expect(before.silver - res.silver).toBeCloseTo(silver, 0);
+      expect(res.food - before.food).toBeCloseTo(reward.res!.food!, 0);
+      expect(res.wood - before.wood).toBeCloseTo(reward.res!.wood!, 0);
+      expect(game.infamyOf("n")).toBeCloseTo(infamy + sectRules.nga_mi.hermit.infamy, 5);
+      expect(JSON.stringify(host)).toBe(theirs);
+      expect([...game.takeOutput().players.get("n")!]).toContain("aidReadyAt");
+      expect(world.events).toContainEqual({ type: "aid", player: "n" });
+    });
+
+    test("chữa được nhiều tới đâu thì theo Dược Lư, mà không quá số người ốm ở đó", () => {
+      expect(hermitAid(1, 8).healed).toBe(sectRules.nga_mi.aidPerClinic);
+      expect(hermitAid(9, 2).healed).toBe(2 * sectRules.nga_mi.hermit.patients);
+    });
+
+    test("ác danh không xuống dưới 0, và không có thì không kể", () => {
+      hermit();
+      expect(run(game, "n", "guild.aid", { player: "h" }).reward).not.toHaveProperty("infamy");
+      expect(game.infamyOf("n")).toBe(0);
+      wait(game, sectRules.nga_mi.aidCooldownMs);
+      game.addInfamy("n", 0.5);
+      // Người chơi thấy số làm tròn lên: đang thấy 1 thì báo bớt 1, không báo bớt 2.
+      expect(game.infamyOf("n")).toBe(1);
+      expect(run(game, "n", "guild.aid", { player: "h" }).reward!.infamy).toBe(-1);
+      expect(game.infamyOf("n")).toBe(0);
+    });
+
+    test("dùng chung thời gian chờ với chữa giúp đồng bang", () => {
+      hermit();
+      join(game, "t", "thieu_lam", 20, 40, { level: 9 }).wounded = { guard1: 100 };
+      ally("n", "t");
+      run(game, "n", "guild.aid", { player: "h" });
+      expect(game.playerView("n").aidReadyAt).toBe(game.now + sectRules.nga_mi.aidCooldownMs);
+      refuse(game, "n", "guild.aid", { player: "t" }, "on_cooldown");
+      wait(game, sectRules.nga_mi.aidCooldownMs);
+      run(game, "n", "guild.aid", { player: "t" });
+      refuse(game, "n", "guild.aid", { player: "h" }, "on_cooldown");
+      wait(game, sectRules.nga_mi.aidCooldownMs);
+      // Lần nào tới cũng có người ốm.
+      expect(run(game, "n", "guild.aid", { player: "h" }).healed).toBeGreaterThan(0);
+    });
+
+    test("các lý do bị từ chối", () => {
+      hermit();
+      join(game, "t", "thieu_lam", 20, 40, { level: 5, troops: { guard1: 300 } });
+      refuse(game, "t", "guild.aid", { player: "h" }, "wrong_sect");
+      // Người thật thì vẫn phải cùng bang như trước.
+      refuse(game, "n", "guild.aid", { player: "t" }, "not_in_guild");
+      game.player("n").res.silver = 0;
+      refuse(game, "n", "guild.aid", { player: "h" }, "not_enough_silver");
+      game.player("n").res.silver = 1e5;
+      run(game, "t", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 300 }, target: { kind: "stronghold", id: "h" }, mode: "attack" });
+      until(game, () => game.state.world.sieges.h !== undefined);
+      refuse(game, "n", "guild.aid", { player: "h" }, "busy");
+    });
   });
 });
 

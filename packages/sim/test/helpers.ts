@@ -1,7 +1,8 @@
 /** Dựng nhanh một thế giới phẳng để thử từng luật, với mô-đun hoạt động giả chỉ ghi lại sự kiện. */
-import { BUILDINGS, type HeroId, type Resources, type SectId, type Troops } from "@smtb/config";
+import { BUILDINGS, convoy, type HeroId, type Resources, type SectId, type Troops } from "@smtb/config";
 import type { CommandArgs, CommandErrorCode, CommandName, CommandResults, ReportBody } from "@smtb/protocol";
 import { expect } from "vitest";
+import { dayOf } from "../src/activities/day.ts";
 import { type ActivityModule, GameError, type GameEvent, type GameState, type Player, type WorldObject } from "../src/contract.ts";
 import { Game } from "../src/game.ts";
 import { terrainOf } from "../src/land.ts";
@@ -95,6 +96,11 @@ export function join(game: Game, id: string, sect: SectId, x: number, y: number,
   player.resAt = game.now;
   game.takeOutput();
   return player;
+}
+
+/** Hôm nay không còn đoàn sơn tặc nào đi ngang chỗ nấp của người này, để bài thử chỉ có những đạo do nó gửi. */
+export function noConvoys(game: Game, id: string): void {
+  game.player(id).convoys = { day: dayOf(game.now), count: convoy.perDay, met: true };
 }
 
 export function addNode(game: Game, x: number, y: number, left = 12_000, resource: "food" | "wood" | "iron" | "silver" = "food"): string {

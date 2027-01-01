@@ -46,6 +46,7 @@ import {
   toast,
   TroopIcon,
 } from "../kit/index.tsx";
+import { trainErrand } from "../activities/objective.ts";
 import { buildingStats, hallUnlocks, helperOf, idleHeroes, joinLevel, trainLevel, upgradeBlock } from "../logic/buildings.ts";
 import { SpeedUp } from "./SpeedUp.tsx";
 import { StancePicker } from "./StancePicker.tsx";
@@ -77,6 +78,7 @@ const words = {
   emei: (share: number) => `Phái Nga Mi chữa nhanh hơn ${percent(share)}.`,
   move: (n: number) => (n > 0 ? `Dời nhà (còn ${n} lần)` : "Dời nhà"),
   train: "Luyện đệ tử",
+  trainTask: (name: string, n: number) => `“${name}” còn thiếu ${full(n)} người.`,
   trainNow: (n: number) => `Luyện ${full(n)} người`,
   training: (n: number, name: string) => `${full(n)} ${name}`,
   lockedTier: `Bậc Nội Môn mở khi Diễn Võ Trường đạt cấp ${unlocks.secondTier}.`,
@@ -313,18 +315,25 @@ function trainable(troop: TroopId): number {
 }
 
 function useTraining() {
-  const level = me.value!.buildings.training;
-  const [troop, setTroop] = useState<TroopId>(level >= unlocks.secondTier ? "guard2" : "guard1");
+  const player = me.value!;
+  const level = player.buildings.training;
+  const errand = trainErrand(player);
+  const [troop, setTroop] = useState<TroopId>(() => {
+    const tier = level >= unlocks.secondTier ? 2 : 1;
+    const asked = `${errand?.branch ?? "guard"}${tier}` as const;
+    return trainLevel(asked) > level ? `guard${tier}` : asked;
+  });
   const max = trainable(troop);
   const [wanted, setWanted] = useState<number | null>(null);
-  // Cấp 1 luyện sẵn 50 người: đủ cho nhiệm vụ đầu mà không tiêu gần hết lương của người mới.
-  return { troop, setTroop, max, count: Math.min(max, wanted ?? 50 * level), setWanted, level };
+  // Nhiệm vụ thiếu bao nhiêu thì chọn sẵn bấy nhiêu: mẻ đầy sân mất cả nửa giờ. Thiếu hơn một mẻ thì cứ từng mẻ vừa.
+  const task = errand && errand.short <= army.maxTrainBatch && (!errand.branch || errand.branch === specs[troop].branch) ? errand : null;
+  return { troop, setTroop, max, count: Math.min(max, wanted ?? task?.short ?? 50 * level), setWanted, level, task };
 }
 
 function Train({ form }: { form: ReturnType<typeof useTraining> }) {
   const player = me.value!;
   const { training } = player;
-  const { troop, setTroop, max, count, setWanted, level } = form;
+  const { troop, setTroop, max, count, setWanted, level, task } = form;
   const { elite } = sectSpecs[player.sect];
   if (training) {
     const { branch, tier } = specs[training.troop];
@@ -378,6 +387,11 @@ function Train({ form }: { form: ReturnType<typeof useTraining> }) {
       <div>
         <b>{words.howMany}</b>
         <NumberSlider label={words.howMany} value={count} max={max} step={max >= 400 ? 10 : 1} onChange={setWanted} testid="train-count" />
+        {task && (
+          <p class="muted" data-testid="train-errand">
+            {words.trainTask(task.name, task.short)}
+          </p>
+        )}
       </div>
       <dl class="facts">
         <div>

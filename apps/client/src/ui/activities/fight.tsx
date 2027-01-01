@@ -1,6 +1,6 @@
 /** Màn diễn lại trận đánh và kết quả. Dùng chung cho vượt ải, bí cảnh và xem lại chiến báo. */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import type { Resources, Reward, TechniqueId } from "@smtb/config";
 import type { BattleLog, ReportBody, SideReport } from "@smtb/protocol";
 import { heroes as heroText, stances, techniques } from "@smtb/text";
@@ -25,6 +25,8 @@ export type BattleShow = {
   duel?: Opening | undefined;
   /** Bên đánh úp. */
   ambusher?: "mine" | "foe" | undefined;
+  /** Hai bên đều là quân ảo: không ai bị thương hay chết thật. */
+  virtual?: boolean;
   scene?: SceneryKind;
   title?: string;
   stars?: number;
@@ -95,17 +97,19 @@ function Faceoff({ duel, me, foe, phase }: { duel: Opening; me: SideReport; foe:
 /** Người chơi đã bấm "Nhanh hơn" thì các trận sau cũng chạy nhanh, tới khi tải lại trang. */
 let hurried = false;
 
-function Losses({ side, mine }: { side: SideReport; mine: boolean }) {
+/** Quân ảo bị hạ là tan, không có ai để chữa hay chôn. */
+function Losses({ side, mine, virtual }: { side: SideReport; mine: boolean; virtual: boolean | undefined }) {
+  const lost: [string, number][] = virtual ? [[fight.faded, side.wounded + side.dead]] : [[fight.wounded, side.wounded], [fight.dead, side.dead]];
   return (
     <div class="b-losses" data-mine={mine || undefined}>
       <b>{mine ? fight.you : fight.foe}</b>
       <dl>
-        <dt>{fight.left}</dt>
-        <dd class="num">{full(side.left)}</dd>
-        <dt>{fight.wounded}</dt>
-        <dd class="num">{full(side.wounded)}</dd>
-        <dt>{fight.dead}</dt>
-        <dd class="num">{full(side.dead)}</dd>
+        {[[fight.left, side.left] as const, ...lost].map(([label, n]) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd class="num">{full(n)}</dd>
+          </Fragment>
+        ))}
       </dl>
     </div>
   );
@@ -186,9 +190,10 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
             {show.stars !== undefined && <Stars count={show.stars} pop />}
           </div>
           <div class="row" style={{ alignItems: "stretch" }}>
-            <Losses side={show.me} mine />
-            <Losses side={show.foe} mine={false} />
+            <Losses side={show.me} mine virtual={show.virtual} />
+            <Losses side={show.foe} mine={false} virtual={show.virtual} />
           </div>
+          {show.virtual && <small data-testid="battle-virtual">{fight.virtual}</small>}
           {loot.length > 0 && <LootGrid loot={loot} pop />}
           {show.note && <p>{show.note}</p>}
           {children ?? (

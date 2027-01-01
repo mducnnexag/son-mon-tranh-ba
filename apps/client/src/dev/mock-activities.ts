@@ -20,6 +20,7 @@ import {
   guildDefense,
   HEROES,
   heroes as heroSpecs,
+  questsOf,
   scaledGoal,
   scaledReward,
   SECT_HEROES,
@@ -54,8 +55,8 @@ const notify = (code: NoticeCode, params: Record<string, string | number> = {}) 
 
 type Stage = "mid" | "new" | "late";
 
-const chapter = (index: number, state: (i: number, goal: number) => { progress: number; claimed?: boolean }) =>
-  (CHAPTERS[index]?.quests ?? []).map((q, i) => {
+const chapter = (index: number, sect: SectId, state: (i: number, goal: number) => { progress: number; claimed?: boolean }) =>
+  questsOf(CHAPTERS[index], sect).map((q, i) => {
     const goal = goalOf(q.objective);
     return { id: q.id, goal, claimed: false, ...state(i, goal) };
   });
@@ -74,7 +75,7 @@ export function seedPlayer(player: PlayerView, stage: Stage, now: number): void 
     resetsAt: now + 9 * HOUR,
   };
   if (stage === "new") {
-    player.quests = { chapter: 0, main: chapter(0, () => ({ progress: 0 })), chapterClaimable: false };
+    player.quests = { chapter: 0, main: chapter(0, player.sect, () => ({ progress: 0 })), chapterClaimable: false };
     player.encounters = [];
     player.campaign = { stars: [], sweeps: 10 };
     player.dungeon = { runs: dungeon.runsPerDay, best: 0, run: null };
@@ -83,7 +84,7 @@ export function seedPlayer(player: PlayerView, stage: Stage, now: number): void 
     return;
   }
   const index = stage === "late" ? 5 : 2;
-  player.quests = { chapter: index, main: chapter(index, (i, goal) => (i === 0 ? { progress: goal, claimed: true } : i === 1 ? { progress: goal } : { progress: Math.floor(goal * 0.4) })), chapterClaimable: false };
+  player.quests = { chapter: index, main: chapter(index, player.sect, (i, goal) => (i === 0 ? { progress: goal, claimed: true } : i === 1 ? { progress: goal } : { progress: Math.floor(goal * 0.4) })), chapterClaimable: false };
   const fit = BOUNTIES.filter((b) => b.minMainHall <= level);
   const board = [fit[0], fit[Math.floor(fit.length / 2)], fit.at(-1)].flatMap((b) => (b ? [b] : []));
   player.bounties = {
@@ -342,7 +343,7 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
     case "chapter.claim": {
       const next = player.quests.chapter + 1;
       const reward = CHAPTERS[player.quests.chapter]?.reward ?? {};
-      apply({ t: "me", d: { quests: { chapter: next, main: chapter(next, () => ({ progress: 0 })), chapterClaimable: false } } });
+      apply({ t: "me", d: { quests: { chapter: next, main: chapter(next, player.sect, () => ({ progress: 0 })), chapterClaimable: false } } });
       const joining = SECT_HEROES[player.sect].find((id) => !player.heroes.some((h) => h.id === id));
       if (player.quests.chapter === 0 && joining) {
         apply({ t: "me", d: { heroes: [...player.heroes, { id: joining, level: 1, xp: 0, slots: {}, armyId: null }] } });

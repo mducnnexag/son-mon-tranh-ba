@@ -84,6 +84,8 @@ export type Player = {
   shieldUntil: number;
   /** Nga Mi: lúc được chữa giúp lần nữa. */
   aidReadyAt: number;
+  /** Đường Môn: số đoàn sơn tặc đã có trong ngày giang hồ `day`, và đã từng đánh úp được đoàn nào chưa. */
+  convoys?: { day: number; count: number; met: boolean };
   relocations: number;
   guildId: string | null;
   blocked: string[];
@@ -131,6 +133,10 @@ export type Army = {
   demolishAt?: number;
   /** Lúc bắt đầu nấp. */
   ambushAt?: number;
+  /** Đang nấp: lúc đoàn sơn tặc kế tiếp lên đường. Không có nghĩa là sẽ không có đoàn nào nữa. */
+  convoyAt?: number;
+  /** Đoàn sơn tặc chở của đi ngang chỗ nấp của `player`. `share` là phần quân và phần thưởng so với một trại cấp `level`. */
+  convoy?: { player: string; level: number; share: number };
   /** Đang nấp mà bị nhận ra: mã người chơi, hoặc mã bang nếu cả bang cùng thấy nhờ tháp. Lõi tính lại mỗi nhịp. */
   seenBy?: string[];
   /** Phần thu thập nhanh hơn nhờ đang ở gần Hà Bán Thành. Lõi tính lại mỗi nhịp. */
@@ -244,6 +250,10 @@ export type GameEvent =
   | { type: "ambush"; player: string }
   /** Người này vừa đặt một cái bẫy. */
   | { type: "trap"; player: string }
+  /** Nga Mi vừa chữa giúp ai đó, đồng bang hay môn phái ẩn cư. */
+  | { type: "aid"; player: string }
+  /** Người này vừa giữ được sơn môn của mình. */
+  | { type: "defend"; player: string }
   | { type: "help"; player: string; count: number }
   | { type: "rally"; player: string; won: boolean }
   | { type: "reinforce"; player: string; host: string }

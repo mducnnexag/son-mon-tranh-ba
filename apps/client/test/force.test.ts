@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { army } from "@smtb/config";
-import { countTroops } from "@smtb/sim/shared";
-import { balancedTroops, counterOf, counterTroops, haulTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../src/ui/logic/force.ts";
+import { carryCapacity, countTroops } from "@smtb/sim/shared";
+import { balancedTroops, counterOf, counterTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../src/ui/logic/force.ts";
 
 const camp = { guard1: 420, swift1: 310, ranged1: 40, guard2: 100 };
 
@@ -71,6 +71,28 @@ test("chở nhiều: hết Cơ Quan rồi mới tới quân khác", () => {
   const picked = haulTroops(engineers, 300);
   expect([siegeIn(picked), countTroops(picked)]).toEqual([260, 300]);
   expect(siegeIn(haulTroops(engineers, 100))).toBe(100);
+});
+
+test("vừa đủ người gánh: đủ số còn thiếu cộng chút dư, và bớt một người là hụt phần dư", () => {
+  for (const [troops, need, modifiers] of [
+    [camp, 600, {}],
+    [camp, 600, { load: 0.2 }],
+    [engineers, 600, {}],
+    [engineers, 3_000, {}],
+    [camp, 1, {}],
+  ] as const) {
+    const picked = loadTroops(troops, 800, need, modifiers);
+    expect(carryCapacity(picked, modifiers)).toBeGreaterThanOrEqual(need * 1.15);
+    expect(carryCapacity(haulTroops(troops, countTroops(picked) - 1), modifiers)).toBeLessThan(need * 1.15);
+  }
+  // Mỗi người gánh 10: 600 đơn vị cần 60 người, dư thêm vài người.
+  expect(countTroops(loadTroops(camp, 800, 600))).toBe(69);
+});
+
+test("không đủ người gánh thì lấy hết những ai đi được, và không vượt cỡ đạo", () => {
+  expect(countTroops(loadTroops({ guard1: 20 }, 200, 600))).toBe(20);
+  expect(countTroops(loadTroops(camp, 50, 600))).toBe(50);
+  expect(countTroops(loadTroops({}, 200, 600))).toBe(0);
 });
 
 test("phần tường bị bỏ qua tăng theo tỷ lệ Cơ Quan và không quá toàn bộ", () => {

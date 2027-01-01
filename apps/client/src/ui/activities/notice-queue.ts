@@ -6,7 +6,7 @@ import { noticeView, type NoticeView } from "./notice-text.ts";
 export type Waiting = { key: string; /** 0 là gấp, 2 là tin nhẹ. */ rank: 0 | 1 | 2; view: NoticeView; /** Người để cảm ơn bằng một chạm. */ thank?: string };
 
 const LIMIT = 4;
-const matters = new Set<Notice["code"]>(["raid_won", "fragment_gained", "encounter_found", "boss_here", "boss_soon", "rally_started", "defense_wave", "defense_end", "guild_joined", "ambush_sprung", "trap_sprung", "aided"]);
+const matters = new Set<Notice["code"]>(["raid_won", "fragment_gained", "encounter_found", "boss_here", "boss_soon", "rally_started", "defense_wave", "defense_end", "guild_joined", "ambush_sprung", "convoy_near", "trap_sprung", "aided"]);
 
 /** Tin mà màn hình đã tự nói rồi, hiện thêm chỉ che mất chỗ cần bấm. */
 export function alreadyShown(notice: Notice, panel: Panel | null): boolean {

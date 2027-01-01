@@ -5,7 +5,7 @@ import type { Army, GameError } from "../src/contract.ts";
 import { Game } from "../src/game.ts";
 import { terrainOf } from "../src/land.ts";
 import { Ground } from "../src/terrain.ts";
-import { addNode, battles, count, HOUR, join, MINUTE, refuse, reportsOf, run, SEED, setup, SIZE, until, wait, type World } from "./helpers.ts";
+import { addNode, battles, count, HOUR, join, MINUTE, noConvoys, refuse, reportsOf, run, SEED, setup, SIZE, until, wait, type World } from "./helpers.ts";
 
 let world: World;
 let game: Game;
@@ -18,6 +18,7 @@ beforeEach(() => {
   join(game, "d", "duong_mon", 30, 30, { level: 5, troops: { ranged1: 500 } });
   join(game, "v", "thieu_lam", 14, 20, { level: 5, troops: { guard1: 300 } });
   join(game, "w", "minh_giao", 46, 20, { level: 5, troops: { guard1: 300 } });
+  noConvoys(game, "d");
 });
 const army = (id: string): Army => game.state.armies.get(id)!;
 const lurk = (target: Target = WOODS) =>
@@ -223,6 +224,7 @@ test("có hay không có quân nấp ở đó thì mọi lệnh của người l
     const { ground } = terrainOf(SEED, SIZE);
     for (const { x, y } of [spot, { x: 30, y: 50 }]) ground[y * SIZE + x] = Ground.forest;
     join(there, "d", "duong_mon", 30, 36, { level: 5, troops: { ranged1: 500 } });
+    noConvoys(there, "d");
     const s = join(there, "s", "duong_mon", 14, 20, { level: 8, troops: { guard1: 300 }, heroes: { mac_linh: 1 }, res: { wood: 1e6, iron: 1e6 } });
     s.items.relocate = 1;
     const node = addNode(there, spot.x, spot.y);

@@ -56,6 +56,30 @@ export function sample<T>(game: GameCore, list: readonly T[], count: number): T[
   return picked;
 }
 
+/**
+ * Cho một toán quân máy kéo tới một sơn môn từ hướng thứ `side` trong tám hướng. Chỗ đó bị chặn thì thử hướng kế bên,
+ * rồi lùi gần lại. Trả về `false` nếu không có đường nào.
+ */
+export function marchOn(
+  game: GameCore,
+  host: { id: string; x: number; y: number },
+  { distance, side, troops, heroLevel, tag }: { distance: number; side: number; troops: Troops; heroLevel: number; tag: string },
+): boolean {
+  const from = [distance, distance / 2].flatMap((reach) => Array.from({ length: 8 }, (_, turn) => ({ reach, angle: ((side + turn) * Math.PI) / 4 })));
+  for (const { reach, angle } of from) {
+    const cell = game.freeCellNear(Math.round(host.x + Math.cos(angle) * reach), Math.round(host.y + Math.sin(angle) * reach), 4);
+    if (!cell) continue;
+    try {
+      game.launchNpcArmy({ from: cell, target: { kind: "stronghold", id: host.id }, troops, heroLevel, tag });
+      return true;
+    } catch (error) {
+      if (error instanceof GameError) return false;
+      throw error;
+    }
+  }
+  return false;
+}
+
 /** Người chơi thật. Môn phái máy không làm nhiệm vụ. */
 export function* humans(game: GameCore): Generator<Player> {
   for (const player of game.state.players.values()) if (!player.npc) yield player;
@@ -84,6 +108,8 @@ export function canDo(game: GameCore, player: Player, objective: Objective): boo
   switch (objective.what) {
     case "ambush":
       return player.sect === "duong_mon";
+    case "aid":
+      return player.sect === "nga_mi";
     case "trap":
       return player.sect === "mac_gia" || (Object.keys(player.heroes) as HeroId[]).some((id) => heroes[id].passive?.extraTraps);
     case "build":

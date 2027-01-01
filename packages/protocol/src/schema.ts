@@ -88,7 +88,7 @@ export const commandSchemas = {
   "guild.role": z.strictObject({ player: id, role: z.enum(["leader", "deputy", "member"]) }),
   /** Giúp mọi người đang cần. */
   "guild.help": none,
-  /** Nga Mi chữa giúp quân bị thương của một người cùng bang. */
+  /** Nga Mi chữa giúp quân bị thương của một người cùng bang, hoặc của bất kỳ môn phái ẩn cư nào. */
   "guild.aid": z.strictObject({ player: id }),
   "rally.create": z.strictObject({ target, heroes: leaders, troops, waitSec: z.union([z.literal(120), z.literal(300)]), stance: openingStance }),
   "rally.join": z.strictObject({ rally: id, heroes: leaders, troops }),

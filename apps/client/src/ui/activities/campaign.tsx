@@ -1,5 +1,5 @@
 /** Hành Tẩu: bản đồ ải men theo đường núi, xem quân chặn đường, chọn quân và vượt ải. */
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { BRANCHES, campaign as rules, campaignStars, STAGES as stages, type StageDef } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { heroes as heroText, tierNames } from "@smtb/text";
@@ -64,6 +64,9 @@ const STOPS = [
 
 function Trail({ chapter, stars, next, mainHall, onPick }: { chapter: number; stars: readonly number[]; next: number; mainHall: number; onPick: (index: number) => void }) {
   const line = STOPS.map(([x, y]) => `${x * 3.6},${y * 4.6}`).join(" ");
+  const here = useRef<HTMLButtonElement>(null);
+  // Đường núi dài hơn màn hình điện thoại: mở ra là thấy ngay ải đang chơi được.
+  useLayoutEffect(() => here.current?.scrollIntoView({ block: "center" }), [chapter]);
   const reached = STOPS.slice(0, Math.min(per, Math.max(0, next - chapter * per + 1)));
   return (
     <div class="b-trail" data-chapter={chapter}>
@@ -83,6 +86,7 @@ function Trail({ chapter, stars, next, mainHall, onPick }: { chapter: number; st
         return (
           <button
             key={index}
+            ref={index === next ? here : undefined}
             type="button"
             class="b-stop"
             style={{ left: `${x}%`, top: `${y}%` }}
@@ -176,6 +180,7 @@ function Stage({ index, stage, player, onBack }: { index: number; stage: StageDe
       ...(result.won && { stars: result.stars }),
       reward: result.reward,
       title: words.name,
+      virtual: true,
     });
     if (result.won) onBack();
   };

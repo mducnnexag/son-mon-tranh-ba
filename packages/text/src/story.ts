@@ -1,5 +1,7 @@
 /** Cốt truyện chính tuyến: vì sao tàn quyển võ công lại bay khắp giang hồ. */
-import { type ChapterId, type QuestId, recruit, type SectId } from "@smtb/config";
+import { type ChapterId, type QuestId, recruit, type SectId, sectRules, structures } from "@smtb/config";
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 export const chapters: Record<ChapterId, { title: string; intro: string; bySect: Record<SectId, string>; outro: string }> = {
   c1: {
@@ -166,18 +168,50 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
     title: "Chiêu trong giấc mơ",
     about: "Mỗi phái có ba chiêu ruột giấu rất kỹ. Vào Tàng Kinh Các chọn chiêu bạn muốn học nhất, từ nay tàn quyển tìm được sẽ ưu tiên chiêu ấy. Ông Mõ tặng bạn mảnh đầu tiên và không chịu nói lấy ở đâu.",
   },
+  c1_8: {
+    title: "Ba bước qua Quạ Lĩnh",
+    about: "Mở Hành Tẩu Giang Hồ và đi ba ải đầu. Đường này không mất đệ tử thật, nên cứ thử cho biết nhánh nào khắc nhánh nào.",
+  },
   c1_7: {
     title: "Vác về cho đầy kho",
-    about: "Mỏ ngoài bản đồ chẳng của riêng ai, tới trước thì xúc trước. Cho chừng bảy chục đệ tử tới một mỏ gần nhà là đủ, đi ít người thì gánh nhanh đầy, về cũng sớm.",
+    about: "Mỏ ngoài bản đồ chẳng của riêng ai, tới trước thì xúc trước. Cho chừng ba chục đệ tử tới một mỏ gần nhà là đủ, đi ít người thì gánh nhanh đầy, về cũng sớm.",
   },
 
   c2_1: {
     title: "Sân tập phải rộng",
     about: "Sân chật, hai người múa côn thì ba người ôm đầu. Mở rộng Diễn Võ Trường để luyện nhanh hơn.",
   },
-  c2_2: {
-    title: "Ba bước qua Quạ Lĩnh",
-    about: "Mở Hành Tẩu Giang Hồ và đi ba ải đầu. Đường này không mất đệ tử thật, nên cứ thử cho biết nhánh nào khắc nhánh nào.",
+  c2_thieu_lam: {
+    title: "Cổng không cài then",
+    about: "Một toán cướp nghe đồn nhà bạn mới nấu thêm cơm, vài phút nữa sẽ tới gõ cổng. Cứ để quân và một hiệp khách ở nhà mà tiếp. Người Thiếu Lâm giữ nhà thì vừa đánh vừa hồi: ai ngã nhẹ, lát sau lại thấy đứng trong hàng.",
+  },
+  c2_vo_dang: {
+    title: "Trả lại tiếng mõ",
+    about: `Ải bốn Hành Tẩu Giang Hồ có Sư Giả Gõ Mõ, đầy nộ là quét côn một vòng. Cứ để ông ấy quét. Tuyệt kỹ đánh vào người Võ Đang thì ${percent(sectRules.vo_dang.reflect)} sát thương dội ngược về người vừa tung.`,
+  },
+  c2_nga_mi: {
+    title: "Thuốc sang nhà lạ",
+    about: "Môn phái ẩn cư nào cũng có người trượt dốc, rắn cắn. Chọn một nhà trên bản đồ rồi chữa giúp; người Nga Mi cứu người không đợi quen biết. Tiền thuốc bạn chịu, bù lại nhà người ta biếu ít quà, và tiếng xấu của bạn cũng nhạt bớt.",
+  },
+  c2_hoa_son: {
+    title: "Xin một chiêu mở màn",
+    about: "Đánh sơn môn có hiệp khách trấn giữ thì hai chủ tướng tỷ võ trước. Do thám xem chủ nhà đứng thế nào, rồi chọn thế khắc lại lúc xuất quân. Người Hoa Sơn thắng tỷ võ thì hăng gấp đôi người khác, và hăng tới hết trận. Chỉ xin một chiêu thôi thì mang hai chục người là đủ.",
+  },
+  c2_cai_bang: {
+    title: "Ruộng hoang cũng là ruộng",
+    about: `Lúa mọc ngoài bản đồ, ai gặt thì người ấy ăn. Cho một đạo tới mỏ lương thực gần nhà. Người Cái Bang quen tay nhặt nhạnh nên gom nhanh hơn nhà khác ${percent(sectRules.cai_bang.gatherSpeed)}, và đi tới đâu cũng đánh hơi ra kẻ nào đang nấp gần đó.`,
+  },
+  c2_duong_mon: {
+    title: "Đứng yên cho lá rơi",
+    about: `Cho một đạo tới ô rừng hoặc đèo rồi nấp. Chừng hai ba phút sau sẽ có đoàn sơn tặc chở của đi ngang, tới gần là quân bạn tự xông ra, 20 giây đầu đánh mạnh hơn ${percent(sectRules.duong_mon.ambushBonus)}. Đừng gọi quân về sớm: khách tới mà chủ đi vắng thì ngượng.`,
+  },
+  c2_minh_giao: {
+    title: "Mượn củi nhà bên",
+    about: `Chọn một môn phái ẩn cư vừa sức, do thám rồi hãy đánh. Người Minh Giáo khuân về nhiều hơn nhà khác ${percent(sectRules.minh_giao.loot)}, đổi lại tiếng xấu cũng lan nhanh gấp rưỡi. Quỷ Tiểu Thất bảo thế là công bằng.`,
+  },
+  c2_mac_gia: {
+    title: "Đo ba lần, đào một lần",
+    about: `Đặt một cái bẫy trong vòng ${structures.reach} ô quanh sơn môn, chỗ nào bạn đoán là khách lạ hay đi. Ai giẫm phải thì bị thương một mớ người và kẹt lại ${structures.trap.holdSec} giây. Chỉ người cùng bang mới thấy bẫy, nên nhớ dặn ông Mõ.`,
   },
   c2_3: {
     title: "Đòi lại hũ muối",

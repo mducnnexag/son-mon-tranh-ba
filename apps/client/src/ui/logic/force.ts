@@ -1,6 +1,6 @@
 /** Chọn quân cho một đạo. Chỉ tính toán, không đọc trạng thái. */
-import { army, COUNTERS, type BranchId, type TroopId, type Troops } from "@smtb/config";
-import { branchShares, countTroops, takeTroops } from "@smtb/sim/shared";
+import { army, COUNTERS, type BranchId, type Modifiers, type TroopId, type Troops } from "@smtb/config";
+import { branchShares, carryCapacity, countTroops, takeTroops } from "@smtb/sim/shared";
 
 /** Ba nhánh trong vòng khắc chế. Cơ Quan đứng ngoài: không khắc ai, không ai khắc, và yếu khi giao chiến. */
 export const FIGHTERS = ["guard", "swift", "ranged"] as const satisfies readonly BranchId[];
@@ -74,6 +74,23 @@ export function raidTroops(available: Troops, cap: number, foe: Fighter | null):
 export function haulTroops(available: Troops, cap: number): Troops {
   const siege = fill(available, cap, SIEGE);
   return { ...siege, ...mostTroops({ ...available, siege1: 0, siege2: 0 }, cap - countTroops(siege)) };
+}
+
+/** Mang dư chừng này so với số còn thiếu, để rơi rớt dọc đường vẫn đủ. */
+const SPARE = 0.15;
+/**
+ * Ít người nhất mà vẫn gánh đủ `need`, cộng chút dư. Đi vừa đủ người thì gánh nhanh đầy và về sớm.
+ * Không đủ người thì lấy hết những ai đi được.
+ */
+export function loadTroops(available: Troops, cap: number, need: number, modifiers: Modifiers = {}): Troops {
+  const enough = (n: number) => carryCapacity(haulTroops(available, n), modifiers) >= need * (1 + SPARE);
+  let [low, high] = [0, Math.min(cap, countTroops(available))];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (enough(mid)) high = mid;
+    else low = mid + 1;
+  }
+  return haulTroops(available, low);
 }
 
 /** Phần sức tường Sơn Môn mà đạo này bỏ qua được, 0 tới 1. */

@@ -35,6 +35,8 @@ export type ActivityState = {
   };
   escort: { left: number };
   contest: { day: number; score: number };
+  /** Lúc toán sơn tặc kế tiếp tới gõ cổng. Chỉ có khi đang nhận việc cần giữ nhà. */
+  visitAt?: number;
   /** Lần gần nhất người chơi làm gì đó, để ma đầu có sức hợp với số người đang chơi. */
   activeAt: number;
 };

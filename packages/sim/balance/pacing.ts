@@ -250,8 +250,9 @@ class Bot {
     // Chỉ Mặc Gia luyện Cơ Quan, chừng một phần bảy số quân.
     const engines = player.sect === "mac_gia" && player.buildings.training >= unlocks.siege && this.#branch("siege") < this.#branch(least) / 2;
     const branch = engines ? "siege" : least;
-    // Người mới luyện mẻ nhỏ để thấy kết quả, về sau luyện mẻ lớn.
-    for (const count of [size, size / 2, size / 4, 30].map(Math.round)) {
+    // Nhiệm vụ đòi đủ quân thì luyện đúng chỗ thiếu cho mau xong, còn lại thì mẻ càng lớn càng tốt.
+    const short = need > have ? [need - have] : [];
+    for (const count of [...short, size, size / 2, size / 4, 30].map(Math.round)) {
       if (player.act.chapter === 0 && count > 50) continue;
       if (this.#try("train.start", { troop: `${branch}${tier}`, count })) return true;
     }
@@ -284,6 +285,8 @@ class Bot {
   /** Lấy tối đa `limit` quân ở nhà, mỗi loại theo tỷ lệ đang có. */
   #force(limit: number): { heroes: HeroId[]; troops: Troops } | null {
     const { player } = this;
+    // Việc đang làm là giữ nhà mà khách đã lên đường thì không cho ai đi đâu.
+    if (this.#wants("defend") && [...this.game.state.armies.values()].some((entry) => entry.target?.kind === "stronghold" && entry.target.id === player.id)) return null;
     const heroes = this.#leaders();
     const have = total(player.troops);
     const count = Math.min(limit, have, armySizePerLevel * player.buildings.main_hall);
@@ -326,8 +329,8 @@ class Bot {
     return !!force && this.#try("army.send", { mode: "gather", target: { kind: "node", id: node.id }, ...force });
   }
 
-  /** Do thám trước, rồi đánh môn phái ẩn cư gần nhất mà mình chắc thắng. */
-  #raid(): boolean {
+  /** Do thám trước, rồi đánh môn phái ẩn cư gần nhất mà mình chắc thắng. `bold`: dốc hết quân, ngang sức cũng đánh. */
+  #raid(bold = false): boolean {
     const { player, game } = this;
     const mine = Math.min(total(player.troops), armySizePerLevel * player.buildings.main_hall);
     // Do thám thấy được quân số, nên ước theo đúng cấp của môn phái đó.
@@ -335,7 +338,7 @@ class Bot {
     const guess = (level: number) => armySizePerLevel * level * (low + ((high - low) * (level - 1)) / (npcConfig.maxLevel - 1)) * (1 + 0.03 * level);
     const victim = [...game.state.players.values()]
       .filter((other) => other.npc && other.shieldUntil <= game.now && other.buildings.main_hall >= player.buildings.main_hall * raid.tiers[1].ratio)
-      .filter((other) => guess(other.buildings.main_hall) * 1.15 <= mine)
+      .filter((other) => guess(other.buildings.main_hall) * (bold ? 0.8 : 1.15) <= mine)
       .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
     if (!victim) return false;
     const target = { kind: "stronghold" as const, id: victim.id };
@@ -349,13 +352,29 @@ class Bot {
     return !!force && this.#try("army.send", { mode: "attack", target, stance, ...force });
   }
 
-  /** Đặt đủ bẫy và tháp quanh nhà khi của cải dư dả. */
-  #fortify(): boolean {
+  /** Chỉ cần thắng tỷ võ thì mang hai chục người tới nhà gần nhất có hiệp khách trấn giữ, với thế khắc lại. */
+  #duel(): boolean {
+    const { player, game } = this;
+    const host = game.npcs
+      .filter((other) => other.garrisonHero && other.shieldUntil <= game.now && other.buildings.main_hall <= 4)
+      .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
+    if (!host) return false;
+    const target = { kind: "stronghold" as const, id: host.id };
+    if ((this.#scouted.get(host.id) ?? -HOUR) < game.now - HOUR && this.#try("scout.send", { target })) {
+      this.#scouted.set(host.id, game.now);
+      return true;
+    }
+    const force = this.#force(20);
+    return !!force && this.#try("army.send", { mode: "attack", target, stance: COUNTER[host.garrisonStance ?? "attack"], ...force });
+  }
+
+  /** Đặt đủ bẫy và tháp quanh nhà khi của cải dư dả. Đang cần cho nhiệm vụ thì vừa đủ tiền là đặt. */
+  #fortify(wanted?: "trap"): boolean {
     const { player, game } = this;
     const { structures: placed, structureLimit } = game.playerView(player.id);
-    return (["tower", "trap"] as const).some((kind) => {
+    return (wanted ? [wanted] : (["tower", "trap"] as const)).some((kind) => {
       if (placed.filter((entry) => entry.kind === kind).length >= structureLimit[kind]) return false;
-      if (player.res.wood < structures[kind].cost.wood * 2 || player.res.iron < structures[kind].cost.iron * 2) return false;
+      if (!wanted && (player.res.wood < structures[kind].cost.wood * 2 || player.res.iron < structures[kind].cost.iron * 2)) return false;
       const angle = game.random() * 2 * Math.PI;
       const at = { x: Math.round(player.x + 5 * Math.cos(angle)), y: Math.round(player.y + 5 * Math.sin(angle)) };
       return at.x >= 0 && at.y >= 0 && this.#try("structure.build", { kind, ...at });
@@ -364,9 +383,13 @@ class Bot {
 
   /** Đường Môn sắp nghỉ thì cho một đạo nấp ở bìa rừng gần nhà, tự về sau vài giờ. */
   #lurk(): boolean {
+    if (maxArmies(this.player.buildings.main_hall) < 2 || online(this.game.now - this.#joined + 3 * MINUTE)) return false;
+    return this.#hide();
+  }
+
+  #hide(): boolean {
     const { player, game } = this;
-    if (player.sect !== "duong_mon" || maxArmies(player.buildings.main_hall) < 2) return false;
-    if (online(game.now - this.#joined + 3 * MINUTE) || game.armiesOf(player.id).some((entry) => entry.mode === "ambush")) return false;
+    if (player.sect !== "duong_mon" || game.armiesOf(player.id).some((entry) => entry.mode === "ambush" && entry.state !== "return")) return false;
     const force = this.#force(armySizePerLevel * player.buildings.main_hall);
     if (!force) return false;
     for (let i = 0; i < 40; i++) {
@@ -377,10 +400,14 @@ class Bot {
     return false;
   }
 
-  #scout(): boolean {
+  #hermit(): Player {
     const { x, y } = this.player;
-    const near = [...this.game.state.players.values()].filter((other) => other.npc).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    return !!near && this.game.armiesOf(this.player.id).every((entry) => entry.mode !== "scout") && this.#try("scout.send", { target: { kind: "stronghold", id: near.id } });
+    return this.game.npcs.toSorted((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]!;
+  }
+
+  #scout(): boolean {
+    const near = this.#hermit();
+    return this.game.armiesOf(this.player.id).every((entry) => entry.mode !== "scout") && this.#try("scout.send", { target: { kind: "stronghold", id: near.id } });
   }
 
   #rally(): boolean {
@@ -465,8 +492,17 @@ class Bot {
           return this.#gather(objective.kind === "count" ? objective.count : undefined);
         case "scout":
           return this.#scout();
-        case "raid":
+        case "aid":
+          return this.#try("guild.aid", { player: this.#hermit().id });
+        case "ambush":
+          return this.#hide();
+        case "trap":
+          return this.#fortify("trap");
         case "duel":
+          return this.#duel();
+        case "raid":
+          // Việc của Minh Giáo ở hồi 2: cướp được một môn phái cấp 2 thì chừng hai trăm quân là đủ.
+          return this.#raid(this.player.act.chapter === 1);
         case "fragment":
         case "techniques":
         case "foreign_techniques":
@@ -494,6 +530,8 @@ class Bot {
   /** Nhiệm vụ không còn việc nào làm ngay được thì làm việc thường ngày. */
   #routine(): boolean {
     const { game } = this;
+    // Hồi 2 mà còn một trận phải dốc hết quân thì giữ quân ở nhà chờ người bị thương, không cho đi vác đồ.
+    if (this.player.act.chapter === 1 && this.#wants("raid")) return this.#dungeon() || this.#arena() || this.#campaign();
     return this.#lurk() || this.#fortify() || this.#boss() || this.#dungeon() || this.#arena() || this.#campaign() || this.#escort() || (game.random() < 0.5 ? this.#raid() : this.#bandit()) || this.#gather() || this.#bandit();
   }
 }

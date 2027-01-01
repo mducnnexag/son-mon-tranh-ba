@@ -7,7 +7,7 @@ import type { ModelPool } from "../common/batches.ts";
 import { clamp } from "../common/noise.ts";
 import { HOE } from "../common/palette.ts";
 import { hideSlots } from "./formation.ts";
-import { placingProblem, type PlacingKind, type PlacingProblem, reachOf, REACH } from "./placing.ts";
+import { nearestSpot, placingProblem, type PlacingKind, type PlacingProblem, reachOf, REACH } from "./placing.ts";
 import { strongholdRelation } from "./relations.ts";
 import { Ring, type Rings } from "./rings.ts";
 import type { Surface } from "./surface.ts";
@@ -22,23 +22,29 @@ type Cell = { x: number; y: number };
 type Point = { x: number; z: number };
 
 /**
- * Chế độ đặt bẫy, tháp và chọn chỗ nấp. Bóng mờ nằm ở giữa khung nhìn cho tới khi người chơi chạm một ô hoặc nắm bóng mờ kéo đi.
+ * Chế độ đặt bẫy, tháp và chọn chỗ nấp. Bóng mờ bắt đầu ở ô hợp lệ gần giữa khung nhìn nhất rồi đứng yên cho tới khi người chơi
+ * chạm một ô hoặc nắm bóng mờ kéo đi. Không có ô nào hợp lệ thì nó theo tâm nhìn.
  * Với chuột, ô dưới con trỏ sáng lên để biết bấm vào thì ra sao.
  */
 export class Placer {
   #surface: Surface;
   #kind: PlacingKind | null = null;
   #cell: Cell | null = null;
-  /** Ô người chơi đã chọn. Chưa chọn thì bóng mờ theo tâm nhìn. */
+  /** Ô đang đứng là do người chơi chọn. */
   #pinned = false;
+  /** Ô bắt đầu do máy tìm, tính từ chỗ này. */
+  #start: Cell | null = null;
+  #reveal: (cell: Cell) => void;
   #hover: Cell | null = null;
   /** Đang nắm bóng mờ: lệch bao nhiêu giữa ngón tay và tâm ô lúc bắt đầu nắm. */
   #grip: { pointer: number; dx: number; dz: number } | null = null;
   #problems = new Map<number, PlacingProblem | null>();
   #seen = "";
 
-  constructor(surface: Surface) {
+  /** `reveal`: đưa camera tới ô bắt đầu nếu nó đang khuất. */
+  constructor(surface: Surface, reveal: (cell: Cell) => void) {
     this.#surface = surface;
+    this.#reveal = reveal;
   }
 
   get active(): boolean {
@@ -90,12 +96,23 @@ export class Placer {
     this.#pinned = true;
   }
 
+  #homes() {
+    return [...strongholds.values()].map((s) => ({ x: s.x, y: s.y, friendly: strongholdRelation(s) !== "foe" }));
+  }
+
+  /** Tìm ô hợp lệ gần chỗ bắt đầu nhất rồi đặt bóng mờ ở đó. */
+  #seek(kind: PlacingKind, from: Cell): void {
+    const spot = nearestSpot(kind, this.#surface.terrain, from, me.peek(), this.#homes(), [...objects.values()]);
+    this.#start = spot && from;
+    this.#cell = spot;
+    if (spot) this.#reveal(spot);
+  }
+
   #problem(kind: PlacingKind, cell: Cell, terrain: Terrain): PlacingProblem | null {
     const key = cell.y * terrain.size + cell.x;
     let problem = this.#problems.get(key);
     if (problem === undefined) {
-      const homes = [...strongholds.values()].map((s) => ({ x: s.x, y: s.y, friendly: strongholdRelation(s) !== "foe" }));
-      problem = placingProblem(kind, terrain, cell, homes, objects.values());
+      problem = placingProblem(kind, terrain, cell, this.#homes(), objects.values());
       this.#problems.set(key, problem);
     }
     return problem;
@@ -109,6 +126,7 @@ export class Placer {
       this.#pinned = false;
       this.#grip = null;
       this.#hover = null;
+      if (kind) this.#seek(kind, this.#cellAt(center));
     }
     if (!kind) {
       this.#cell = null;
@@ -119,8 +137,10 @@ export class Placer {
     if (seen !== this.#seen) {
       this.#seen = seen;
       this.#problems.clear();
+      // Camera tới nơi mới thấy mỏ hay trại nằm sẵn ở đó: tìm lại, miễn là người chơi chưa tự chọn ô.
+      if (!this.#pinned && this.#start && this.#cell && this.#problem(kind, this.#cell, this.#surface.terrain)) this.#seek(kind, this.#start);
     }
-    if (!this.#pinned || !this.#cell) this.#cell = this.#cellAt(center);
+    if (!this.#cell || (!this.#pinned && !this.#start)) this.#cell = this.#cellAt(center);
     const cell = this.#cell;
     const problem = this.#problem(kind, cell, this.#surface.terrain);
     const told = placingAt.peek();

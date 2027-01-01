@@ -59,6 +59,24 @@ export const escort = {
 
 export const guildDefense = { waves: 8, waveGapMs: 90_000, perDay: 1, minMembers: 1 } as const;
 
+/**
+ * Toán sơn tặc tới gõ cổng người đang cần một trận giữ nhà cho nhiệm vụ. Chúng chỉ thử sức: khiên không cản, mà thắng
+ * cũng không lấy gì.
+ */
+export const visitors = {
+  /** Từ lúc nhận việc tới lúc chúng lên đường, và khoảng cách giữa hai lần nếu lần trước chưa giữ được. */
+  firstMs: 75_000,
+  againMs: 5 * 60_000,
+  /** Xuất phát cách sơn môn chừng này ô: đi chưa đầy một phút. */
+  distance: 14,
+  /** Số quân so với quân đang ở nhà, và trần. Nhà ít người hơn `minHome` thì chúng chờ. */
+  share: 0.35,
+  most: 120,
+  minHome: 30,
+  /** Lần cuối chủ nhà làm gì đó đã lâu hơn chừng này thì coi như đi vắng, đợi về rồi mới tới. */
+  presentMs: 5 * 60_000,
+} as const;
+
 /** Quần Hùng Bảng: mỗi ngày một mục tiêu, xoay vòng. */
 export const contest = {
   boards: ["gather", "bandit", "train", "raid", "build", "fragment"],

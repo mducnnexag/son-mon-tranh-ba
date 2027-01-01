@@ -1,15 +1,16 @@
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { bandit, BRANCHES, structures, unlocks } from "@smtb/config";
+import { bandit, BRANCHES, hermitAid, RESOURCES, structures, unlocks, type Resources } from "@smtb/config";
 import type { ArmyView, MapObject, StrongholdView, Target } from "@smtb/protocol";
 import { countTroops, Ground } from "@smtb/sim/shared";
 import { heroes as heroText, resourceNames, sects, stances, structureNames } from "@smtb/text";
 import { text } from "../i18n.ts";
-import { armiesRev, guild, me, objectsRev, reports, strongholds, strongholdsRev, worldNow, worldSeconds } from "../state/game.ts";
+import { armiesRev, guild, me, objectsRev, reports, resources, strongholds, strongholdsRev, worldNow, worldSeconds } from "../state/game.ts";
 import { armies } from "../state/game.ts";
 import { panel, pickingCell, placing, scene, selection } from "../state/ui.ts";
+import { wants } from "./activities/objective.ts";
 import { bestPower } from "./commanders.ts";
-import { ago, Bar, Button, compact, confirm, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
+import { ago, Bar, Button, compact, confirm, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, ResourceIcon, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
 import { armyRelation, getTerrain, objectOf, placeOf, relationOf, routeFrom, structureOf, type Relation } from "./land.ts";
 import { banditPower, headcount, lastScout } from "./logic/foes.ts";
 import { marchSeconds, nodeCapacity, scoutSeconds, total } from "./logic/march.ts";
@@ -61,6 +62,14 @@ const words = {
   aided: (n: number) => `Đã chữa khỏi ${full(n)} người.`,
   aidNone: "Nhà này không có ai bị thương.",
   aidWait: (time: string) => `Vừa chữa giúp xong, nghỉ thêm ${time} nữa.`,
+  hermit: {
+    sick: (n: number) => `${full(n)} người ở đây đang đau ốm. Chữa giúp tốn`,
+    thanks: "họ biếu lại",
+    eased: (n: number) => `ác danh giảm ${n}`,
+    busy: "Nhà này đang bị đánh. Chờ yên rồi hãy tới chữa.",
+    poor: (n: number) => `Cần ${full(n)} ngân lượng tiền thuốc.`,
+    done: (n: number) => `Đã chữa khỏi ${full(n)} người. Quà của họ đã vào kho.`,
+  },
   hiddenOurs: "Đang nấp. Người ngoài bang không thấy.",
   hiddenFoe: "Họ đang nấp chờ đánh úp. Bạn đã nhận ra, đừng đi ngang qua.",
   structure: {
@@ -162,6 +171,50 @@ function aidAction(friend: string): Action[] {
   ];
 }
 
+/** Nga Mi chữa giúp môn phái ẩn cư: không cần chung bang, được biếu quà và bớt ác danh. */
+function hermitAction(s: StrongholdView): Action[] {
+  const player = me.value!;
+  if (player.sect !== "nga_mi" || !s.npc) return [];
+  const { silver } = hermitAid(player.buildings.clinic, s.level);
+  const wait = player.aidReadyAt - worldNow();
+  return [
+    {
+      id: "aid",
+      label: words.aid,
+      icon: "wounded",
+      locked: wait > 0 ? words.aidWait(duration(wait / 1000)) : s.underAttack ? words.hermit.busy : (resources.value ?? player.res).silver < silver && words.hermit.poor(silver),
+      onClick: async () => {
+        const done = await run("guild.aid", { player: s.id });
+        if (done) toast(words.hermit.done(done.healed), { icon: "wounded", tone: "good" });
+      },
+    },
+  ];
+}
+/** Giá và quà nằm giữa câu, nên không xuống dòng như `Cost`. */
+const inline = (res: Partial<Resources>) =>
+  RESOURCES.filter((r) => res[r]).map((r, i) => (
+    <Fragment key={r}>
+      {i > 0 && " "}
+      <b class="cost">
+        <ResourceIcon resource={r} /> {full(res[r]!)}
+      </b>
+    </Fragment>
+  ));
+function HermitAid({ level }: { level: number }) {
+  const player = me.value!;
+  const { healed, silver, reward } = hermitAid(player.buildings.clinic, level);
+  const eased = Math.min(-(reward.infamy ?? 0), player.infamy);
+  return (
+    <p class="intel" data-testid="hermit-aid">
+      <Icon name="wounded" />
+      <span>
+        {words.hermit.sick(healed)} {inline({ silver })}, {words.hermit.thanks} {inline(reward.res ?? {})}
+        {eased > 0 && `, ${words.hermit.eased(Math.round(eased))}`}.
+      </span>
+    </p>
+  );
+}
+
 function Verdict({ foe }: { foe: number }) {
   const verdict = odds(bestPower(me.value!), foe);
   return (
@@ -227,6 +280,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
       <p class="verdict" data-odds={mood === "fair" ? "easy" : mood === "bully" || mood === "lowest" ? "hard" : "even"} data-testid="raid-outlook">
         <b>{words.outlook[mood]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
+      {player.sect === "nga_mi" && s.npc && <HermitAid level={s.level} />}
       {!scouted && !shielded && (
         <p class="intel">
           <Icon name="scout" />
@@ -249,12 +303,13 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
       )}
     </>
   );
-  view.actions = [
-    { id: "attack", label: words.attack, icon: "attack", main: true, locked: shielded && words.lockedShield, onClick: send(target, "attack") },
-    scoutAction(target),
-    ...rallyAction(target),
-    profile(s.id),
-  ];
+  const attack: Action = { id: "attack", label: words.attack, icon: "attack", locked: shielded && words.lockedShield, onClick: send(target, "attack") };
+  // Đang được nhờ do thám hay chữa giúp mà nút lớn lại là "Xuất quân" thì người mới bấm nhầm, mất cả đạo quân.
+  const scout = scoutAction(target);
+  // Thêm nút chữa giúp thì bớt nút hồ sơ cho khỏi chật: môn phái ẩn cư không có gì để xem.
+  const aid = hermitAction(s);
+  const first = aid[0] && wants(player, "aid") ? [...aid, attack, scout] : wants(player, "scout") ? [scout, attack, ...aid] : [attack, scout, ...aid];
+  view.actions = [...first.map((a, i) => ({ ...a, main: i === 0 })), ...rallyAction(target), ...(aid[0] ? [] : [profile(s.id)])];
   return view;
 }
 

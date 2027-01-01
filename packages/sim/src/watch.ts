@@ -10,6 +10,7 @@ import { HEROES, type HeroId, heroes as heroSpecs, sectRules, structures as stru
 import { dropShield, locate, participants } from "./armies.ts";
 import { engage } from "./battles.ts";
 import type { Army, Structure } from "./contract.ts";
+import { meetConvoy } from "./convoys.ts";
 import type { Game } from "./game.ts";
 import { sumResources } from "./rules.ts";
 import { readyTowers, springTrap, triggers } from "./structures.ts";
@@ -87,10 +88,12 @@ export function watchTick(game: Game): void {
 
 // ───────────── Đánh úp ─────────────
 
-function isPrey(game: Game, lurking: Army, { owner, state, target, parts, cargo }: Army): boolean {
+function isPrey(game: Game, lurking: Army, { owner, state, target, parts, cargo, convoy }: Army): boolean {
   const lurker = lurking.owner!;
   // Kẻ đang nhắm thẳng vào đạo nấp thì đã biết nó ở đâu, không còn gì bất ngờ: để họ tới rồi đánh như thường.
   if (target?.kind === "army" && target.id === lurking.id) return false;
+  // Đoàn chở của chỉ sập bẫy của người nó đi ngang qua, để không ai hớt tay trên khi cùng nấp dọc đường.
+  if (convoy) return convoy.player === lurker;
   // Quân sơn tặc chỉ là địch khi nó kéo tới nhà mình hoặc nhà đồng bang.
   if (owner === null) return target?.kind === "stronghold" && (target.id === lurker || game.allies(target.id, lurker));
   if (owner === lurker || game.allies(owner, lurker) || parts?.some((part) => part.player === lurker)) return false;
@@ -109,6 +112,7 @@ function ambush(game: Game, army: Army, victim: Army): void {
   for (const id of participants(victim)) game.notify(id, { code: "ambushed", params: { by: owner.name } });
   const name = victim.owner === null ? BANDIT_NAME : game.player(victim.owner).name;
   game.notify(owner.id, { code: "ambush_sprung", params: { victim: name } });
+  if (victim.convoy) meetConvoy(game, owner);
   engage(game, army, true);
   game.emit({ type: "ambush", player: owner.id });
   game.track(owner.id, "ambush", { npc: victim.owner === null || game.player(victim.owner).npc });

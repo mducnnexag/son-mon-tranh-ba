@@ -7,10 +7,11 @@ import { bondNames, branches, heroes as heroText, resourceNames, structureNames,
 import { text } from "../../i18n.ts";
 import { armies, me, reports, strongholds, worldNow } from "../../state/game.ts";
 import { panel, selection } from "../../state/ui.ts";
+import { duelErrand, gatherErrand } from "../activities/objective.ts";
 import { forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
 import { ago, Button, compact, Crest, duration, Empty, full, HeroPortrait, Icon, NumberSlider, percent, run, Seal, Sheet, toast, TroopIcon } from "../kit/index.tsx";
 import { armyRelation, myArmies, objectOf, placeOf, relationOf, routeFrom, structureOf } from "../land.ts";
-import { balancedTroops, counterOf, counterTroops, haulTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../logic/force.ts";
+import { balancedTroops, counterOf, counterTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../logic/force.ts";
 import { banditPower, headcount, lastScout } from "../logic/foes.ts";
 import { bondEffect } from "../logic/inn.ts";
 import { alreadyOn, demolishSeconds, gatherPlan, marchSeconds } from "../logic/march.ts";
@@ -71,6 +72,17 @@ const words = {
   power: "Lực chiến",
   takes: "Lấy về",
   gathering: "Đào trong",
+  errand: {
+    short: (name: string, n: number) => `“${name}” còn thiếu ${full(n)}.`,
+    fit: (time: string) => `Chừng này người gánh vừa đủ, ${time} là về tới nhà.`,
+    under: (n: number) => `Chừng này người mới gánh được ${full(n)}.`,
+    over: (time: string) => `Mang đông thì gánh lâu đầy, ${time} mới về.`,
+    duel: (name: string) => `“${name}” chỉ cần thắng tỷ võ.`,
+    duelHint: "Mang hai chục người là đủ. Nhớ chọn thế khắc lại chủ nhà.",
+    fill: "Lấy đầy",
+    trim: "Vừa đủ",
+  },
+  soon: (s: number) => (s < 60 ? "chưa đầy một phút" : `chừng ${Math.round(s / 60)} phút`),
   noRoad: "Không có đường tới đây. Núi và sông chắn kín lối.",
   shield: "Bạn đang có khiên. Đánh người khác thì khiên mất ngay.",
   raid: (loot: number, fragment: boolean, infamy: number) =>
@@ -170,10 +182,20 @@ function study(target: Target): Foe | null {
   };
 }
 
+const DUEL_PARTY = 20;
+const sameTroops = (a: Troops, b: Troops): boolean => TROOPS.every((t) => (a[t] ?? 0) === (b[t] ?? 0));
+
 export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   const player = me.value!;
   const cap = player.armySize;
   const free = freeHeroes(player);
+  const node = objectOf(target, "node");
+  const out = myArmies();
+  const errand = mode === "gather" && node ? gatherErrand(player, node.resource, out) : null;
+  const duel = mode === "attack" && target.kind === "stronghold" ? duelErrand(player) : null;
+  /** Vừa đủ người cho nhiệm vụ: gánh phần còn thiếu, hoặc vài người đi theo xin một chiêu. */
+  const light = (heroes: readonly HeroId[]) =>
+    duel ? balancedTroops(player.troops, Math.min(cap, DUEL_PARTY)) : loadTroops(player.troops, cap, Math.min(errand!.short, node!.left), leadModifiers(player, heroes));
 
   const [chosen, setChosen] = useState<HeroId[]>(() => {
     const saved = (savedFormation(mode)?.heroes ?? []).filter((h) => free.includes(h));
@@ -185,6 +207,8 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   const branch = foe?.troops ? mainBranch(foe.troops) : null;
   const storming = (mode === "attack" || mode === "rally") && !!foe?.victim;
   const [troops, setTroops] = useState<Troops>(() => {
+    // Chỉ có một đạo mà đi lấy cho đầy thì mười phút liền không làm được gì khác. Có từ hai đạo thì cứ theo thói quen.
+    if (duel || (errand && player.maxArmies === 1)) return light(chosen);
     const saved = restoreTroops(savedFormation(mode)?.troops ?? {}, player.troops, cap);
     if (countTroops(saved) > 0) return saved;
     // Chưa đánh kiểu này bao giờ thì gợi ý sẵn: cướp cổng có Cơ Quan, đi lấy của thì chở được nhiều nhất.
@@ -192,7 +216,7 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   });
   const [stance, setStance] = useState<StanceId | null>(() => {
     const saved = savedFormation(mode)?.stance;
-    return saved === undefined ? sectSpecs[player.sect].stance : saved;
+    return saved === undefined || (duel && !saved) ? sectSpecs[player.sect].stance : saved;
   });
   const [tier, setTier] = useState(0);
   const [wait, setWait] = useState<120 | 300>(120);
@@ -208,10 +232,8 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   const seconds = route && count > 0 ? marchSeconds(route, force, modifiers, pace) : null;
   const carry = carryCapacity(force, modifiers, mode === "attack");
   const mine = forcePower(player, lead, force);
-  const node = objectOf(target, "node");
   const plan = mode === "gather" && node ? gatherPlan(node.left, carry, node.resource, modifiers, player.sect) : null;
   const need = mode === "escort" ? Math.ceil(escort.tiers[tier]!.minArmyShare * cap) : 1;
-  const out = myArmies();
   const noSlot = out.length >= player.maxArmies;
   const movable = mode !== "rally" && mode !== "escort" ? out.filter((a) => a.owner === player.id && a.mode !== "rally" && a.mode !== "escort") : [];
   const close = () => (panel.value = null);
@@ -240,7 +262,9 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
           ? await run("rally.create", { target, heroes, troops: force, waitSec: wait, stance: pose })
           : await run("army.send", { heroes, troops: force, target, mode, stance: pose });
     if (sent === undefined) return;
-    saveFormation(mode, { heroes, troops: force, ...(duels && { stance }) });
+    // Đội hình vừa đủ cho một nhiệm vụ không phải thói quen, chuyến sau đừng lấy lại.
+    const habit = (errand || duel) && sameTroops(force, light(heroes)) ? (savedFormation(mode)?.troops ?? {}) : force;
+    saveFormation(mode, { heroes, troops: habit, ...(duels && { stance }) });
     toast(words.sent[mode], { icon: "check", tone: "good" });
     selection.value = null;
     close();
@@ -349,6 +373,35 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
           <Icon name="ambush" />
           <span>{words.ambush}</span>
         </p>
+      )}
+
+      {(duel || (errand && plan && seconds !== null)) && !stuck && (
+        <div class="card row" data-testid="army-errand">
+          <Icon name="quest" tone="var(--hoe)" />
+          {duel ? (
+            <p class="grow">
+              <b>{words.errand.duel(duel)}</b> {words.errand.duelHint}
+            </p>
+          ) : (
+            <p class="grow">
+              <b>{words.errand.short(errand!.name, errand!.short)}</b>{" "}
+              {plan!.amount < Math.min(errand!.short, node!.left)
+                ? words.errand.under(plan!.amount)
+                : (count > countTroops(light(lead)) * 1.5 ? words.errand.over : words.errand.fit)(words.soon(seconds! * 2 + plan!.seconds))}
+            </p>
+          )}
+          {count < Math.min(cap, countTroops(player.troops)) ? (
+            <Button onClick={() => setTroops(duel ? raidTroops(player.troops, cap, branch) : haulTroops(player.troops, cap))} testid="troops-fill">
+              {words.errand.fill}
+            </Button>
+          ) : (
+            countTroops(light(lead)) < count && (
+              <Button onClick={() => setTroops(light(lead))} testid="troops-light">
+                {words.errand.trim}
+              </Button>
+            )
+          )}
+        </div>
       )}
 
       {!stuck && (

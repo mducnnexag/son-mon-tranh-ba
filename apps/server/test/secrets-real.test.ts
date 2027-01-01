@@ -10,15 +10,23 @@ const MAP_SIZE = 96;
 let server: TestServer<Game>;
 let game: Game;
 let skipped = 0;
+/** Gửi những gì đã đổi cho mọi người. Nhịp thật của máy chủ không tự gửi, để nó không chen vào giữa hai bước. */
+let flush = () => {};
 beforeEach(async () => {
   skipped = 0;
-  const { now } = WorldClock.prototype;
-  vi.spyOn(WorldClock.prototype, "now").mockImplementation(function (this: WorldClock, realMs: number) {
-    return now.call(this, realMs + skipped);
+  // Giờ thật đứng yên, chỉ trôi khi bài kiểm thử cho trôi: máy nhanh hay chậm đều ra cùng một diễn biến.
+  const { now, start } = WorldClock.prototype;
+  vi.spyOn(WorldClock.prototype, "start").mockImplementation(function (this: WorldClock) {
+    start.call(this, 0);
+  });
+  vi.spyOn(WorldClock.prototype, "now").mockImplementation(function (this: WorldClock) {
+    return now.call(this, skipped);
   });
   vi.spyOn(RateLimit.prototype, "take").mockReturnValue(true);
   game = new Game(newWorld({ seed: 7, mapSize: MAP_SIZE, now: 0 }));
   server = await new TestServer(game).listen();
+  flush = server.world.onTick;
+  server.world.onTick = () => {};
 });
 afterEach(async () => {
   await server.stop();
@@ -51,7 +59,7 @@ function skip(seconds: number, done = () => false): void {
   for (let i = 0; i < seconds && !done(); i++) {
     skipped += 1_000;
     server.world.act(() => {});
-    server.world.onTick();
+    flush();
   }
 }
 const cellsNear = (at: { x: number; y: number }, reach: number) =>
@@ -249,7 +257,7 @@ test("tám phái đánh nhau ngẫu nhiên: sau mỗi nhịp, không gói tin n�
     for (const seat of seats) seat.raw.length = seat.messages.length = 0;
     skipped += int(1, 12) * 1_000;
     server.world.act(() => {});
-    server.world.onTick();
+    flush();
     // Chốt lại ngay lúc gửi: ai đang không được thấy gì.
     const secrets = [...game.state.armies.values(), ...game.state.objects.values()].filter(({ id }) => !game.canSee("", id));
     const forbidden = seats.map((seat) => secrets.filter(({ id }) => !game.canSee(seat.id, id)).map(({ id }) => id));

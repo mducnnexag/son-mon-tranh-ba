@@ -96,7 +96,7 @@ Mọi con số trong mục này là giá trị khởi điểm. Chúng nằm tron
 | --- | --- | --- |
 | Thiếu Lâm | Quân giữ sơn môn của mình hoặc đồng minh hồi 0,03% quân ban đầu mỗi giây trong trận, lấy từ số bị thương | Côn Tăng (Hộ Pháp) |
 | Võ Đang | Dội lại 25% sát thương tuyệt kỹ nhận vào | Kiếm Đạo Sĩ (Khinh Công) |
-| Nga Mi | Dược Lư chữa nhanh hơn 30%. Chữa giúp được đồng bang: mỗi lần 60 người cho mỗi cấp Dược Lư, 1 ngân lượng mỗi người, chờ 30 phút | Loan Vũ Nữ Hiệp (Khinh Công) |
+| Nga Mi | Dược Lư chữa nhanh hơn 30%. Chữa giúp được đồng bang: mỗi lần 60 người cho mỗi cấp Dược Lư, 1 ngân lượng mỗi người, chờ 30 phút. Chữa giúp được cả môn phái do máy điều khiển (mục 4.10) | Loan Vũ Nữ Hiệp (Khinh Công) |
 | Hoa Sơn | Thắng tỷ võ đầu trận thì được cộng gấp đôi: 10% sát thương thay vì 5% | Kiếm Khách (Khinh Công) |
 | Cái Bang | Thu thập nhanh hơn 15%. Cảnh báo ghi rõ quân nào đang kéo tới mình và đồng bang. Nhận ra mai phục và bẫy trong 6 ô | Trúc Trượng Đội (Hộ Pháp) |
 | Đường Môn | Cho quân nấp trong rừng và đèo để đánh úp (mục 4.11) | Ảnh Vệ (Ám Khí) |
@@ -346,6 +346,21 @@ Mỗi ngày giang hồ dài 24 giờ thế giới. Lượt chơi, nhiệm vụ n
 | **Thủ Sơn** | Mỗi bang một lần mỗi ngày: 8 đợt quân máy kéo tới, cả bang đồn trú cùng giữ |
 | **Quần Hùng Bảng** | Mỗi ngày một chủ đề, thưởng theo hạng khi hết ngày |
 
+**Nhịp nửa giờ đầu.** Hồi 1 xen việc làm được ngay (nâng nhà, chọn chiêu, Hành Tẩu ba ải) vào giữa các việc phải đợi (luyện 20 người, gom 300 tài nguyên, đánh sơn tặc), để lúc nào quân đi đường cũng còn việc khác. Hồi 2 chỉ đòi 240 đệ tử, tức luyện thêm một mẻ nhỏ. Người chơi máy làm theo nhiệm vụ thì xong hồi 1 ở phút 7–9 và hồi 2 ở phút 15–27, mỗi phái một lượt chạy (`node packages/sim/balance/pacing.ts 0.05 --quests`). Trước khi chỉnh, hai mốc này là phút 9–10 và 39–41.
+
+**Việc riêng của phái.** Hồi 2 của chính tuyến có thêm một việc cho mỗi phái, chỉ người phái đó thấy, để ai cũng chạm luật riêng của mình trong nửa giờ đầu dù chơi một mình. Ai đang dở hồi 2 từ trước khi có luật này thì không có thêm việc, và vẫn nhận được thưởng chương.
+
+| Phái | Việc | Ghi chú |
+| --- | --- | --- |
+| Thiếu Lâm | Giữ nhà 1 trận | 75 giây sau khi mở việc, một toán sơn tặc bằng 35% quân ở nhà (tối đa 120 người) kéo tới từ chừng 14 ô. Khiên không cản, thắng hay thua đều không mất của. Thua thì 5 phút sau có toán khác. Nhà dưới 30 quân hoặc người chơi vắng quá 5 phút thì chưa tới |
+| Võ Đang | Qua ải 4 Hành Tẩu | Đối thủ tung tuyệt kỹ, nên thấy được phần dội lại |
+| Nga Mi | Chữa giúp 1 lần | Mục 4.10 |
+| Hoa Sơn | Thắng tỷ võ 1 lần | Mang 20 người và chọn đúng thế khắc là đủ |
+| Cái Bang | Thu thập 400 lương thực | |
+| Đường Môn | Đánh úp 1 lần | Mục 4.11 |
+| Minh Giáo | Cướp 1 môn phái | Cần chừng 200 quân, nên đứng sau các việc dẹp sơn tặc |
+| Mặc Gia | Đặt 1 bẫy | Thưởng trả lại nửa giá bẫy |
+
 Phần thưởng gồm tài nguyên, kinh nghiệm, tàn quyển và vật phẩm. **Không vật phẩm nào bán bằng tiền trong bản thử.**
 
 ### 4.10 Môn phái do máy điều khiển
@@ -356,6 +371,7 @@ Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp.
 - Đánh môn phái máy không mất khiên của mình và chỉ chịu nửa ác danh.
 - Sau khi bị cướp, chúng có khiên 10 phút.
 - Bản đồ 256 ô có khoảng 100 môn phái máy, cấp 2–8.
+- **Nga Mi chữa giúp được**, ở bất cứ đâu và không cần bang. Mỗi nhà lúc nào cũng có 30 người đau ốm cho mỗi cấp Chính Điện, nên không bao giờ hết việc. Số người mỗi lần, giá và thời gian chờ dùng chung với chữa giúp đồng bang. Mỗi người khỏi bệnh biếu 3 lương thực và 2 gỗ, mỗi lần giảm 2 ác danh. Quân và kho của nhà đó không đổi. Đang bị đánh thì không chữa được.
 
 Hai con số cuối chọn theo mô phỏng 100 người cùng vào một thế giới trong 10 phút đầu (`node packages/sim/balance/pacing.ts --crowd 100`). Số đo là phần người cướp được sơn môn đầu tiên:
 
@@ -375,6 +391,14 @@ Môn phái cấp 1 bị bỏ vì người biết đi cướp đã hơn chúng qu
 **Tỷ võ đầu trận.** Khi hai đạo có chủ tướng vừa vào trận, hai bên so thế một lần: Công thắng Phá, Phá thắng Thủ, Thủ thắng Công. Bên thắng thêm 5% sát thương cả trận, Hoa Sơn thêm 10%. Cùng thế là hòa. Thế chọn lúc xuất quân và lúc cử người trấn giữ, từ chối tỷ võ cũng được. Quân giữ sơn môn và môn phái máy cũng tỷ võ.
 
 **Phục kích** (Đường Môn). Cho đạo quân nấp ở ô rừng hoặc đèo, tối đa 4 giờ. Người ngoài bang không thấy. Địch đi ngang trong 2,5 ô thì bị đánh úp: 20 giây đầu thêm 30% sát thương và tính là đánh từ phía sau.
+
+**Đoàn sơn tặc chở của.** Quân bắt đầu nấp thì có lúc một đoàn sơn tặc đi ngang chỗ nấp, để người chơi một mình cũng có cái mà đánh úp.
+
+- Chưa đánh úp được đoàn nào trong đời thì đoàn chắc chắn đi ngang sau 2–3 phút. Rút rồi nấp lại thì tính lại từ đầu, và chỉ đoàn mới nhất còn chở của.
+- Những lần sau, nấp 12–40 phút thì đoàn mới lên đường, mỗi người tối đa 3 đoàn một ngày, kể cả đoàn bỏ lỡ.
+- Cấp của đoàn là cấp cao nhất mà lực chiến không quá nửa đạo nấp. Thắng thì được đúng bằng dẹp một trại cùng cấp. Đạo nấp nhỏ hơn cả trại cấp 1 thì đoàn nhỏ theo và chở ít đi chừng ấy.
+- Đoàn đi đường thật từ trại sơn tặc này tới trại khác, ghé vài khu rừng dọc đường. Ai cũng thấy và chặn đánh được như một đạo sơn tặc thường. Người khác cùng nấp dọc đường thì không tự xông ra. Hết đường thì đoàn biến mất.
+- Người nấp được báo đoàn tới từ hướng nào. Máy chủ không gửi cho ai, kể cả người nấp, dấu hiệu nào nói đó là đoàn chở của.
 
 **Bẫy và tháp** (Mặc Gia). Đặt trong 24 ô quanh sơn môn của mình hoặc đồng bang, cách mọi sơn môn khác ít nhất 3 ô.
 

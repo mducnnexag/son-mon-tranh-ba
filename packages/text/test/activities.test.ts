@@ -21,6 +21,7 @@ import {
   techniques,
   unlocks,
 } from "@smtb/config";
+import { BEARINGS } from "@smtb/protocol";
 import { expect, test } from "vitest";
 import * as text from "../src/index.ts";
 
@@ -52,6 +53,7 @@ const everything = [
   text.arenaHabits,
   [text.arenaAbout, text.bossAbout, text.escortAbout, text.defenseAbout, text.dungeonIntro],
   [1, 2, 3, 4, 5].map(text.bossText),
+  BEARINGS.map(text.convoyNear),
 ].flatMap(strings);
 
 test("chữ nào cũng có nội dung, không thừa dấu cách, đúng chuẩn Unicode dựng sẵn", () => {
@@ -87,6 +89,18 @@ test("chương nào cũng có lời riêng cho tám phái, không câu nào dùn
     return Object.values(chapter.bySect);
   });
   expect(new Set(lines).size).toBe(CHAPTERS.length * SECTS.length);
+});
+
+test("việc riêng của mỗi phái ở hồi 2 có tên và lời dặn riêng", () => {
+  const own = CHAPTERS[1]!.quests.filter((quest) => quest.sect);
+  expect(own.map(({ sect }) => sect).sort()).toEqual([...SECTS].sort());
+  const said = own.map(({ id }) => text.quests[id as keyof typeof text.quests]);
+  expect(new Set(said.map(({ title }) => title)).size).toBe(SECTS.length);
+  expect(new Set(said.map(({ about }) => about)).size).toBe(SECTS.length);
+});
+
+test("hướng đoàn sơn tặc tới có tám câu khác nhau", () => {
+  expect(new Set(BEARINGS.map(text.convoyNear)).size).toBe(8);
 });
 
 test("lời riêng của phái không nhắc như đã có mặt người chưa về ở chương đó", () => {

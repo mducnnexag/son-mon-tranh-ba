@@ -1,3 +1,4 @@
+import type { SectId } from "../ids.ts";
 import type { ChapterDef, QuestDef, Reward } from "./types.ts";
 
 type Quest = Omit<QuestDef, "id">;
@@ -6,29 +7,43 @@ type Quest = Omit<QuestDef, "id">;
  * Nhiệm vụ chính tuyến. Chương 1 cũng là phần hướng dẫn: việc nào cũng làm được ngay khi mới vào. Chính Điện đứng đầu
  * vì công trình khác không được vượt cấp nó, và 30 giây sau là hoàn tất miễn phí được.
  * Không dùng việc phải có người khác mới làm được (giúp đỡ, đồn trú), để người chơi một mình không bị kẹt.
+ * Hồi 2 có thêm một việc riêng cho từng phái, để ai cũng chạm vào luật của phái mình ngay buổi đầu.
  * Tới lúc mở chương 4, riêng chính tuyến đã cho đủ 10 Tín Vật để mời hiệp khách đầu tiên.
  */
 const source = {
   c1: {
     quests: {
       c1_1: { objective: { kind: "reach", what: "building", building: "main_hall", level: 2 }, reward: { res: { food: 300, wood: 200, iron: 200 } } },
-      c1_2: { objective: { kind: "count", what: "train", count: 30 }, reward: { items: { speed_5m: 1 }, res: { food: 200 } } },
+      c1_2: { objective: { kind: "count", what: "train", count: 20 }, reward: { items: { speed_5m: 1 }, res: { food: 200 } } },
       c1_3: { objective: { kind: "reach", what: "building", building: "farm", level: 2 }, reward: { res: { food: 200, wood: 200, iron: 100 } } },
       c1_4: { objective: { kind: "count", what: "bandit", count: 1 }, reward: { xp: 120, res: { silver: 150 } } },
       c1_5: { objective: { kind: "count", what: "encounter", count: 1 }, reward: { items: { xp_small: 1 } } },
       c1_6: { objective: { kind: "reach", what: "tracking" }, reward: { items: { fragment_any: 1 } } },
-      c1_7: { objective: { kind: "count", what: "gather", count: 600 }, reward: { res: { wood: 300, iron: 300, silver: 200 } } },
+      // Trận Hành Tẩu đánh xem ngay được, lấp lúc quân còn đi đường và đệ tử mới còn đang luyện.
+      c1_8: { objective: { kind: "reach", what: "campaign", stage: 3 }, reward: { xp: 200, res: { silver: 200 } } },
+      c1_7: { objective: { kind: "count", what: "gather", count: 300 }, reward: { res: { wood: 300, iron: 300, silver: 200 } } },
     },
     reward: { res: { food: 500, wood: 500, iron: 400, silver: 300 }, items: { xp_small: 3 } },
   },
   c2: {
     quests: {
       c2_1: { objective: { kind: "reach", what: "building", building: "training", level: 2 }, reward: { res: { food: 400, wood: 200, iron: 200 } } },
-      c2_2: { objective: { kind: "reach", what: "campaign", stage: 3 }, reward: { xp: 200, res: { silver: 200 } } },
+      // Việc riêng của phái.
+      c2_thieu_lam: { sect: "thieu_lam", objective: { kind: "count", what: "defend", count: 1 }, reward: { xp: 200, res: { food: 300, silver: 200 } } },
+      c2_vo_dang: { sect: "vo_dang", objective: { kind: "reach", what: "campaign", stage: 4 }, reward: { xp: 200, res: { food: 300, silver: 200 } } },
+      c2_nga_mi: { sect: "nga_mi", objective: { kind: "count", what: "aid", count: 1 }, reward: { xp: 200, res: { food: 300, silver: 200 } } },
+      c2_hoa_son: { sect: "hoa_son", objective: { kind: "count", what: "duel", count: 1 }, reward: { xp: 200, res: { food: 300, silver: 200 } } },
+      c2_cai_bang: { sect: "cai_bang", objective: { kind: "count", what: "gather", count: 400, resource: "food" }, reward: { xp: 200, res: { wood: 300, silver: 200 } } },
+      c2_duong_mon: { sect: "duong_mon", objective: { kind: "count", what: "ambush", count: 1 }, reward: { xp: 200, res: { food: 300, silver: 200 } } },
+      // Trả lại chừng nửa giá cái bẫy.
+      c2_mac_gia: { sect: "mac_gia", objective: { kind: "count", what: "trap", count: 1 }, reward: { xp: 200, res: { wood: 600, iron: 600 } } },
       c2_3: { objective: { kind: "count", what: "bandit", count: 3, minLevel: 2 }, reward: { xp: 200, items: { xp_small: 1 } } },
-      c2_4: { objective: { kind: "count", what: "heal", count: 20 }, reward: { res: { food: 400, iron: 300 } } },
+      // Một trận với sơn tặc cấp 2 làm bị thương chừng 17 người: chữa xong lứa đầu là đạt.
+      c2_4: { objective: { kind: "count", what: "heal", count: 12 }, reward: { res: { food: 400, iron: 300 } } },
+      // Việc này phải dốc gần hết quân, nên đứng sau việc dẹp sơn tặc, và thưởng thêm để bù tiền thuốc.
+      c2_minh_giao: { sect: "minh_giao", objective: { kind: "count", what: "raid", count: 1 }, reward: { xp: 200, res: { food: 500, iron: 300, silver: 200 } } },
       c2_5: { objective: { kind: "count", what: "scout", count: 1 }, reward: { items: { xp_small: 1 }, res: { silver: 200 } } },
-      c2_6: { objective: { kind: "reach", what: "troops", count: 320 }, reward: { res: { food: 500, wood: 400, iron: 400 } } },
+      c2_6: { objective: { kind: "reach", what: "troops", count: 240 }, reward: { res: { food: 500, wood: 400, iron: 400 } } },
       c2_7: { objective: { kind: "reach", what: "building", building: "main_hall", level: 3 }, reward: { items: { speed_5m: 1, token: 2 }, res: { silver: 300 } } },
     },
     reward: { res: { food: 900, wood: 900, iron: 800, silver: 400 }, items: { xp_small: 3, res_pack: 1, fragment_any: 1 } },
@@ -115,3 +130,7 @@ export const CHAPTERS: (ChapterDef & { id: ChapterId })[] = Object.entries(sourc
   quests: Object.entries<Quest>(chapter.quests).map(([quest, def]) => ({ id: quest, ...def })),
   reward: chapter.reward,
 }));
+
+/** Các việc của một chương dành cho người của phái này. */
+export const questsOf = (chapter: ChapterDef | undefined, sect: SectId): QuestDef[] =>
+  (chapter?.quests ?? []).filter((quest) => quest.sect === undefined || quest.sect === sect);
