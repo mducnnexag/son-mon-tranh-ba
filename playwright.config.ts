@@ -21,7 +21,7 @@ export default defineConfig({
   workers: 2,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  use: { trace: "retain-on-failure", screenshot: "only-on-failure", actionTimeout: 15_000, launchOptions },
+  use: { trace: process.env.CI ? "on-first-retry" : "retain-on-failure", screenshot: "only-on-failure", actionTimeout: 15_000, launchOptions },
   projects: [
     { name: "máy tính", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } }, grepInvert: only.phone },
     { name: "điện thoại", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }, grepInvert: only.pc },

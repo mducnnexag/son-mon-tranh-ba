@@ -545,7 +545,8 @@ export function sendHome(game: Game, army: Army): void {
 
 /** Mục tiêu không còn đánh hoặc giúp được nữa: báo cho chủ quân rồi về. Đang bị chặn đánh giữa đường thì đánh xong mới về. */
 export function abandonTarget(game: Game, army: Army, notice: NoticeCode = "target_gone"): void {
-  if (army.state === "fight" && !army.fight?.attacking && army.gatherAt === null && !isInside(game, army)) {
+  // Trận vừa xong thì `fight` đã gỡ dù `state` chưa kịp đổi, nên phải hỏi cả hai, kẻo đạo đứng lại đó mãi.
+  if (army.state === "fight" && army.fight && !army.fight.attacking && army.gatherAt === null && !isInside(game, army)) {
     for (const id of participants(army)) game.notify(id, { code: notice });
     const previous = army.target;
     if (army.mode === "reinforce") touchHost(game, previous);

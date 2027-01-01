@@ -228,6 +228,25 @@ describe("đuổi theo", () => {
     wait(game, 15_000);
     expect(game.state.armies.get(army)!.state).toBe("return");
   });
+
+  test("đang đuổi thì bị chặn đánh, mục tiêu về nhà trong lúc đó: thắng xong phải về, không đứng lại mãi", () => {
+    join(game, "a", "thieu_lam", 20, 20);
+    join(game, "b", "minh_giao", 50, 20, { troops: { swift1: 400 }, level: 6 });
+    join(game, "c", "hoa_son", 38, 24, { troops: { guard1: 200 }, level: 6 });
+    const target = gather("a", addNode(game, 23, 20));
+    const attack = (from: string, hero: "quy_tieu_that" | "lao_thiet", troops: object, id: string) =>
+      run(game, from, "army.send", { heroes: [hero], troops, target: { kind: "army", id }, mode: "attack" }).army;
+    const hunter = attack("b", "quy_tieu_that", { swift1: 400 }, target);
+    attack("c", "lao_thiet", { guard1: 200 }, hunter);
+    until(game, () => game.state.armies.get(hunter)!.state === "fight");
+    run(game, "a", "army.recall", { army: target });
+    until(game, () => !game.state.armies.has(target));
+    expect(game.state.armies.get(hunter)!.state).toBe("fight");
+    until(game, () => game.state.armies.get(hunter)!.fight === undefined);
+    const won = game.state.armies.get(hunter)!;
+    expect([won.state, count(won.troops) > 0]).toEqual(["return", true]);
+    until(game, () => !game.state.armies.has(hunter));
+  });
 });
 
 describe("do thám và cảnh báo", () => {
