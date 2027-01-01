@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Vector3 } from "three";
-import { type Box, chooseLabels } from "./label-layout.ts";
+import { type Box, chooseLabels, spreadLabels } from "./label-layout.ts";
 
 /** Nội dung một nhãn. `kind` chọn kiểu trong `labels.css`. */
 export type LabelSpec = {
@@ -34,6 +34,9 @@ type Live = {
   height: number;
   x: number;
   y: number;
+  /** Biển tên công trình: cái nào cũng phải thấy, đè nhau thì nhích ngang chừng `aside`. */
+  steady: boolean;
+  aside: number;
   /** Lần dựng gần nhất có nhãn này. */
   seen: number;
   shown: boolean;
@@ -96,6 +99,7 @@ export class LabelLayer {
     this.#fill(label, spec);
     label.seen = this.#turn;
     label.priority = spec.priority;
+    label.steady = spec.kind === "building";
     label.x = (point.x * 0.5 + 0.5) * this.#width;
     label.y = (0.5 - point.y * 0.5) * this.#height - (spec.lift ?? 0);
   }
@@ -132,7 +136,7 @@ export class LabelLayer {
     if (this.#dirty || now - this.#laidOutAt > LAYOUT_EVERY_MS) this.#layout(now);
     for (const label of this.#live.values()) {
       if (!label.shown) continue;
-      const at = `translate(${(label.x - label.width / 2).toFixed(1)}px,${(label.y - label.height).toFixed(1)}px)`;
+      const at = `translate(${(label.x + label.aside - label.width / 2).toFixed(1)}px,${(label.y - label.height).toFixed(1)}px)`;
       if (label.used !== at) label.root.style.transform = label.used = at;
     }
   }
@@ -159,6 +163,12 @@ export class LabelLayer {
       priority: l.priority,
       shown: l.shown,
     }));
+    const steady = boxes.filter((_, i) => list[i]!.steady);
+    const aside = spreadLabels(steady);
+    list.forEach((label, i) => {
+      label.aside = label.steady ? aside[steady.indexOf(boxes[i]!)]! : 0;
+      boxes[i]!.x += label.aside;
+    });
     const chosen = chooseLabels(boxes, this.limit);
     list.forEach((label, i) => {
       const on = chosen.has(i);
@@ -206,5 +216,5 @@ function create(): Live {
   const bar = part("i");
   const fill = part("u", bar);
   const time = part("em", bar);
-  return { root, note, badge, text, bar, fill, time, key: "", progress: "", width: 0, height: 0, x: 0, y: 0, seen: 0, shown: false, priority: 0, used: "" };
+  return { root, note, badge, text, bar, fill, time, key: "", progress: "", width: 0, height: 0, x: 0, y: 0, steady: false, aside: 0, seen: 0, shown: false, priority: 0, used: "" };
 }

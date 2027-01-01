@@ -4,7 +4,8 @@ const launchOptions = {
   // Máy có sẵn Chromium riêng thì trỏ tới bằng CHROMIUM_PATH.
   executablePath: process.env.CHROMIUM_PATH || undefined,
   // Máy chạy kiểm thử không có GPU nên vẽ WebGL bằng CPU.
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  // Ép nét chữ vào lưới điểm ảnh, như nhiều máy tính thật: chữ rộng hơn một chút, nhãn nào xếp sát quá là lộ ra ngay.
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--font-render-hinting=full"],
 };
 
 /** Bài không cần cả hai cỡ màn hình thì gắn một trong hai nhãn này. */

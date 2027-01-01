@@ -13,6 +13,11 @@ type Cell = { x: number; y: number };
 type Panel = "quests" | "activities" | "heroes" | "guild" | "bag" | "library" | "reports" | "ranking" | "settings";
 const inDrawer = new Set<Panel>(["bag", "library", "reports", "ranking", "settings"]);
 
+/**
+ * Máy của CI vẽ chậm. Bấm lại khi bảng chỉ mới sắp mở thì cú bấm sau lại đóng nó, nên ở đó đợi lâu hơn trước khi thử lại.
+ */
+const SLOW = process.env.CI ? 5 : 1;
+
 /** Một người chơi ngồi trước một trình duyệt. */
 export class Seat {
   readonly page: Page;
@@ -90,7 +95,7 @@ export class Seat {
     await expect(async () => {
       const box = (await label.boundingBox())!;
       await this.page.mouse.click(box.x + box.width / 2, box.y + box.height + 14);
-      await expect(this.tid(`building-${id}`)).toBeVisible({ timeout: 1_500 });
+      await expect(this.tid(`building-${id}`)).toBeVisible({ timeout: 1_500 * SLOW });
     }).toPass();
   }
 
@@ -152,7 +157,7 @@ export class Seat {
       // Đất cao thì vật hiện cao hơn ô của nó.
       for (const up of [0.7, 1.4, 0, 2]) {
         await this.page.mouse.click(spot.x, spot.y - up * this.#cell.width);
-        if (await this.tid(action).waitFor({ timeout: 700 }).then(() => true, () => false)) return;
+        if (await this.tid(action).waitFor({ timeout: 700 * SLOW }).then(() => true, () => false)) return;
       }
       throw new Error(`chạm vào ô ${cell.x}, ${cell.y} mà không thấy nút ${action}`);
     }).toPass();
@@ -169,7 +174,7 @@ export class Seat {
       await this.page.mouse.click(spot.x, spot.y);
       // Cảnh 3D báo ô mới sau vài khung hình. Đọc vội thì gặp số cũ, bù theo đó sẽ trôi đi chỗ khác.
       const moved = async () => JSON.stringify(await this.cellIn(panel)) !== JSON.stringify(before);
-      await expect.poll(moved, { timeout: 1_500 }).toBe(true).catch(() => {});
+      await expect.poll(moved, { timeout: 1_500 * SLOW }).toBe(true).catch(() => {});
       const got = await this.cellIn(panel);
       // Đất cao thấp làm điểm chạm lệch đi, lần sau bù lại. Lệch quá ba ô là đã đọc nhầm, làm lại từ đầu.
       const next = { x: spot.x + (cell.x - got.x) * this.#cell.width, y: spot.y + (cell.y - got.y) * this.#cell.height };

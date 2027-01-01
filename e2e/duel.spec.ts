@@ -22,6 +22,8 @@ test("luyện Cơ Quan, do thám thế của họ, chọn thế khắc, phá c�
     await player.click("act-scout");
     await expect.poll(() => player.armies.length).toBe(1);
     server.skipUntil(() => server.world.reports.list(player.id).length > 0, { what: "chim câu báo về" });
+    // Báo cáo tới trước khi chim câu về tổ, mà chim câu cũng là một đạo.
+    server.skipUntil(() => player.armies.length === 0, { what: "chim câu về tổ" });
     await expect(player.tid("selection")).toContainText("Thủ");
     await player.click("act-attack");
     await player.click("stance-attack");
