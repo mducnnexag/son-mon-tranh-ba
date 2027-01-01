@@ -1,7 +1,7 @@
 /** Trạng thái của giao diện: đang xem cảnh nào, chọn gì, mở bảng nào. Cảnh 3D và HTML nói chuyện với nhau qua đây. */
 import { signal } from "@preact/signals";
 import type { BuildingId, HeroId } from "@smtb/config";
-import type { Target } from "@smtb/protocol";
+import type { Survey, Target } from "@smtb/protocol";
 import type { PlacingKind, PlacingProblem } from "../render/map/placing.ts";
 
 /** `map`: bản đồ giang hồ. `home`: sơn môn của mình. */
@@ -26,7 +26,9 @@ export type Panel =
   /** Tìm đối thủ vừa sức để cướp. */
   | { kind: "find" }
   | { kind: "profile"; player: string }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  /** Ba câu hỏi về cảm giác khi chơi. */
+  | { kind: "survey"; round: Survey["round"] };
 export const panel = signal<Panel | null>(null);
 
 /** Nhờ cảnh 3D đưa camera tới một ô. Cảnh 3D xử lý xong thì đặt lại `null`. */

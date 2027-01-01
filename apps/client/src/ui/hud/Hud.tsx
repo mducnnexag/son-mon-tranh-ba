@@ -14,6 +14,7 @@ import { Minimap } from "./Minimap.tsx";
 import { Nav } from "./Nav.tsx";
 import { Queues } from "./Queues.tsx";
 import { States } from "./States.tsx";
+import { SurveyInvite } from "./SurveyInvite.tsx";
 import { TopBar } from "./TopBar.tsx";
 import "./hud.css";
 
@@ -45,6 +46,7 @@ export function Hud() {
       <div class="hud-left">
         <States />
         <QuestTracker />
+        <SurveyInvite />
         {onMap && <Craft />}
       </div>
       <Work withArmies={withArmies} />

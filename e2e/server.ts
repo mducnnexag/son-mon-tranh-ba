@@ -114,6 +114,11 @@ export class GameServer {
     this.#port = (this.#app.server.address() as AddressInfo).port;
   }
 
+  /** Ngắt kết nối của người này, như khi quản trị khóa tài khoản. */
+  signOut(player: string): void {
+    this.#gateway.signOut(player);
+  }
+
   async down(): Promise<void> {
     await this.world.stop();
     this.#gateway.close();

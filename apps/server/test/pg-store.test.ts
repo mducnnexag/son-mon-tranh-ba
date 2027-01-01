@@ -40,7 +40,7 @@ describe.skipIf(!adminUrl)("lưu trữ bằng PostgreSQL", () => {
     const other = await createDatabase("migrate");
     const [a, b] = [new PgStore(other.url, () => {}), new PgStore(other.url, () => {})];
     const applied = await Promise.all([a.migrate(), b.migrate()]);
-    expect(applied.map((list) => list.length).sort()).toEqual([0, 3]);
+    expect(applied.map((list) => list.length).sort()).toEqual([0, 4]);
     await Promise.all([a.close(), b.close()]);
     await other.drop();
   });

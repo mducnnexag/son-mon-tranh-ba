@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SectId } from "@smtb/config";
 import { sects } from "@smtb/text";
-import { inviteRequired, signIn, signUp } from "../../client.ts";
+import { bannedUntil, inviteRequired, signIn, signUp } from "../../client.ts";
 import { solo } from "../../solo.ts";
 import { text } from "../../i18n.ts";
 import { SessionError } from "../../net/session.ts";
@@ -29,6 +29,7 @@ const words = {
   recoverHint: "Mã khôi phục bạn đã cất lúc tạo nhân vật.",
   code: "Mã khôi phục",
   recover: "Vào sơn môn",
+  banned: (until: string) => `Tài khoản trên máy này đang bị khóa tới ${until}. Thấy nhầm thì hỏi người dựng game.`,
   expired: "Phiên đăng nhập đã hết. Dùng mã khôi phục để vào lại sơn môn của bạn.",
 };
 type Code = SessionError["code"] | "empty_name" | "short_code" | "empty_invite";
@@ -41,6 +42,7 @@ const errors: Record<Code, { at: "name" | "invite" | "code" | "form"; text: stri
   bad_invite: { at: "invite", text: "Mã mời không đúng hoặc đã dùng hết lượt." },
   short_code: { at: "code", text: "Mã còn thiếu. Mã đầy đủ có 20 chữ và số, chia thành 5 cụm." },
   bad_code: { at: "code", text: "Không có sơn môn nào khớp với mã này. Kiểm tra lại từng ký tự." },
+  banned: { at: "form", text: "Tài khoản này đang bị khóa." },
   world_full: { at: "form", text: "Giang hồ đã đủ người. Hãy quay lại khi có đợt mới." },
   too_many: { at: "form", text: "Bạn thử nhiều lần quá. Chờ vài phút rồi thử lại." },
   offline: { at: "form", text: "Chưa nối được với máy chủ. Kiểm tra mạng rồi thử lại." },
@@ -143,6 +145,11 @@ export function Welcome() {
         data-testid="welcome"
         data-step={step}
       >
+        {bannedUntil.value !== null && (
+          <p class="w-banned" role="alert" data-testid="banned">
+            {words.banned(new Date(bannedUntil.value).toLocaleString("vi", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "long" }))}
+          </p>
+        )}
         {step === "sect" && <SectPicker value={sect} onChange={setSect} />}
         {step === "name" && (
           <div class="w-fields">

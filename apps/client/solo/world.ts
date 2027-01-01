@@ -4,11 +4,12 @@
  */
 import { world as config } from "@smtb/config";
 import { CloseCode, type HttpError, type SessionInfo } from "@smtb/protocol";
-import { registerSchema } from "@smtb/protocol/schema";
+import { registerSchema, surveySchema } from "@smtb/protocol/schema";
 import { Game, GameError, newWorld, rankingRows } from "@smtb/sim";
 import { Gateway } from "../../server/src/gateway.ts";
 import { Rankings } from "../../server/src/ranking.ts";
 import { shortId } from "../../server/src/reports.ts";
+import { surveyRow } from "../../server/src/survey.ts";
 import { type AnalyticsRow, fullBatch, SAVE_VERSION, type SaveBatch, type SavedWorld, type Table } from "../../server/src/store.ts";
 import { GameWorld, type Log } from "../../server/src/world.ts";
 import type { Solo } from "../src/solo.ts";
@@ -177,6 +178,13 @@ export async function openWorld(disk: Disk): Promise<LocalServer> {
       case "/api/metrics":
         meta.device = body as Meta["device"];
         return json(null);
+      case "/api/survey": {
+        const input = surveySchema.safeParse(body);
+        if (!input.success || !meta.player) return json({ error: "bad_input" }, 400);
+        // Ghi thẳng, không đợi lần lưu kế tiếp: người chơi sắp bấm chép nhật ký ngay sau đây.
+        diary.push({ at: game.now, played: meta.played, name: "survey", data: surveyRow(input.data) });
+        return json(null);
+      }
       case "/api/register": {
         const input = registerSchema.safeParse(body);
         if (!input.success) return json({ error: "bad_input" }, 400);

@@ -1,5 +1,5 @@
 import type { ArmyView, CommandArgs, CommandName, PlayerView } from "@smtb/protocol";
-import type { SectId } from "@smtb/config";
+import type { Reward, SectId } from "@smtb/config";
 import { GameError, type Army, type GameApi, type GameOutput, type GameState, type Guild, type Player, type WorldObject } from "@smtb/sim";
 
 const empty = (): GameOutput => ({
@@ -49,6 +49,11 @@ export class FakeGame implements GameApi {
       guilds: index(state.guilds),
       rallies: index(state.rallies),
     };
+  }
+
+  give(player: string, reward: Reward): Reward {
+    this.executed.push({ player, name: "give", args: reward });
+    return reward;
   }
 
   get now(): number {

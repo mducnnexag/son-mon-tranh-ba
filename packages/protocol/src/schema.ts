@@ -1,5 +1,6 @@
 import { HEROES, BUILDINGS, ITEMS, SECTS, SLOTS, STANCES, STRUCTURES, TECHNIQUES, TROOPS, chat, guild } from "@smtb/config";
 import { z } from "zod";
+import { SURVEY_ISSUES, SURVEY_ROUNDS, type Survey } from "./index.ts";
 
 /**
  * Schema cho mọi tin từ trình duyệt. Chỉ máy chủ nạp file này; trình duyệt chỉ dùng các kiểu suy ra từ đây.
@@ -174,3 +175,11 @@ export const registerSchema = z.strictObject({
 });
 /** POST /api/recover: vào lại bằng mã khôi phục. */
 export const recoverSchema = z.strictObject({ code: z.string().trim().min(8).max(64) });
+/** POST /api/survey: người chơi thấy game thế nào. */
+export const surveySchema = z.strictObject({
+  round: z.enum(SURVEY_ROUNDS),
+  fun: z.number().int().min(1).max(5),
+  again: z.enum(["yes", "maybe", "no"]),
+  issues: z.array(z.enum(SURVEY_ISSUES)).max(SURVEY_ISSUES.length).refine((list) => new Set(list).size === list.length),
+  note: text(0, 500),
+}) satisfies z.ZodType<Survey>;

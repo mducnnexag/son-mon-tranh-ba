@@ -51,5 +51,10 @@ export function confirmRecoverySaved(): void {
   recovery.value = { code: null, saved: true };
   write("recovery", null);
 }
+/** Người này đã chơi bao lâu trên máy này và đã được hỏi những lần nào, để chỉ mời trả lời khảo sát đúng lúc. */
+export type SurveyLog = { player: string; firstAt: number; seconds: number; asked: string[] };
+export const savedSurveyLog = (): SurveyLog | null => read("survey");
+export const saveSurveyLog = (log: SurveyLog): void => write("survey", log);
+
 /** Mở lại hộp thoại mã khôi phục. */
 export const showRecovery = signal(false);

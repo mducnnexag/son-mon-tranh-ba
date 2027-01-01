@@ -45,6 +45,8 @@ export type SaveBatch = {
 export type SavedWorld = { state: GameState; reports: StoredReport[]; chat: StoredChat[] };
 
 export type Account = { playerId: string; name: string; sect: SectId };
+/** `null` hoặc đã qua là không bị khóa. */
+export type Ban = { bannedUntil: Date | null };
 export type NewAccount = Account & { nameKey: string; recoveryHash: Buffer; sessionHash: Buffer; sessionExpiresAt: Date };
 export type AdminAction = { action: string; args: Record<string, unknown>; ageMs: number };
 
@@ -62,10 +64,10 @@ export interface Store {
    */
   createAccount(account: NewAccount, invite: string | null, place: () => void): Promise<"ok" | "bad_invite" | "name_taken">;
   listAccounts(): Promise<(Account & { mutedUntil: Date | null })[]>;
-  findByRecovery(hash: Buffer): Promise<Account | null>;
+  findByRecovery(hash: Buffer): Promise<(Account & Ban) | null>;
   addSession(hash: Buffer, playerId: string, expiresAt: Date): Promise<void>;
-  /** Phiên còn hạn. Đồng thời ghi nhận lần cuối thấy người chơi. */
-  findSession(hash: Buffer): Promise<(Account & { expiresAt: Date }) | null>;
+  /** Phiên còn hạn, kể cả của tài khoản đang bị khóa. Đồng thời ghi nhận lần cuối thấy người chơi. */
+  findSession(hash: Buffer): Promise<(Account & Ban & { expiresAt: Date }) | null>;
   extendSession(hash: Buffer, expiresAt: Date): Promise<void>;
   deleteSession(hash: Buffer): Promise<void>;
   /** Lấy các việc quản trị đang chờ. Mỗi việc chỉ trả về một lần. */
@@ -81,6 +83,8 @@ export class MemoryStore implements Store {
   #sessions = new Map<string, { playerId: string; expiresAt: Date }>();
   /** Mã mời và số lượt còn lại. */
   readonly invites = new Map<string, number>();
+  /** Người bị khóa và hạn khóa. */
+  readonly bans = new Map<string, Date>();
   readonly analytics: AnalyticsRow[] = [];
   readonly adminActions: AdminAction[] = [];
 
@@ -137,8 +141,9 @@ export class MemoryStore implements Store {
     return [...this.#accounts.values()].map((a) => ({ ...a, mutedUntil: null }));
   }
 
-  async findByRecovery(hash: Buffer): Promise<Account | null> {
-    return [...this.#accounts.values()].find((a) => a.recoveryHash.equals(hash)) ?? null;
+  async findByRecovery(hash: Buffer): Promise<(Account & Ban) | null> {
+    const account = [...this.#accounts.values()].find((a) => a.recoveryHash.equals(hash));
+    return account ? { ...account, bannedUntil: this.bans.get(account.playerId) ?? null } : null;
   }
 
   async addSession(hash: Buffer, playerId: string, expiresAt: Date): Promise<void> {
@@ -148,7 +153,7 @@ export class MemoryStore implements Store {
   async findSession(hash: Buffer) {
     const session = this.#sessions.get(hash.toString("hex"));
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
-    return { ...this.#accounts.get(session.playerId)!, expiresAt: session.expiresAt };
+    return { ...this.#accounts.get(session.playerId)!, bannedUntil: this.bans.get(session.playerId) ?? null, expiresAt: session.expiresAt };
   }
 
   async extendSession(hash: Buffer, expiresAt: Date): Promise<void> {

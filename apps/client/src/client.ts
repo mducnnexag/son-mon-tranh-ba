@@ -11,7 +11,11 @@ socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
 const connection = new Connection(socketUrl.href, {
   onStatus: (next) => {
     status.value = next;
-    if (next === "unauthorized") phase.value = "guest";
+    if (next === "unauthorized") {
+      phase.value = "guest";
+      // Hỏi xem vì sao bị mời ra: hết phiên, hay tài khoản bị khóa.
+      void account.getSession().then((info) => (bannedUntil.value = info.bannedUntil ?? null), () => undefined);
+    }
   },
   onMessage: (message) => {
     apply(message);
@@ -30,6 +34,8 @@ let account: Account = {
 };
 
 export const inviteRequired = signal(false);
+/** Tài khoản trên máy này đang bị khóa tới lúc đó, giờ thật. */
+export const bannedUntil = signal<number | null>(null);
 
 /** Tạo nhân vật rồi vào game luôn. Ném `SessionError`. */
 export async function signUp(input: Parameters<typeof session.register>[0]): Promise<void> {
@@ -68,6 +74,7 @@ export async function boot(): Promise<void> {
     try {
       const info = await account.getSession();
       inviteRequired.value = info.inviteRequired;
+      bannedUntil.value = info.bannedUntil ?? null;
       if (info.player) account.enter();
       else phase.value = "guest";
       return;

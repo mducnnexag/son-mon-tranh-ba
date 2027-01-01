@@ -77,9 +77,11 @@ Trang tải lần đầu khoảng 680 KB sau nén, gồm cả phông chữ, mode
 
 **WebKit** (nhân của Safari, bản 2.52 trên Linux): lập môn phái, xây, luyện, xuất quân và thắng trận đầu chạy trọn ở cỡ điện thoại và máy tính, không có lỗi nào. Đây chưa phải Safari trên iPhone: chữ, âm thanh, card đồ họa và thanh địa chỉ vẫn phải xem trên máy thật.
 
+**Firefox** 162 thật: cùng lượt chơi ấy chạy trọn ở hai cỡ màn hình, không có lỗi nào. Firefox không gộp được nhiều hình vào một lượt vẽ nên tốn hơn: 40 lượt ở bản đồ thay vì 26, vẫn xa mức 250.
+
 **Âm thanh** (kết xuất 40 giây mỗi loại rồi đo bằng ffmpeg): nhạc nền −28 LUFS, nhạc trận −23 LUFS, trận đông nhất −16 LUFS với đỉnh −1,8 dB, không vỡ tiếng. Nghe có hay không thì phải nghe bằng tai.
 
-**Chưa đo:** khung hình và bộ nhớ trên điện thoại thật, Firefox.
+**Chưa đo:** khung hình và bộ nhớ trên điện thoại thật.
 
 ## 4. Luật chơi bản thử
 
@@ -487,7 +489,7 @@ packages/
   protocol/   kiểu tin nhắn và schema zod
   config/     bảng số cân bằng và nội dung nhiệm vụ, hoạt động
   text/       tên, mô tả và cốt truyện tiếng Việt
-tools/        người chơi giả để thử tải, kiểm tra model, chạy thử trên WebKit
+tools/        người chơi giả để thử tải, kiểm tra model, chạy thử trên WebKit và Firefox
 docs/
 ```
 
@@ -657,6 +659,7 @@ Nhân vật, công trình và ma đầu là **mid-poly**, bo mượt ở mặt, 
 - **Không gửi thứ không được thấy:** quân số và đích đến của địch chỉ có sau khi do thám. Người bị nhắm tới nhận cảnh báo kèm giờ tới.
 - **Giới hạn tần suất:** 10 lệnh mỗi giây cho mỗi kết nối, mỗi tài khoản một kết nối. Vượt nhiều lần thì ngắt.
 - **Đăng nhập bản thử:** mã mời và tên hiển thị, kèm một mã khôi phục. Không thu email hay số điện thoại. Phiên đăng nhập là cookie `HttpOnly`, kết nối WebSocket phải đúng tên miền.
+- **Khóa tài khoản:** phiên cũ và mã khôi phục đều không vào được, màn hình chào nói rõ khóa tới bao giờ. Sơn môn vẫn ở trên bản đồ như người vắng mặt.
 - **Chat:** hiển thị dạng chữ thuần, không nhận HTML.
 - **Repo đang công khai:** không đưa khóa, mật khẩu hay file `.env` lên. Ai cũng đọc được công thức và tỷ lệ, nên chống gian lận phải dựa vào máy chủ, không dựa vào việc giấu mã.
 
@@ -682,7 +685,7 @@ Ghi sự kiện vào bảng `analytics`, chỉ gắn mã người chơi, không 
 
 | Câu hỏi | Cách đo |
 | --- | --- |
-| Vòng chơi chính có vui không? | Khảo sát cuối đợt: có muốn chơi tiếp không. Số lần cướp mỗi người mỗi ngày |
+| Vòng chơi chính có vui không? | Khảo sát trong game: điểm vui 1–5, có muốn chơi tiếp không, chỗ nào khó chịu. Số lần cướp mỗi người mỗi ngày |
 | Người chơi có tới được phần học chiêu không? | Giờ nhận mảnh đầu tiên, giờ tham ngộ đầu tiên |
 | Bị cướp có làm người ta bỏ game không? | Tỷ lệ không quay lại trong 24 giờ sau lần bị cướp đầu tiên, so với người chưa bị cướp |
 | Tám phái, bốn nhánh có cân bằng không? | Tỷ lệ thắng khi lực chiến hai bên chênh dưới 10% |
@@ -690,12 +693,16 @@ Ghi sự kiện vào bảng `analytics`, chỉ gắn mã người chơi, không 
 | Người mới vướng ở đâu? | Bước hướng dẫn cuối cùng trước khi thoát |
 | Máy có chạy nổi không? | fps trung vị, thời gian tải, số lần mất kết nối theo loại máy |
 
+`admin.ts report` trả lời cả bảy câu từ bảng này. Trận đánh sơn tặc không tính vào cân bằng, phái hay nhánh có dưới 30 trận thì ghi rõ là chưa tin được.
+
+**Khảo sát.** Ba câu hỏi, chừng 20 giây. Mời bằng một dòng nhỏ dưới dải nhiệm vụ sau 30 phút chơi, rồi một lần nữa khi sắp hết ba ngày; gạt đi thì không mời lại lượt đó. Lúc nào cũng tự mở được trong phần Cài đặt. Không chọn sẵn câu nào để khỏi dắt người trả lời. Lời tự viết chỉ vào bảng `analytics`, không hiện cho người chơi khác. Ở bản chơi một mình, câu trả lời nằm trong nhật ký chơi.
+
 ## 12. Triển khai
 
 - Một máy ảo đặt gần Việt Nam (ví dụ Singapore), chạy Docker Compose gồm Caddy (HTTPS và file tĩnh), máy chủ game và PostgreSQL.
 - Hai môi trường: thử nội bộ và đợt thử 20 người.
 - Cập nhật máy chủ: báo trước trong game, dừng giờ thế giới, ghi lần cuối, khởi động lại. Mục tiêu gián đoạn dưới 1 phút.
-- Công cụ quản trị chạy bằng dòng lệnh: tạo mã mời, cấm chat, khóa tài khoản, tặng tài nguyên, dựng lại thế giới. Mọi thao tác ghi vào `admin_actions`.
+- Công cụ quản trị chạy bằng dòng lệnh: tạo mã mời, cấm chat, khóa tài khoản, tặng tài nguyên, đọc số liệu, dựng lại thế giới. Mọi thao tác ghi vào `admin_actions`.
 - Cảnh báo khi: nhịp mô phỏng quá 200 ms, ghi dữ liệu lỗi, máy chủ tắt.
 
 ## 13. Các mốc

@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@smtb/protocol";
 import { afterEach, expect, test } from "vitest";
-import { TestServer } from "./helpers.ts";
+import { TestClient, TestServer } from "./helpers.ts";
 
 let server: TestServer;
 afterEach(() => server.stop());
@@ -141,4 +141,36 @@ test("số liệu máy của người chơi chỉ nhận khi đã đăng nhập 
   expect((await server.request("/api/metrics", { fps: 29.7, loadMs: 900 }, { cookie, "user-agent": "Android Mobile" })).status).toBe(204);
   await server.world.stop();
   expect(server.store.analytics.at(-1)).toMatchObject({ name: "device", data: { fps: 30, loadMs: 900, phone: true } });
+});
+
+test("khảo sát: phải đang đăng nhập, đúng mẫu, và chỉ vào bảng đo lường", async () => {
+  server = await TestServer.start();
+  const { id, cookie } = await server.register("Lâm Phong");
+  const answer = { round: "early", fun: 2, again: "maybe", issues: ["waiting", "lost"], note: " Chờ lâu\n\u001b[31mquá " };
+  const send = (body: unknown, headers: Record<string, string> = { cookie }) => server.request("/api/survey", body, headers).then((r) => r.status);
+  expect(await send(answer, {})).toBe(400);
+  for (const wrong of [{ ...answer, fun: 6 }, { ...answer, fun: 1.5 }, { ...answer, issues: ["waiting", "waiting"] }, { ...answer, issues: ["khác"] }, { ...answer, note: "a".repeat(501) }, { ...answer, player: "p-khac" }]) expect(await send(wrong)).toBe(400);
+  expect(await send(answer)).toBe(204);
+  for (let i = 0; i < 4; i++) expect(await send(answer)).toBe(204);
+  expect(await send(answer)).toBe(429);
+  await server.world.stop();
+  expect(server.store.analytics.filter((row) => row.name === "survey")).toHaveLength(5);
+  expect(server.store.analytics.find((row) => row.name === "survey")).toMatchObject({ player: id, data: { round: "early", fun: 2, again: "maybe", issues: "waiting,lost", note: "Chờ lâu [31mquá" } });
+});
+
+test("tài khoản bị khóa: phiên cũ và mã khôi phục đều không vào được, hết hạn thì vào lại", async () => {
+  server = await TestServer.start();
+  const { id, cookie, info } = await server.register("Lâm Phong");
+  const until = Date.now() + 60_000;
+  server.store.bans.set(id, new Date(until));
+  expect(await (await server.request("/api/session", undefined, { cookie })).json()).toEqual({ player: null, inviteRequired: false, bannedUntil: until });
+  expect(await error(await server.request("/api/recover", { code: info.recoveryCode }))).toEqual([403, "banned"]);
+  expect((await server.request("/api/survey", { round: "free", fun: 1, again: "no", issues: [], note: "" }, { cookie })).status).toBe(400);
+  const barred = new TestClient(server.port, { headers: { cookie } });
+  await barred.opened;
+  barred.hello();
+  expect(await barred.closed).toBe(4005);
+  server.store.bans.set(id, new Date(Date.now() - 1));
+  expect(await (await server.request("/api/session", undefined, { cookie })).json()).toMatchObject({ player: { id } });
+  expect((await server.request("/api/recover", { code: info.recoveryCode })).status).toBe(200);
 });

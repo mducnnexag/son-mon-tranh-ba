@@ -331,3 +331,13 @@
   color: var(--ink-2);
   text-align: center;
 }
+
+.w-banned {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  font-weight: 600;
+  color: var(--paper);
+  background: var(--son-dark);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}

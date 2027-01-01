@@ -10,6 +10,7 @@
     "@smtb/config": "*",
     "@smtb/protocol": "*",
     "@smtb/sim": "*",
+    "@smtb/text": "*",
     "fastify": "5.12.10",
     "pg": "8.23.1",
     "ws": "8.23.4"

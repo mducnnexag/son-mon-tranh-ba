@@ -47,7 +47,7 @@ const accounts = new Accounts(store, world, env.inviteCodes);
 await accounts.restore();
 const rankings = new Rankings(game, (board) => rankingRows(game, board));
 const gateway = new WsGateway(app.server, world, rankings, app.log, (request) => accounts.find(sessionToken(request)));
-const admin = new AdminQueue(store, world, gateway, app.log);
+const admin = new AdminQueue(store, world, gateway, app.log, () => void shutdown("quản trị"));
 
 registerHttp(app, {
   accounts,

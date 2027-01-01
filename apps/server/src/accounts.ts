@@ -3,7 +3,7 @@ import type { SectId } from "@smtb/config";
 import type { HttpError, SessionInfo } from "@smtb/protocol";
 import { GameError } from "@smtb/sim";
 import { shortId } from "./reports.ts";
-import type { Account, Store } from "./store.ts";
+import type { Account, Ban, Store } from "./store.ts";
 import type { GameWorld } from "./world.ts";
 
 export type SessionPlayer = { id: string; /** Bản băm của mã phiên. */ key: string };
@@ -36,6 +36,8 @@ export const cleanInvite = (code: string): string => code.trim().toUpperCase();
 const tidyName = (name: string): string => name.normalize("NFC").trim().replace(/ +/g, " ");
 export const nameKey = (name: string): string => tidyName(name).normalize("NFKC").toLocaleLowerCase("vi");
 
+const isBanned = ({ bannedUntil }: Ban): boolean => bannedUntil !== null && bannedUntil.getTime() > Date.now();
+
 type Entered = { token: string; info: SessionInfo };
 
 export class Accounts {
@@ -49,12 +51,12 @@ export class Accounts {
     this.#invites = new Set(inviteCodes.map(cleanInvite));
   }
 
-  /** Người chơi của một mã phiên, `null` nếu phiên không còn hiệu lực. */
+  /** Người chơi của một mã phiên, `null` nếu phiên không còn hiệu lực hoặc tài khoản đang bị khóa. */
   async find(token: string | null): Promise<SessionPlayer | null> {
     if (token === null) return null;
     const hash = sha256(token);
     const session = await this.#store.findSession(hash);
-    return session && { id: session.playerId, key: hash.toString("hex") };
+    return session && !isBanned(session) ? { id: session.playerId, key: hash.toString("hex") } : null;
   }
 
   /** `extended` là `true` khi phiên vừa được gia hạn, lúc đó cookie cũng phải gửi lại. */
@@ -64,6 +66,7 @@ export class Accounts {
     if (!session) return { info: await this.#info(null), extended: false };
     const extended = session.expiresAt.getTime() < Date.now() + SESSION_MS - EXTEND_AFTER_MS;
     if (extended) await this.#store.extendSession(hash, expiry());
+    if (isBanned(session)) return { info: { ...(await this.#info(null)), bannedUntil: session.bannedUntil!.getTime() }, extended };
     return { info: await this.#info(session), extended };
   }
 
@@ -103,6 +106,7 @@ export class Accounts {
   async recover(code: string): Promise<Entered | HttpError["error"]> {
     const account = await this.#store.findByRecovery(hashRecoveryCode(code));
     if (!account) return "bad_code";
+    if (isBanned(account)) return "banned";
     const token = newToken();
     await this.#store.addSession(sha256(token), account.playerId, expiry());
     this.#world.track(account.playerId, "recover");

@@ -48,6 +48,15 @@ test("bản chơi một mình: lập phái, tua giờ, chép nhật ký, tải l
   // Khung này không cho chép, nên nhật ký phải hiện ra để tự chọn.
   await expect(game.locator(".solo-diary")).toHaveValue(/tua 60 phút, giờ giang hồ 1:[\s\S]*register hoa_son/);
 
+  // Góp ý nằm ngay trong nhật ký, vì bản này không tự gửi gì đi.
+  await game.getByTestId("open-survey").click();
+  await game.getByTestId("survey-4").click();
+  await game.getByTestId("survey-yes").click();
+  await game.getByTestId("survey-send").click();
+  await game.getByTestId("survey-thanks").getByTestId("copy-diary").click();
+  await expect(game.locator(".solo-diary")).toHaveValue(/survey free 4 yes/);
+  await game.getByTestId("survey-close").click();
+
   // Chờ một nhịp ghi.
   await page.waitForTimeout(1_500);
   await page.reload();

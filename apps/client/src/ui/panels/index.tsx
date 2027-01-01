@@ -6,6 +6,7 @@ import { FindPanel } from "./FindPanel.tsx";
 import { HeroesPanel } from "./HeroesPanel.tsx";
 import { LibraryPanel } from "./LibraryPanel.tsx";
 import { SettingsPanel } from "./SettingsPanel.tsx";
+import { SurveyPanel } from "./SurveyPanel.tsx";
 import "./panels.css";
 
 /** Các bảng của phần chính. Bảng nhiệm vụ, hoạt động và xã hội nằm ở `activities/` và `social/`. */
@@ -26,6 +27,8 @@ export function Panels() {
       return <BagPanel />;
     case "settings":
       return <SettingsPanel />;
+    case "survey":
+      return <SurveyPanel round={open.round} />;
     default:
       return null;
   }

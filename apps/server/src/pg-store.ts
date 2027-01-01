@@ -7,6 +7,7 @@ import {
   SaveVersionError,
   type Account,
   type AdminAction,
+  type Ban,
   type NewAccount,
   type SaveBatch,
   type SavedWorld,
@@ -161,9 +162,9 @@ export class PgStore implements Store {
     return rows;
   }
 
-  async findByRecovery(hash: Buffer): Promise<Account | null> {
-    const { rows } = await this.pool.query<Account>(
-      `SELECT player_id AS "playerId", name, sect FROM accounts WHERE recovery_hash = $1`,
+  async findByRecovery(hash: Buffer): Promise<(Account & Ban) | null> {
+    const { rows } = await this.pool.query<Account & Ban>(
+      `SELECT player_id AS "playerId", name, sect, banned_until AS "bannedUntil" FROM accounts WHERE recovery_hash = $1`,
       [hash],
     );
     return rows[0] ?? null;
@@ -174,10 +175,10 @@ export class PgStore implements Store {
   }
 
   async findSession(hash: Buffer) {
-    const { rows } = await this.pool.query<Account & { expiresAt: Date }>(
+    const { rows } = await this.pool.query<Account & Ban & { expiresAt: Date }>(
       `UPDATE accounts SET last_seen_at = now() FROM sessions
        WHERE sessions.token_hash = $1 AND sessions.expires_at > now() AND accounts.player_id = sessions.player_id
-       RETURNING accounts.player_id AS "playerId", name, sect, expires_at AS "expiresAt"`,
+       RETURNING accounts.player_id AS "playerId", name, sect, banned_until AS "bannedUntil", expires_at AS "expiresAt"`,
       [hash],
     );
     return rows[0] ?? null;

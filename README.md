@@ -43,7 +43,7 @@ Thư mục `apps/client/dist-solo` là một trang tĩnh, đặt ở đâu cũng
 | `node packages/sim/balance/run.ts` | Tỷ lệ thắng của tám phái và bốn nhánh đệ tử |
 | `node packages/sim/balance/pacing.ts 3` | Nhịp chơi ba ngày đầu. Thêm `--crowd 100` để thử 100 người chung một thế giới |
 | `node tools/bots.ts --count 100 --minutes 1` | Thử tải. Bật máy chủ với `RELAX_LIMITS=1` trước, và đừng bật biến này trên máy thật |
-| `node tools/webkit-check/run.ts` | Người mới chơi tới trận đầu trên WebKit, nhân của Safari. Cần Linux có `webkit2gtk-driver` và `xvfb` |
+| `node tools/browser-check/run.ts webkit` | Người mới chơi tới trận đầu trên WebKit, nhân của Safari. Đổi thành `firefox` để thử Firefox. Cách cài ghi ở đầu file |
 | [`tools/model-check`](tools/model-check/README.md) | Đo model 3D bằng OpenCV |
 
 ## Triển khai
@@ -78,6 +78,10 @@ docker compose -f deploy/compose.yaml exec server node apps/server/src/admin.ts 
 | `players` | Liệt kê người chơi |
 | `recovery <người chơi>` | Cấp lại mã khôi phục cho người bị mất |
 | `mute <người chơi> <phút>` | Cấm chat |
+| `ban <người chơi> <ngày>` | Khóa tài khoản và ngắt kết nối, `0` là mở khóa |
+| `gift <người chơi hoặc all> <thứ> <số> ["lời"]` | Tặng tài nguyên, vật phẩm. Gõ `gift` để xem danh sách |
+| `report [--hours 72]` | Đọc số liệu: có vui không, vướng ở đâu, tám phái cân bằng chưa, máy chạy nổi không |
+| `reset --yes` | Dựng lại thế giới, **xóa mọi sơn môn**, giữ tài khoản và mã mời |
 | `say "<lời nhắn>"` | Báo cho mọi người đang chơi |
 
 ## Cấu trúc
@@ -89,7 +93,7 @@ packages/sim      Luật chơi thuần, dùng chung hai phía
 packages/protocol Tin nhắn giữa trình duyệt và máy chủ
 packages/config   Các con số cân bằng
 packages/text     Lời văn: cốt truyện, nhiệm vụ, tên gọi
-tools             Bot thử tải, kiểm tra model, chạy thử trên WebKit
+tools             Bot thử tải, kiểm tra model, chạy thử trên Safari và Firefox
 e2e               Kiểm thử bằng trình duyệt
 deploy            Docker và Caddy
 ```

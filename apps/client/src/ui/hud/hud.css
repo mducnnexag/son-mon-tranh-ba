@@ -912,3 +912,46 @@
   }
 
 }
+
+/* Lời mời trả lời khảo sát, dưới dải nhiệm vụ. */
+.survey-invite {
+  display: flex;
+  width: 100%;
+  margin-top: -3px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  pointer-events: auto;
+  animation: toast-in 180ms ease-out;
+}
+.survey-invite button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 4px 12px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.survey-invite button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.survey-invite button:last-child {
+  justify-content: center;
+  width: var(--tap);
+  padding: 0;
+  border-left: 1px dashed #2a232040;
+}
+.survey-invite span {
+  display: grid;
+  line-height: 1.25;
+}
+.survey-invite small {
+  color: var(--ink-2);
+}

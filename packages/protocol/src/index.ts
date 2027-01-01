@@ -178,5 +178,21 @@ export type SessionInfo = {
   recoveryCode?: string;
   /** Máy chủ có đòi mã mời không. */
   inviteRequired: boolean;
+  /** Tài khoản của phiên này đang bị khóa tới lúc đó, giờ thật. Khi ấy `player` là `null`. */
+  bannedUntil?: number;
 };
-export type HttpError = { error: "bad_input" | "bad_invite" | "name_taken" | "bad_code" | "world_full" | "too_many" };
+export type HttpError = { error: "bad_input" | "bad_invite" | "name_taken" | "bad_code" | "banned" | "world_full" | "too_many" };
+
+/** Hỏi sau nửa giờ chơi, sau ba ngày, hoặc người chơi tự mở trong phần Cài đặt. */
+export const SURVEY_ROUNDS = ["early", "late", "free"] as const;
+/** Chỗ làm người chơi khó chịu. Lời văn nằm ở trình duyệt. */
+export const SURVEY_ISSUES = ["waiting", "lost", "words", "controls", "lag", "battle", "alone", "raided"] as const;
+/** Câu trả lời khảo sát, gửi tới POST /api/survey. */
+export type Survey = {
+  round: (typeof SURVEY_ROUNDS)[number];
+  /** 1 là chán lắm, 5 là rất vui. */
+  fun: number;
+  again: "yes" | "maybe" | "no";
+  issues: (typeof SURVEY_ISSUES)[number][];
+  note: string;
+};

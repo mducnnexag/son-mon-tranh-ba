@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { signOut } from "../../client.ts";
 import { solo, type Solo } from "../../solo.ts";
 import { me } from "../../state/game.ts";
-import { settings, showStats } from "../../state/ui.ts";
+import { panel, settings, showStats } from "../../state/ui.ts";
 import { Button, confirm, Icon, Sheet, toast, type IconName } from "../kit/index.tsx";
 import { recovery, showRecovery } from "../prefs.ts";
 
@@ -33,6 +33,9 @@ const words = {
     yes: "Rời đi",
   },
   failed: "Chưa rời được. Kiểm tra mạng rồi thử lại.",
+  survey: "Góp ý",
+  surveyHint: "Ba câu hỏi, chừng 20 giây. Nói thẳng giúp bọn mình",
+  write: "Viết",
   player: (name: string) => `Đang chơi với danh hiệu ${name}`,
   solo: {
     title: "Bản chơi thử một mình",
@@ -50,6 +53,7 @@ const words = {
     diary: "Nhật ký chơi",
     diaryHint: "Chơi tới đâu, máy chạy ra sao. Chép rồi gửi cho người làm game",
     copy: "Chép",
+    copyDiary: "Chép nhật ký",
     copied: "Đã chép nhật ký",
     restart: "Chơi lại từ đầu",
     restartHint: "Xóa sơn môn này, chọn phái khác",
@@ -95,11 +99,36 @@ function Fullscreen() {
   );
 }
 
+/** Chép nhật ký chơi. Trình duyệt không cho chép thì hiện ra để tự chọn. */
+export function CopyDiary({ diary, big }: { diary: () => string; big?: boolean }) {
+  const text = words.solo;
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <>
+      <Button
+        kind="gold"
+        {...(big && { big, icon: "copy" as const })}
+        onClick={async () => {
+          const all = diary();
+          try {
+            await navigator.clipboard.writeText(all);
+            toast(text.copied, { icon: "check" });
+          } catch {
+            setShown(all);
+          }
+        }}
+        testid="copy-diary"
+      >
+        {big ? text.copyDiary : text.copy}
+      </Button>
+      {shown && <textarea class="solo-diary" readOnly value={shown} aria-label={text.diary} onFocus={(event) => event.currentTarget.select()} />}
+    </>
+  );
+}
+
 function SoloRows({ kept, skip, diary, restart }: Solo) {
   const text = words.solo;
   const [busy, setBusy] = useState(false);
-  /** Trình duyệt không cho chép thì hiện ra để tự chọn. */
-  const [shown, setShown] = useState<string | null>(null);
   return (
     <>
       <div class="setting" data-testid="solo">
@@ -129,23 +158,8 @@ function SoloRows({ kept, skip, diary, restart }: Solo) {
         </div>
       </Row>
       <Row icon="copy" tone="var(--dong)" title={text.diary} hint={text.diaryHint}>
-        <Button
-          kind="gold"
-          onClick={async () => {
-            const all = diary();
-            try {
-              await navigator.clipboard.writeText(all);
-              toast(text.copied, { icon: "check" });
-            } catch {
-              setShown(all);
-            }
-          }}
-          testid="copy-diary"
-        >
-          {text.copy}
-        </Button>
+        <CopyDiary diary={diary} />
       </Row>
-      {shown && <textarea class="solo-diary" readOnly value={shown} aria-label={text.diary} onFocus={(event) => event.currentTarget.select()} />}
       <Row icon="power" tone="var(--cham)" title={text.stats} hint={text.statsHint}>
         <Switch on={showStats.value} label={text.stats} onChange={(on) => (showStats.value = on)} testid="stats" />
       </Row>
@@ -216,6 +230,11 @@ export function SettingsPanel() {
           <Switch on={calm} label={words.calm} onChange={(on) => set({ calm: on })} testid="calm" />
         </Row>
         <Fullscreen />
+        <Row icon="chat" tone="var(--son)" title={words.survey} hint={words.surveyHint}>
+          <Button onClick={() => (panel.value = { kind: "survey", round: "free" })} testid="open-survey">
+            {words.write}
+          </Button>
+        </Row>
         {solo.value ? <SoloRows {...solo.value} /> : <AccountRows />}
       </div>
     </Sheet>

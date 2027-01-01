@@ -1,17 +1,46 @@
 /**
- * Chơi thử trên WebKit, nhân trình duyệt của Safari: `npm run build && node tools/webkit-check/run.ts [thư mục ảnh]`.
+ * Chơi thử trên trình duyệt ngoài Chrome: `npm run build && node tools/browser-check/run.ts <webkit | firefox> [thư mục ảnh]`.
  *
- * Cần Linux có `webkit2gtk-driver` và `xvfb` (Ubuntu: `apt-get install webkit2gtk-driver xvfb`). Bản này không phải Safari thật:
- * cùng bộ dựng trang và bộ chạy mã, khác phần hệ điều hành (chữ, âm thanh, card đồ họa, thanh địa chỉ của iPhone). Đạt ở đây thì
- * vẫn phải thử lại trên iPhone.
+ * - `webkit` là nhân của Safari. Cần Linux có `webkit2gtk-driver` và `xvfb` (Ubuntu: `apt-get install webkit2gtk-driver xvfb`).
+ *   Không phải Safari thật: cùng bộ dựng trang và bộ chạy mã, khác phần hệ điều hành (chữ, âm thanh, card đồ họa, thanh địa chỉ
+ *   của iPhone). Đạt ở đây thì vẫn phải thử lại trên iPhone.
+ * - `firefox` là Firefox thật. Cần `geckodriver` và `firefox`; không nằm trong PATH thì đặt GECKODRIVER và FIREFOX.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { GameServer } from "../../e2e/server.ts";
 
-const OUT = process.argv[2] ?? "test-results/webkit";
-const BROWSER = process.env.WEBKIT_BROWSER ?? "/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser";
+const [kind = "webkit", OUT = `test-results/${kind}`] = process.argv.slice(2);
+if (kind !== "webkit" && kind !== "firefox") throw new Error("Chọn webkit hoặc firefox");
+const env = process.env;
+const DISPLAY = ":97";
+/** Cách bật từng trình duyệt, và những gì nó in ra khi trang gặp lỗi. */
+const KINDS = {
+  webkit: {
+    driver: ["WebKitWebDriver", "--port=4555"],
+    env: { GDK_BACKEND: "x11", WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1", NO_AT_BRIDGE: "1", LIBGL_ALWAYS_SOFTWARE: "1" },
+    capabilities: (width: number, height: number) => ({
+      "webkitgtk:browserOptions": {
+        binary: env.WEBKIT_BROWSER ?? "/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser",
+        args: ["--automation", `--geometry=${width}x${height}`, "--enable-write-console-messages-to-stdout=true"],
+      },
+    }),
+    complaint: /CONSOLE.*(ERROR|WARN)|JS ERROR/i,
+  },
+  firefox: {
+    driver: [env.GECKODRIVER ?? "geckodriver", "--port=4555"],
+    env: { LIBGL_ALWAYS_SOFTWARE: "1" },
+    capabilities: () => ({
+      "moz:firefoxOptions": {
+        ...(env.FIREFOX && { binary: env.FIREFOX }),
+        // Máy thử không có card đồ họa: cho phép vẽ bằng bộ xử lý. Lỗi trong trang thì in ra ngoài.
+        prefs: { "webgl.force-enabled": true, "devtools.console.stdout.content": true, "browser.dom.window.dump.enabled": true },
+      },
+    }),
+    complaint: /^(JavaScript (error|warning)|console\.(error|warn)):/i,
+  },
+}[kind];
 const DRIVER = "http://127.0.0.1:4555";
 const SIZES = { "dien-thoai": [390, 844], "may-tinh": [1280, 720] } as const;
 const running: ChildProcess[] = [];
@@ -24,13 +53,13 @@ function launch(command: string, args: string[], env: NodeJS.ProcessEnv = {}): v
 }
 
 async function call(method: string, path: string, body?: object): Promise<any> {
-  const response = await fetch(DRIVER + path, { method, ...(body && { body: JSON.stringify(body) }) });
+  const response = await fetch(DRIVER + path, { method, ...(body && { headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify(body) }) });
   const { value } = (await response.json()) as { value: any };
   if (!response.ok) throw new Error(`${path}: ${value?.error} ${value?.message}`);
   return value;
 }
 
-/** Một cửa sổ WebKit. */
+/** Một cửa sổ trình duyệt. */
 class Page {
   readonly id: string;
   constructor(id: string) {
@@ -38,10 +67,12 @@ class Page {
   }
 
   static async open(width: number, height: number): Promise<Page> {
-    const args = ["--automation", `--geometry=${width}x${height}`, "--enable-write-console-messages-to-stdout=true"];
-    const { sessionId } = await call("POST", "/session", { capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary: BROWSER, args } } } });
+    const { sessionId } = await call("POST", "/session", { capabilities: { alwaysMatch: KINDS.capabilities(width, height) } });
     const page = new Page(sessionId);
     await page.send("POST", "/window/rect", { width, height }).catch(() => {});
+    // Khung cửa sổ ăn mất một phần: nới ra cho phần trang đúng cỡ cần thử.
+    const [w, h] = await page.run<[number, number]>("return [innerWidth, innerHeight]");
+    if (w !== width || h !== height) await page.send("POST", "/window/rect", { width: 2 * width - w, height: 2 * height - h }).catch(() => {});
     return page;
   }
 
@@ -81,7 +112,7 @@ async function play(size: keyof typeof SIZES): Promise<void> {
   const name = "Thanh Phong";
   try {
     await page.send("POST", "/url", { url: server.url });
-    console.log(size, await page.run("return navigator.userAgent"));
+    console.log(size, await page.run("return navigator.userAgent + `, trang ${innerWidth}×${innerHeight}`"));
     await page.run(`window.__loi = []; addEventListener("error", (e) => __loi.push(String(e.message))); addEventListener("unhandledrejection", (e) => __loi.push(String(e.reason?.stack ?? e.reason)))`);
     await page.click("sect-hoa_son");
     await sleep(1_500);
@@ -133,8 +164,8 @@ async function play(size: keyof typeof SIZES): Promise<void> {
 mkdirSync(OUT, { recursive: true });
 let failed = false;
 try {
-  launch("Xvfb", [":97", "-screen", "0", "1400x1000x24"]);
-  launch("WebKitWebDriver", ["--port=4555"], { DISPLAY: ":97", GDK_BACKEND: "x11", WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1", NO_AT_BRIDGE: "1", LIBGL_ALWAYS_SOFTWARE: "1" });
+  launch("Xvfb", [DISPLAY, "-screen", "0", "1400x1000x24"]);
+  launch(KINDS.driver[0]!, KINDS.driver.slice(1), { DISPLAY, ...KINDS.env });
   await sleep(1_500);
   for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) {
     await play(size).catch((error) => {
@@ -145,6 +176,6 @@ try {
 } finally {
   for (const child of running.reverse()) child.kill();
 }
-const complaints = [...new Set(printed.join("").split("\n").filter((line) => /CONSOLE.*(ERROR|WARN)|JS ERROR/i.test(line)))];
+const complaints = [...new Set(printed.join("").split("\n").filter((line) => KINDS.complaint.test(line)))];
 if (complaints.length) console.log("Trình duyệt ghi:\n" + complaints.slice(0, 20).join("\n"));
-process.exit(failed || complaints.some((line) => /ERROR/.test(line)) ? 1 : 0);
+process.exit(failed || complaints.some((line) => /error/i.test(line)) ? 1 : 0);

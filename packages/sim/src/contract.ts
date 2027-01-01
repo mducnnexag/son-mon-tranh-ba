@@ -365,6 +365,8 @@ export interface GameApi {
   execute<K extends CommandName>(player: string, name: K, args: CommandArgs[K]): CommandResults[K];
   addPlayer(input: { id: string; name: string; sect: SectId; npc?: boolean }): Player;
   takeOutput(): GameOutput;
+  /** Trao thưởng. Trả về đúng những gì đã nhận (mảnh ngẫu nhiên, số tài nguyên thật). */
+  give(player: string, reward: Reward, heroes?: HeroId[]): Reward;
   /** Ảnh chụp đầy đủ để lưu. Chỉ gọi khi cần; bình thường lưu từng phần theo `takeOutput`. */
   snapshot(): GameState;
 
@@ -397,8 +399,6 @@ export interface GameCore extends GameApi {
   track(player: string | null, name: string, data?: Record<string, string | number | boolean>): void;
   effect(effect: Effect, x: number, y: number): void;
 
-  /** Trao thưởng. Trả về đúng những gì đã nhận (mảnh ngẫu nhiên, số tài nguyên thật). */
-  give(player: string, reward: Reward, heroes?: HeroId[]): Reward;
   /** Trừ tài nguyên, ném `GameError` nếu thiếu. */
   spend(player: string, cost: Partial<Resources>): void;
   addInfamy(player: string, amount: number): void;

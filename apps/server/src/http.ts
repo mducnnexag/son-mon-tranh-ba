@@ -1,9 +1,10 @@
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import type { HttpError } from "@smtb/protocol";
-import { recoverSchema, registerSchema } from "@smtb/protocol/schema";
+import { recoverSchema, registerSchema, surveySchema } from "@smtb/protocol/schema";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SESSION_DAYS, type Accounts, type SessionPlayer } from "./accounts.ts";
 import { RateLimitByIp } from "./rate-limit.ts";
+import { surveyRow } from "./survey.ts";
 import type { GameWorld } from "./world.ts";
 
 const COOKIE = "smtb_session";
@@ -30,6 +31,7 @@ const STATUS: Record<HttpError["error"], number> = {
   bad_input: 400,
   bad_invite: 403,
   bad_code: 403,
+  banned: 403,
   name_taken: 409,
   too_many: 429,
   world_full: 503,
@@ -48,6 +50,8 @@ export function registerHttp(app: FastifyInstance, { accounts, world, relaxLimit
   // Nhiều người có thể chung một địa chỉ (cùng nhà, cùng quán, mạng di động) nên cho dồn kha khá.
   const registering = new RateLimitByIp(1 / 60, 20);
   const recovering = new RateLimitByIp(1 / 30, 10);
+  /** Theo từng người chơi, không theo địa chỉ. */
+  const surveying = new RateLimitByIp(1 / 600, 5);
   const allow = (limit: RateLimitByIp, request: FastifyRequest) => relaxLimits || limit.take(request.ip, performance.now());
 
   const fail = (reply: FastifyReply, error: HttpError["error"]) => reply.code(STATUS[error]).send({ error } satisfies HttpError);
@@ -108,6 +112,16 @@ export function registerHttp(app: FastifyInstance, { accounts, world, relaxLimit
     const { fps, loadMs } = (request.body ?? {}) as Record<string, unknown>;
     if (!session || !isMeasure(fps) || !isMeasure(loadMs)) return fail(reply, "bad_input");
     world.track(session.id, "device", { fps: Math.round(fps), loadMs: Math.round(loadMs), phone: isPhone(request) });
+    return reply.code(204).send();
+  });
+
+  /** Lời người chơi tự viết chỉ vào bảng `analytics`, không bao giờ hiện cho người chơi khác. */
+  app.post("/api/survey", { bodyLimit: 4_096 }, async (request, reply) => {
+    const session = await accounts.find(sessionToken(request));
+    const input = surveySchema.safeParse(request.body);
+    if (!session || !input.success) return fail(reply, "bad_input");
+    if (!surveying.take(session.id, performance.now())) return fail(reply, "too_many");
+    world.track(session.id, "survey", surveyRow(input.data));
     return reply.code(204).send();
   });
 }

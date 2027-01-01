@@ -25,7 +25,8 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
 
   const environment = () => ({ ...process.env, NODE_ENV: "production", DATABASE_URL: database.url, PORT: String(port), HOST: "127.0.0.1", MAP_SIZE: "64", WORLD_SEED: "7" });
   async function boot(): Promise<void> {
-    port = 20_000 + Math.floor(Math.random() * 20_000);
+    // Dưới 32768, từ đó trở lên là dải hệ điều hành tự cấp cho kết nối khác.
+    port = 20_000 + Math.floor(Math.random() * 12_000);
     child = spawn(process.execPath, [MAIN], { env: environment(), stdio: ["ignore", "ignore", "inherit"] });
     for (let i = 0; i < 150; i++) {
       if (await health().catch(() => null)) return;
@@ -152,6 +153,51 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
     expect((await api("/api/recover", { code: newCode })).status).toBe(200);
     const { rows } = await database.db.query("SELECT args::text FROM admin_actions");
     expect(rows.map((r) => r.args).join()).not.toContain(newCode);
+  });
+
+  test("công cụ quản trị: khóa tài khoản, tặng quà, đọc số liệu, dựng lại thế giới", async () => {
+    await boot();
+    // Bài trước đã tạo mã mời nên giờ ai cũng phải có mã.
+    await database.db.query("DELETE FROM invites");
+    const a = await register("Mộc Lan");
+    const b = await register("Cát Tường");
+    const { client, welcome } = await enter(a.cookie);
+    const session = async (cookie: string) => (await (await fetch(`http://127.0.0.1:${port}/api/session`, { headers: { cookie } })).json()) as SessionInfo;
+
+    expect(await admin("gift", "Mộc Lan", "silver", "250", "Đền bù")).toContain("Đã tặng Mộc Lan");
+    expect((await client.next("notice", (m) => m.d.code === "server_message")).d).toMatchObject({ params: { text: "Đền bù" }, reward: { res: { silver: 250 } } });
+    await sleep(1_300);
+    expect((await saved<Player>("players", a.id))!.res.silver).toBe(welcome.me.res.silver + 250);
+
+    const answer = await fetch(`http://127.0.0.1:${port}/api/survey`, { method: "POST", headers: { "content-type": "application/json", cookie: a.cookie }, body: JSON.stringify({ round: "early", fun: 4, again: "yes", issues: ["waiting"], note: "Đợi quân về hơi lâu" }) });
+    expect(answer.status).toBe(204);
+
+    expect(await admin("ban", "Mộc Lan", "3")).toContain("bị khóa 3 ngày");
+    expect(await client.closed).toBe(4005);
+    expect(await session(a.cookie)).toMatchObject({ player: null, bannedUntil: expect.any(Number) });
+    expect((await session(b.cookie)).player!.id).toBe(b.id);
+    expect(await admin("ban", "Mộc Lan", "0")).toContain("vào lại được");
+    expect((await session(a.cookie)).player!.id).toBe(a.id);
+
+    await sleep(1_300);
+    const report = await admin("report");
+    for (const part of ["Đợi quân về hơi lâu", "chờ lâu quá", "4.0", "100%", "Hoa Sơn"]) expect(report).toContain(part);
+
+    const before = (await database.db.query("SELECT count(*)::int AS n FROM accounts")).rows[0].n as number;
+    await admin("reset");
+    expect((await health()).ok).toBe(true);
+    const gone = once(child!, "exit");
+    expect(await admin("reset", "--yes")).toContain("Đã xóa");
+    await gone;
+    await boot();
+    expect((await health()).worldMs).toBeLessThan(5_000);
+    expect((await database.db.query("SELECT count(*)::int AS n FROM accounts")).rows[0].n).toBe(before);
+    const again = await enter(a.cookie);
+    expect(again.welcome.me).toMatchObject({ id: a.id, name: "Mộc Lan", res: welcome.me.res });
+    expect(await admin("report")).toContain("Chưa có số liệu");
+    // Bật lên rồi thì sống tiếp, không tự tắt thêm lần nữa vì lệnh cũ.
+    await sleep(2_500);
+    expect((await health()).ok).toBe(true);
   });
 
   test("tắt đàng hoàng thì không mất gì", async () => {

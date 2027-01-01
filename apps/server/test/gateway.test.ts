@@ -386,3 +386,35 @@ test("lời nhắn của quản trị tới mọi người, lời nhắn đã c�
   await queue.poll();
   expect((await c.next("notice")).d).toEqual({ code: "server_message", params: { text: "Bảo trì sau 5 phút" } });
 });
+
+test("quà của quản trị: tặng một người, tặng tất cả, giờ đang dừng thì chờ", async () => {
+  const [a, b] = [await server.join("Lâm Phong"), await server.join("Bạch Vân")];
+  const { AdminQueue } = await import("../src/admin-queue.ts");
+  let restarts = 0;
+  const queue = new AdminQueue(server.store, server.world, server.gateway, { info() {}, warn() {}, error() {} }, () => restarts++);
+  queue.close();
+  const gift = (player: string, silver: number) => ({ action: "gift", args: { player, text: "Đền bù", reward: { res: { silver } } }, ageMs: 10 });
+  const given = () => server.game.executed.filter((entry) => entry.name === "give").map(({ player, args }) => [player, args]);
+
+  server.store.adminActions.push(gift(a.id, 50), gift("p-khong-co", 50));
+  await queue.poll();
+  expect((await a.next("notice")).d).toEqual({ code: "server_message", params: { text: "Đền bù" }, reward: { res: { silver: 50 } } });
+  expect(given()).toEqual([[a.id, { res: { silver: 50 } }]]);
+
+  await server.world.stop();
+  server.store.adminActions.push(gift("all", 7));
+  await queue.poll();
+  expect(given()).toHaveLength(1);
+  server.world.start();
+  await queue.poll();
+  await queue.poll();
+  expect(given().slice(1)).toEqual([[a.id, { res: { silver: 7 } }], [b.id, { res: { silver: 7 } }]]);
+
+  // Lệnh khởi động lại để lại từ đời máy chủ trước thì bỏ qua, không thì tắt bật mãi.
+  server.store.adminActions.push({ action: "restart", args: {}, ageMs: performance.now() + 60_000 });
+  await queue.poll();
+  expect(restarts).toBe(0);
+  server.store.adminActions.push({ action: "restart", args: {}, ageMs: 10 });
+  await queue.poll();
+  expect(restarts).toBe(1);
+});
