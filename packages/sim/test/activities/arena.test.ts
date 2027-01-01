@@ -1,4 +1,4 @@
-import { arena, STANCES } from "@smtb/config";
+import { arena, ARENA_REWARDS, STANCES } from "@smtb/config";
 import { expect, test } from "vitest";
 import { fightDuel, heroStrength, seatNpcs, stanceFactor } from "../../src/activities/arena.ts";
 import { rankingRows } from "../../src/index.ts";
@@ -20,7 +20,7 @@ test("đoán đúng thế thì người kém vài cấp vẫn thắng; kém quá
   const game = world();
   const me = join(game, "p1", { main_hall: 6 });
   const foe = join(game, "p2", { main_hall: 6 });
-  const heroes = ["lao_thiet", "tham_tieu_lau", "co_kiem_no"] as const;
+  const heroes = ["lao_thiet", "tham_tieu_lau", "luc_doan_thuy"] as const;
   const duel = (level: number) => {
     for (const id of heroes) foe.heroes[id]!.level = level;
     let won = 0;
@@ -55,7 +55,7 @@ test("thắng người hạng trên thì đổi hạng, hết lượt thì thôi
   const game = world();
   const player = join(game, "p1", { main_hall: 6 });
   for (const hero of Object.values(player.heroes)) hero.level = 20;
-  const heroes = ["lao_thiet" as const, "tham_tieu_lau" as const, "co_kiem_no" as const];
+  const heroes = ["lao_thiet" as const, "tham_tieu_lau" as const, "luc_doan_thuy" as const];
   const { list } = run(game, player, "arena.opponents", {});
   const ranks = game.state.world.act.arena;
   const total = ranks.length;
@@ -69,9 +69,12 @@ test("thắng người hạng trên thì đổi hạng, hết lượt thì thôi
   expect(ranks.indexOf(foe.id)).toBe(total);
   expect(new Set(ranks).size).toBe(total + 1);
   expect(player.act.arena.heroes).toEqual(heroes);
+  expect(result.reward.items).toEqual(ARENA_REWARDS.firstWin.items);
   // Thắng người hạng dưới thì giữ nguyên hạng.
   const same = run(game, player, "arena.fight", { opponent: foe.id, heroes, stances });
   expect(same).toMatchObject({ rankBefore: foe.rank, rankAfter: foe.rank });
+  // Tín Vật chỉ cho trận thắng đầu tiên trong ngày.
+  expect(same.reward.items ?? {}).toEqual({});
   for (let i = 2; i < arena.attemptsPerDay; i++) run(game, player, "arena.fight", { opponent: foe.id, heroes, stances });
   refuse(game, player, "no_attempts", "arena.fight", { opponent: foe.id, heroes, stances });
   expect(rankingRows(game, "arena")[foe.rank - 1]).toMatchObject({ id: player.id, rank: foe.rank });

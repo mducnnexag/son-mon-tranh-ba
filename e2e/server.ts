@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUILDINGS, type BuildingId, type HeroId, type Resources, type SectId, type TechniqueId, type Troops } from "@smtb/config";
-import { Game, newWorld, type Player, rankingRows, WorldClock } from "@smtb/sim";
+import { findPath, Game, newWorld, pathLength, type Player, positionAt, rankingRows, WorldClock } from "@smtb/sim";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Accounts } from "../apps/server/src/accounts.ts";
 import { Gateway } from "../apps/server/src/gateway.ts";
@@ -62,7 +62,10 @@ export type Profile = {
   shield?: boolean;
   /** Dời tới gần người này. */
   near?: string;
+  /** Dời tới đúng ô này. */
+  at?: Cell;
 };
+export type Cell = { x: number; y: number };
 
 export class GameServer {
   readonly store = new MemoryStore();
@@ -140,6 +143,7 @@ export class GameServer {
     this.world.act(() => {
       game.settle(player);
       if (profile.near) this.#moveNear(player, game.player(profile.near));
+      if (profile.at) this.#move(player, profile.at);
       if (profile.level) for (const building of BUILDINGS) player.buildings[building] = profile.level;
       Object.assign(player.buildings, profile.buildings);
       game.unlockHeroes(player);
@@ -156,16 +160,19 @@ export class GameServer {
     return player;
   }
 
-  /** Dời tới chỗ hợp lệ gần nhất, qua đúng luật dời sơn môn, rồi trả lại lượt dời. */
+  /** Dời qua đúng luật dời sơn môn, rồi trả lại lượt dời. */
+  #move(player: Player, at: Cell): void {
+    this.game.execute(player.id, "relocate", at);
+    player.relocations++;
+  }
+
   #moveNear(player: Player, other: Player): void {
     for (let radius = 9; radius < 40; radius++) {
       for (let turn = 0; turn < 48; turn++) {
         const angle = (turn / 48) * Math.PI * 2;
         const at = { x: Math.round(other.x + Math.cos(angle) * radius), y: Math.round(other.y + Math.sin(angle) * radius) };
         if (!this.game.land.canPlaceStronghold(this.game, at.x, at.y, player.id)) continue;
-        this.game.execute(player.id, "relocate", at);
-        player.relocations++;
-        return;
+        return this.#move(player, at);
       }
     }
     throw new Error("không tìm được chỗ trống gần đó");
@@ -173,6 +180,21 @@ export class GameServer {
 
   player(id: string): Player {
     return this.game.player(id);
+  }
+
+  /** Các ô mà quân đi từ chỗ này tới chỗ kia sẽ băng qua, theo thứ tự. Rỗng nếu không có đường. */
+  road(from: Cell, to: Cell): Cell[] {
+    const path = findPath(this.game.land.terrain, from, to) ?? [];
+    return path.length === 0
+      ? []
+      : Array.from({ length: Math.ceil(pathLength(path)) }, (_, step) => positionAt({ path, start: 0, speed: 1 }, step * 1000)).map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
+  }
+
+  /** Cho hai người vào cùng một bang, người đầu làm bang chủ. */
+  ally(leader: string, ...members: string[]): void {
+    this.world.execute(leader, "guild.create", { name: "Hắc Long Hội", tag: "HLH" });
+    const guild = this.player(leader).guildId!;
+    for (const member of members) this.world.execute(member, "guild.join", { guild });
   }
 
   heroes(id: string): HeroId[] {

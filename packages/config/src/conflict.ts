@@ -24,13 +24,6 @@ export const combat = {
   woundedField: 0.85,
   /** Ma Đầu chỉ đánh ngã, không giết ai. Hết trận, phần này của số người ngã tự đứng dậy theo quân về. */
   bossStandUp: 0.9,
-  /** Luật tạm của Hoa Sơn. */
-  hoaSonMorale: 0.1,
-  hoaSonMoraleMs: 10 * 60_000,
-  /** Thiếu Lâm giữ nhà: phần quân ban đầu hồi lại mỗi giây, lấy từ số bị thương. */
-  thieuLamRegen: 0.0005,
-  minhGiaoLoot: 0.2,
-  minhGiaoInfamy: 1.5,
 } as const;
 
 export const raid = {

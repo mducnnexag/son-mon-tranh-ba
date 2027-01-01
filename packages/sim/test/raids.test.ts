@@ -1,4 +1,4 @@
-import { combat, economy, productionPerHour, raid } from "@smtb/config";
+import { economy, productionPerHour, raid, SECT_HEROES, sectRules } from "@smtb/config";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Army } from "../src/contract.ts";
 import type { Game } from "../src/game.ts";
@@ -14,7 +14,6 @@ const army = (id: string): Army => game.state.armies.get(id)!;
 const RICH = { food: 100_000, wood: 50_000, iron: 20_000, silver: 9_000 };
 /** Cấp công trình của người bị cướp. */
 const LEVEL = 9;
-const HEROES = { thieu_lam: "nhat_dau", hoa_son: "lao_thiet", minh_giao: "quy_tieu_that" } as const;
 
 /** `b` mạnh ngang `a` về lực chiến nhưng phần lớn là công trình, nên `a` luôn thắng trận. */
 function pair(sect: "thieu_lam" | "hoa_son" | "minh_giao" = "thieu_lam", victim: "thieu_lam" | "hoa_son" | "minh_giao" = "hoa_son") {
@@ -24,7 +23,7 @@ function pair(sect: "thieu_lam" | "hoa_son" | "minh_giao" = "thieu_lam", victim:
 /** Gửi quân rồi chờ tới khi phân thắng bại. Trả về đạo đang trên đường về. */
 function attack(from = "a", to = "b", troops = { ranged1: 500 }): Army {
   const { army: id } = run(game, from, "army.send", {
-    heroes: [HEROES[game.player(from).sect]],
+    heroes: [SECT_HEROES[game.player(from).sect][0]],
     troops,
     target: { kind: "stronghold", id: to },
     mode: "attack",
@@ -62,7 +61,7 @@ describe("lợi phẩm", () => {
     game.player("b").resAt = game.now;
     const won = attack();
     const exposed = 30_000 + (productionPerHour(LEVEL) * game.now) / HOUR - productionPerHour(LEVEL) * economy.protectedHours;
-    expect(won.cargo.food).toBe(Math.floor(exposed * raid.share * (1 + combat.minhGiaoLoot)));
+    expect(won.cargo.food).toBe(Math.floor(exposed * raid.share * (1 + sectRules.minh_giao.loot)));
     expect(game.infamyOf("a")).toBe(12);
   });
 });

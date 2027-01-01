@@ -1,8 +1,10 @@
 import { expect, test, vi } from "vitest";
+import { army, bondEffects, BONDS, combat, elite, HEROES, heroes, openingDuel, sectRules } from "@smtb/config";
 import type { SideReport } from "@smtb/protocol";
+import { bondNames } from "@smtb/text";
 import { counterFactor, oddsOf, ratio } from "../src/ui/activities/odds.ts";
 import { niceTop } from "../src/ui/social/battle-chart.tsx";
-import { explainBattle, type Battle } from "../src/ui/social/report-explain.ts";
+import { castWorth, explainBattle, factors, type Battle } from "../src/ui/social/report-explain.ts";
 
 // Bộ khung giao diện hỏi bề rộng màn hình ngay khi nạp, mà ở đây không có trình duyệt.
 vi.hoisted(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
@@ -98,5 +100,58 @@ test("trục biểu đồ tròn số và không thấp hơn dữ liệu", () => 
     const top = niceTop(n);
     expect(top).toBeGreaterThanOrEqual(n);
     expect(top).toBeLessThanOrEqual(Math.max(10, n * 2.5));
+  }
+});
+
+/** Số trong câu phải theo config: đổi cân bằng thì câu đổi theo, không ai phải sửa chữ. */
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+const all = (b: Battle) => factors(b).map((r) => `${r.good ? "+" : "-"} ${r.text}`).join("\n");
+const home = { kind: "stronghold", x: 1, y: 1, level: 10 } as const;
+
+test("tỷ võ: gọi đúng hai thế, đúng phần được thêm, Hoa Sơn gấp đôi", () => {
+  const duel = { mine: "attack", theirs: "break", result: "win" } as const;
+  expect(all(battle({ me: side({ sect: "vo_dang" }), duel }))).toMatch(new RegExp(`\\+ Thắng tỷ võ.*Công thắng Phá.*thêm ${pct(openingDuel.morale)}`));
+  expect(all(battle({ me: side({ sect: "hoa_son" }), duel }))).toContain(`${pct(openingDuel.morale * sectRules.hoa_son.duelTimes)}, gấp đôi vì là Hoa Sơn`);
+  expect(all(battle({ foe: side({ sect: "vo_dang" }), duel: { mine: "break", theirs: "attack", result: "loss" } }))).toMatch(new RegExp(`- Thua tỷ võ.*Công thắng Phá.*địch đánh mạnh thêm ${pct(openingDuel.morale)}`));
+  expect(all(battle({ duel: { mine: "attack", theirs: "attack", result: "tie" } }))).not.toMatch(/tỷ võ/);
+});
+
+test("đánh úp tính cho bên tấn công", () => {
+  expect(all(battle({ ambush: true }))).toContain(`+ Đánh úp từ chỗ nấp, ${combat.backstabSec} giây đầu mạnh hơn ${pct(sectRules.duong_mon.ambushBonus)}`);
+  const hit = battle({ ambush: true, role: "defend", outcome: "loss" });
+  expect(all(hit)).toMatch(/- Bị đánh úp/);
+  expect(explainBattle(hit).advice.join(" ")).toMatch(/rừng và đèo/);
+});
+
+test("quan hệ hai tướng, đệ tử đặc biệt, luật Võ Đang", () => {
+  for (const [a, b, kind] of BONDS) {
+    const pair: SideReport["heroes"] = [{ id: a, level: 5 }, { id: b, level: 5 }];
+    const said = all(battle({ me: side({ heroes: pair }) }));
+    // Tình cũ mạnh thêm bao nhiêu thì cũng hở thêm bấy nhiêu, nên không phải là lý do thắng hay thua.
+    if (kind === "ex") expect(said).not.toContain(bondNames.ex.toLowerCase());
+    else expect(said).toContain(bondNames[kind].toLowerCase());
+    if (kind === "foes") expect(said).toMatch(new RegExp(`- .*yếu đi ${pct(-bondEffects.foes.damage!)}`));
+  }
+  expect(all(battle({ me: side({ sect: "thieu_lam", troops: { guard2: 600 } }) }))).toMatch(new RegExp(`Côn Tăng.*${pct(elite.bonus)}`));
+  const signatures = [{ at: 12, mine: false, hero: "giac_hai" as const }];
+  expect(all(battle({ me: side({ sect: "vo_dang" }), log: { points: [[0, 1_000, 1_000], [60, 500, 0]], signatures } }))).toContain(`+ Võ Đang của bạn dội lại ${pct(sectRules.vo_dang.reflect)}`);
+});
+
+test("Cơ Quan phá tường: nói đúng phần Sơn Môn bị bỏ qua, và khuyên mang theo khi thua dưới chân tường", () => {
+  const raid = (troops: SideReport["troops"]) => battle({ role: "attack", outcome: "loss", place: home, me: side({ troops }) });
+  expect(all(raid({ guard1: 540, siege1: 60 }))).toMatch(new RegExp(`Cơ Quan của bạn phá tường.*mất ${pct(Math.min(1, 0.1 * army.siegeWallBreak))}`));
+  expect(all(raid({ guard1: 600 }))).not.toMatch(/phá tường/);
+  expect(explainBattle(raid({ guard1: 200, swift1: 200, ranged1: 200 })).advice.join(" ")).toMatch(/Cơ Quan/);
+});
+
+test("khống chế: kể đúng việc nó làm, và chiêu nào cũng có trọng lượng", () => {
+  const signatures = [10, 25, 40].map((at) => ({ at, mine: false, hero: "han_bich_van" as const }));
+  expect(all(battle({ outcome: "loss", log: { points: [[0, 1_000, 1_000], [60, 0, 500]], signatures } }))).toMatch(/- Hàn Bích Vân bên địch.*3 lần.*khiến đối phương/);
+  for (const id of HEROES) {
+    const { weight, effect } = castWorth(id, 2, 60, false);
+    if (!heroes[id].active) continue;
+    expect(weight, id).toBeGreaterThan(0);
+    expect(weight, id).toBeLessThan(0.6);
+    expect(effect, id).not.toMatch(/undefined|NaN|khiến đối phương +trong/);
   }
 });

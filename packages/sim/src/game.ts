@@ -4,6 +4,7 @@ import {
   hero as heroConfig,
   type HeroId,
   heroXpToNext,
+  type ItemId,
   type Modifiers,
   raid,
   RESOURCES,
@@ -12,6 +13,7 @@ import {
   type Reward,
   SECT_HEROES,
   type SectId,
+  sects,
   TECHNIQUES,
   technique as techniqueConfig,
   type TechniqueId,
@@ -35,6 +37,7 @@ import type {
   ReportBody,
   StrongholdView,
   Target,
+  UnitTick,
   WorldActivity,
 } from "@smtb/protocol";
 import { activities as defaultActivities } from "./activities/index.ts";
@@ -50,21 +53,26 @@ import type {
   Guild,
   Player,
   Rally,
+  Structure,
   VirtualResult,
   VirtualSide,
   WorldObject,
   WorldState,
 } from "./contract.ts";
+import { npcStance } from "./duels.ts";
 import { economyCommands, finishBuilds, finishHealing, finishTraining } from "./economy.ts";
 import * as forces from "./forces.ts";
 import { guildCommands, startRally } from "./guilds.ts";
+import { innCommands } from "./inn.ts";
 import { Land } from "./land.ts";
 import { npcTick } from "./npc.ts";
 import { armySizeOf, basePower, exactInfamy, fail, HOUR, infamyAt, isWanted, nextRandom, resourcesAt } from "./rules.ts";
+import { flattenTraps, homeReach, structureCommands } from "./structures.ts";
 import { techniqueCommands } from "./techniques.ts";
 import { Timers } from "./timers.ts";
 import { addTroops, countTroops, hasTroops, scoreTroops, splitTroops } from "./troops.ts";
 import * as views from "./views.ts";
+import { canSee } from "./watch.ts";
 import { respawn, scheduleRespawn } from "./world.ts";
 
 export type GameModules = { activities: ActivityModule };
@@ -74,18 +82,27 @@ type PlayerKey = keyof PlayerView;
 export type Commands = { [K in CommandName]?: (game: Game, player: Player, args: CommandArgs[K]) => CommandResults[K] };
 /** Ghép khi cần lần đầu, vì các file này nạp vòng lẫn nhau. */
 let commands: Commands | null = null;
-const allCommands = (): Commands => (commands ??= { ...economyCommands, ...techniqueCommands, ...armyCommands, ...guildCommands });
+const allCommands = (): Commands => (commands ??= {
+  ...economyCommands,
+  ...techniqueCommands,
+  ...armyCommands,
+  ...guildCommands,
+  ...innCommands,
+  ...structureCommands,
+});
 
 /** Phần này đổi thì các phần kia cũng đổi theo. */
 const DERIVED: Partial<Record<PlayerKey, readonly PlayerKey[]>> = {
   res: ["resAt"],
   buildings: ["res", "resAt", "perHour", "storage", "protected", "armySize", "maxArmies", "learnCost", "power"],
   troops: ["power"],
-  heroes: ["power"],
+  heroes: ["power", "structureLimit"],
   learned: ["power", "learnCost"],
 };
 /** Phần mà người khác cũng nhìn thấy qua `StrongholdView`. */
 const PUBLIC: readonly PlayerKey[] = ["name", "x", "y", "power", "shieldUntil", "infamy", "guildId"];
+/** Phần mà người cùng bang nhìn thấy trong danh sách thành viên. */
+const ROSTER: readonly PlayerKey[] = ["name", "power", "wounded"];
 
 export class Game implements GameCore {
   readonly state: {
@@ -100,6 +117,8 @@ export class Game implements GameCore {
   readonly timers = new Timers();
   /** Ô nào đi được, ô nào đã có chủ. */
   readonly land: Land;
+  /** Bẫy và tháp, lọc sẵn từ các thứ trên bản đồ vì nhịp nào cũng hỏi tới. */
+  readonly structures = new Map<string, Structure>();
   #output = emptyOutput();
   /** Người thật và môn phái máy, để khỏi lọc lại mỗi nhịp. */
   readonly people: Player[] = [];
@@ -126,6 +145,7 @@ export class Game implements GameCore {
     for (const rally of this.state.rallies.values()) this.timers.set(`rally:${rally.id}`, rally.startsAt);
     for (const object of this.state.objects.values()) {
       if (object.kind === "boss") this.timers.set(`boss:${object.id}`, object.endsAt);
+      if (isStructure(object)) this.#indexStructure(object);
     }
     scheduleRespawn(this);
   }
@@ -187,6 +207,9 @@ export class Game implements GameCore {
       case "respawn":
         respawn(this);
         break;
+      case "structure":
+        this.removeObject(id);
+        break;
       case "train":
         finishTraining(this, players.get(id)!);
         break;
@@ -246,6 +269,7 @@ export class Game implements GameCore {
       wounded: {},
       heroes: { [first]: { level: 1, xp: 0, slots: startWith ? { external } : {} } },
       garrisonHero: first,
+      garrisonStance: input.npc ? npcStance(this, input.sect) : sects[input.sect].stance,
       items: {},
       fragments: {},
       learned: startWith ? [external] : [],
@@ -254,17 +278,18 @@ export class Game implements GameCore {
       infamy: 0,
       infamyAt: now,
       shieldUntil: input.npc ? 0 : now + raid.newbieShieldMs,
-      moraleUntil: 0,
       relocations: relocateConfig.free,
       guildId: null,
       blocked: [],
       raidLog: [],
       stats: { raids: 0, raided: 0, bandits: 0, fieldWins: 0, gathered: 0 },
+      aidReadyAt: 0,
       act: {} as Player["act"],
     };
     this.state.players.set(player.id, player);
     (player.npc ? this.npcs : this.people).push(player);
     this.land.addStronghold(player);
+    flattenTraps(this, player, homeReach, player);
     player.act = this.activities.createPlayerState(this, player);
     if (!player.npc) this.land.ensureStarterObjects(this, player);
     this.touchAll(player.id);
@@ -298,10 +323,9 @@ export class Game implements GameCore {
       set.add(key);
       for (const other of DERIVED[key] ?? []) set.add(other);
     }
-    if (!PUBLIC.some((key) => set.has(key))) return;
-    this.#output.strongholds.add(player);
     const { guildId } = this.player(player);
-    if (guildId !== null && (set.has("power") || set.has("name"))) this.touchGuild(guildId);
+    if (guildId !== null && ROSTER.some((key) => set.has(key))) this.touchGuild(guildId);
+    if (PUBLIC.some((key) => set.has(key))) this.#output.strongholds.add(player);
   }
 
   /** Ghi nhận thay đổi mỗi giây trong trận mà không báo cho cả bản đồ. */
@@ -373,8 +397,13 @@ export class Game implements GameCore {
     this.#output.effects.push({ effect, x, y });
   }
 
-  showFight(id: string, left: number, rage: number, x: number, y: number): void {
-    this.#output.fights.set(id, { unit: [id, left, rage], x, y });
+  showFight(unit: UnitTick, x: number, y: number): void {
+    this.#output.fights.set(unit[0], { unit, x, y });
+  }
+
+  /** Con số đã ghi cho bên này kể từ lần lấy đầu ra trước. */
+  fightOf(id: string): UnitTick | undefined {
+    return this.#output.fights.get(id)?.unit;
   }
 
   // ───────────── Tra cứu ─────────────
@@ -446,6 +475,14 @@ export class Game implements GameCore {
     this.state.objects.set(object.id, object);
     this.land.addObject(object);
     this.touchObject(object);
+    if (!isStructure(object)) return;
+    this.#indexStructure(object);
+    this.touch(object.owner, "structures");
+  }
+
+  #indexStructure(structure: Structure): void {
+    this.structures.set(structure.id, structure);
+    this.timers.set(`structure:${structure.id}`, structure.expiresAt);
   }
 
   removeObject(id: string): void {
@@ -456,9 +493,15 @@ export class Game implements GameCore {
     this.timers.set(`boss:${id}`, null);
     this.#output.objects.delete(id);
     this.#output.removed.objects.push(id);
+    if (isStructure(object)) {
+      this.structures.delete(id);
+      this.timers.set(`structure:${id}`, null);
+      this.touch(object.owner, "structures");
+    }
+    const kind = isStructure(object) ? "structure" : object.kind;
     for (const army of [...this.state.armies.values()]) {
       const { target } = army;
-      if (target?.kind === object.kind && target.id === id && countTroops(army.troops) > 0) abandonTarget(this, army);
+      if (target?.kind === kind && target.id === id && countTroops(army.troops) > 0) abandonTarget(this, army);
     }
   }
 
@@ -538,6 +581,12 @@ export class Game implements GameCore {
     return got;
   }
 
+  takeItem(player: Player, item: ItemId, count: number): void {
+    player.items[item] = player.items[item]! - count;
+    if (player.items[item] === 0) delete player.items[item];
+    this.touch(player.id, "items");
+  }
+
   /** Ưu tiên chiêu chưa học, để mảnh nhận được luôn có ích. */
   pickFragment(player: Player, choices: readonly TechniqueId[]): TechniqueId {
     const fresh = choices.filter((id) => !player.learned.includes(id));
@@ -579,16 +628,12 @@ export class Game implements GameCore {
 
   /** Mở hiệp khách theo cấp Chính Điện. */
   unlockHeroes(player: Player): void {
-    const [, second, third] = SECT_HEROES[player.sect];
-    for (const [hero, level] of [
-      [second, unlocks.secondHero],
-      [third, unlocks.thirdHero],
-    ] as const) {
-      if (player.buildings.main_hall < level || player.heroes[hero]) continue;
+    SECT_HEROES[player.sect].forEach((hero, i) => {
+      if (player.buildings.main_hall < unlocks.heroes[i]! || player.heroes[hero]) return;
       player.heroes[hero] = { level: 1, xp: 0, slots: {} };
       this.touch(player.id, "heroes");
       this.notify(player.id, { code: "hero_joined", params: { hero } });
-    }
+    });
   }
 
   addInfamy(player: string, amount: number): void {
@@ -637,6 +682,11 @@ export class Game implements GameCore {
       if (rally.parts.some((part) => part.player === player && part.heroes.includes(hero))) return rally.id;
     }
     return null;
+  }
+
+  /** Hiệp khách không dẫn quân, kể cả người đang trấn giữ sơn môn. */
+  idleHeroes(player: Player): HeroId[] {
+    return (Object.keys(player.heroes) as HeroId[]).filter((hero) => this.whereIsHero(player.id, hero) === null);
   }
 
   checkForce(player: string, heroes: HeroId[], troops: Troops, options: { virtual?: boolean } = {}): void {
@@ -689,6 +739,10 @@ export class Game implements GameCore {
 
   // ───────────── Phần trình duyệt nhìn thấy ─────────────
 
+  canSee(viewer: string, id: string): boolean {
+    return canSee(this, viewer, id);
+  }
+
   playerView(id: string): PlayerView {
     return views.playerView(this, this.player(id));
   }
@@ -714,6 +768,8 @@ export class Game implements GameCore {
     return this.activities.worldView(this);
   }
 }
+
+const isStructure = (object: WorldObject): object is Structure => object.kind === "trap" || object.kind === "tower";
 
 /** Phần quân của một người trong đạo, kể cả khi đạo gồm quân của nhiều người. */
 export function shareOf(army: Army, player: string): Troops {

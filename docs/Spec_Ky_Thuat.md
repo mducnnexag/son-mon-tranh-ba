@@ -1,10 +1,10 @@
 # Sơn Môn Tranh Bá: spec kỹ thuật bản thử đầu tiên
 
-1 thg 1, 2027 · Bản nháp 2 · Đi kèm [tài liệu thiết kế](Son_Mon_Tranh_Ba.md)
+1 thg 1, 2027 · Bản nháp 3 · Đi kèm [tài liệu thiết kế](Son_Mon_Tranh_Ba.md)
 
 ## 1. Tóm tắt
 
-Sơn Môn Tranh Bá là game chiến thuật online chạy thẳng trên trình duyệt, dựng hình bằng Three.js. Spec này mô tả **bản thử đầu tiên**: 3 phái, 9 hiệp khách, 1 bản đồ chung cho 100 người, hành quân thời gian thực, kèm nhiệm vụ và hoạt động hằng ngày. Bản thử phải trả lời một câu: xuất chinh, cướp tàn quyển rồi mang về học có vui không?
+Sơn Môn Tranh Bá là game chiến thuật online chạy thẳng trên trình duyệt, dựng hình bằng Three.js. Spec này mô tả **bản thử đầu tiên**: 8 phái, 40 hiệp khách, 1 bản đồ chung cho 100 người, hành quân thời gian thực, kèm nhiệm vụ và hoạt động hằng ngày. Bản thử phải trả lời một câu: xuất chinh, cướp tàn quyển rồi mang về học có vui không?
 
 Năm quyết định kỹ thuật chính:
 
@@ -14,17 +14,18 @@ Năm quyết định kỹ thuật chính:
 4. **Three.js chỉ vẽ thế giới 3D.** Bảng, nút và chữ dài là HTML.
 5. **Làm bản đồ chung và thử tải trước**, vì đó là phần khó nhất.
 
-**Bản nháp 2 thêm gì:** nhiệm vụ chính tuyến, nhiệm vụ ngày, nhiệm vụ giang hồ và tám hoạt động (mục 4.9); môn phái do máy điều khiển để bản đồ luôn có mục tiêu (mục 4.10); hướng hình ảnh low-poly (mục 8). Con số đúng nhất luôn nằm trong `packages/config`.
+**Bản nháp 2** thêm nhiệm vụ, tám hoạt động (mục 4.9) và môn phái do máy điều khiển (mục 4.10).
+
+**Bản nháp 3** đưa vào đủ 8 phái và 40 hiệp khách thay vì 3 phái và 9 người, cùng những luật mà các phái mới cần: nhánh Cơ Quan, tỷ võ đầu trận, phục kích, bẫy và tháp, mời hiệp khách phái khác (mục 4.11). Hiệp khách, công trình và ma đầu lên mid-poly, tuyệt kỹ có hiệu ứng riêng (mục 8). Con số đúng nhất luôn nằm trong `packages/config`.
 
 ### Chỗ spec tự chọn, cần xác nhận
 
-Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở sáu điểm sau:
+Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở năm điểm sau:
 
 | Vấn đề | Spec chọn | Lý do |
 | --- | --- | --- |
 | Ác danh không có trong bảng phạm vi bản thử | Đưa vào bản rút gọn (mục 4.7) | Thiếu nó thì Minh Giáo chỉ có lợi, và người mới không được bảo vệ |
-| Luật riêng của Hoa Sơn cần tỷ võ, nhưng tỷ võ để sau | Dùng luật tạm về sĩ khí (mục 4.2) | Hoa Sơn cần có bản sắc ngay từ bản thử |
-| Trong 9 hiệp khách của bản thử, Hoa Sơn không có Tuyệt Thế | Phẩm không ảnh hưởng chỉ số trong bản thử (mục 4.2) | Để ba phái ngang nhau khi đo cân bằng |
+| Hiệp khách có bốn phẩm, nhưng người mới chỉ có Hiệp Sĩ | Phẩm không cộng chỉ số, chỉ quyết định thứ tự gia nhập và giá mời (mục 4.2) | Người mới không thua chỉ vì chưa có Tuyệt Thế |
 | Chưa nêu 8 công trình nào | Danh sách ở mục 4.3; Mật Khố gộp vào Chính Điện | Ưu tiên những gì vòng chơi cần |
 | Kinh mạch và thần binh không được nhắc tới | Để sau | Không cần để trả lời câu hỏi của bản thử |
 | Nền tảng đầu tiên còn để ngỏ | Web, chạy cả máy tính lẫn điện thoại | Theo yêu cầu làm game web |
@@ -33,12 +34,12 @@ Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở sáu đi�
 
 | Hệ thống | Có trong bản thử | Để sau |
 | --- | --- | --- |
-| Môn phái | Thiếu Lâm, Hoa Sơn, Minh Giáo | 5 phái còn lại, Phản Môn Lệnh |
-| Hiệp khách | 9 người, cấp 1–20, 3 ô võ công và 1 tuyệt kỹ | Quan hệ, hợp kích, kinh mạch, thần binh, chiêu mộ |
-| Sơn môn | 8 công trình, cấp tối đa 10 | Trang trí, bẫy và tháp đặt tự do |
-| Đệ tử | Hộ Pháp, Khinh Công, Ám Khí; 2 bậc | Cơ Quan, bậc 3–5 |
-| Bản đồ | 1 vùng, hành quân thời gian thực | Nhiều vùng, ngày đêm, phục kích, đường tắt khinh công |
-| Giao tranh | Thu thập, sơn tặc, cướp sơn môn, tàn quyển, ác danh rút gọn | Tù binh, trận pháp |
+| Môn phái | Đủ 8 phái, mỗi phái một luật riêng | Phản Môn Lệnh |
+| Hiệp khách | 40 người, cấp 1–20, 3 ô võ công, 1 tuyệt kỹ, quan hệ giữa chủ tướng và phó tướng, mời người phái khác | Hợp kích, kinh mạch, thần binh |
+| Sơn môn | 8 công trình, cấp tối đa 10; bẫy và tháp của Mặc Gia | Trang trí |
+| Đệ tử | Hộ Pháp, Khinh Công, Ám Khí, Cơ Quan; 2 bậc; mỗi phái một loại đệ tử đặc biệt | Bậc 3–5 |
+| Bản đồ | 1 vùng, hành quân thời gian thực, phục kích | Nhiều vùng, ngày đêm, đường tắt khinh công |
+| Giao tranh | Thu thập, sơn tặc, cướp sơn môn, tỷ võ đầu trận, tàn quyển, ác danh rút gọn | Tù binh, trận pháp |
 | Nhiệm vụ | Chính tuyến theo chương, nhiệm vụ ngày, nhiệm vụ giang hồ | Cốt truyện riêng từng hiệp khách |
 | Hoạt động | Kỳ Ngộ, Ma Đầu, Lôi Đài, Hành Tẩu, Bí Cảnh, Áp Tiêu, Thủ Sơn, Quần Hùng Bảng | Ngũ Hiệp Tranh Phong, Đoạt Bảo Chiến, sự kiện ngày lễ |
 | Xã hội | Lập bang, chat, tiếp viện, tập kết | Bốn đường, lãnh thổ, ngoại giao, đại chiến |
@@ -67,11 +68,12 @@ Máy thử 4 nhân, PostgreSQL thật, bot thử tải chạy chung máy với m
 
 | Tình huống | Lệnh p95 | Nhịp p99 | Băng thông mỗi người | Kết quả |
 | --- | --- | --- | --- | --- |
-| 100 người mới, 100 đạo | 9 ms | 17 ms | 0,9 KB/giây | Đạt |
-| 170 người mới, 259 đạo | 66 ms | 26 ms | 1,6 KB/giây | Đạt |
-| 170 người đã phát triển, 508 đạo, 156 đạo đang đánh | 44–51 ms | 47–49 ms | 1,6–2,0 KB/giây | Đạt, nhịp sát ngưỡng |
+| 100 người mới, 102 đạo | 7 ms | 12 ms | 1,0 KB/giây | Đạt |
+| 170 người đã phát triển, 512 đạo, 144 đạo đang đánh, 110 bẫy và đạo đang nấp | 79 ms | 30 ms | 2,7 KB/giây | Đạt |
 
 Mỗi người tối đa ba đạo nên phải 170 bot mới có 500 đạo. Độ trễ chưa gồm đường truyền thật. Tắt ngang máy chủ mất tối đa 1 giây dữ liệu.
+
+Trang tải lần đầu khoảng 680 KB sau nén, gồm cả phông chữ, model và âm thanh.
 
 **Chưa đo:** khung hình và bộ nhớ trên điện thoại thật, Safari và Firefox.
 
@@ -90,15 +92,21 @@ Mọi con số trong mục này là giá trị khởi điểm. Chúng nằm tron
 
 ### 4.2 Môn phái
 
-| Phái | Luật riêng trong bản thử |
-| --- | --- |
-| Thiếu Lâm | Quân giữ sơn môn của mình hoặc đồng minh hồi 0,05% quân ban đầu mỗi giây trong trận, lấy từ số bị thương (khoảng 8% trong một trận ngang sức) |
-| Hoa Sơn | Luật tạm: thắng một trận thì sát thương tăng 10% trong trận kế tiếp, hiệu lực 10 phút |
-| Minh Giáo | Cướp được nhiều hơn 20%, ác danh tăng nhanh gấp 1,5 lần |
+| Phái | Luật riêng | Đệ tử đặc biệt |
+| --- | --- | --- |
+| Thiếu Lâm | Quân giữ sơn môn của mình hoặc đồng minh hồi 0,03% quân ban đầu mỗi giây trong trận, lấy từ số bị thương | Côn Tăng (Hộ Pháp) |
+| Võ Đang | Dội lại 25% sát thương tuyệt kỹ nhận vào | Kiếm Đạo Sĩ (Khinh Công) |
+| Nga Mi | Dược Lư chữa nhanh hơn 30%. Chữa giúp được đồng bang: mỗi lần 60 người cho mỗi cấp Dược Lư, 1 ngân lượng mỗi người, chờ 30 phút | Loan Vũ Nữ Hiệp (Khinh Công) |
+| Hoa Sơn | Thắng tỷ võ đầu trận thì được cộng gấp đôi: 10% sát thương thay vì 5% | Kiếm Khách (Khinh Công) |
+| Cái Bang | Thu thập nhanh hơn 15%. Cảnh báo ghi rõ quân nào đang kéo tới mình và đồng bang. Nhận ra mai phục và bẫy trong 6 ô | Trúc Trượng Đội (Hộ Pháp) |
+| Đường Môn | Cho quân nấp trong rừng và đèo để đánh úp (mục 4.11) | Ảnh Vệ (Ám Khí) |
+| Minh Giáo | Cướp được nhiều hơn 20%, ác danh tăng nhanh gấp 1,5 lần | Huyết Y Sứ (Ám Khí) |
+| Mặc Gia | Đặt 3 bẫy và 1 tháp canh trên bản đồ (mục 4.11) | Mộc Nhân Xa (Cơ Quan) |
 
-Chọn phái một lần khi tạo nhân vật. Mỗi người nhận 3 hiệp khách của phái mình: Hiệp Sĩ ngay từ đầu, Danh Hiệp khi Chính Điện đạt cấp 3, người phẩm cao nhất khi đạt cấp 6.
-
-Trong 9 người của bản thử, Thiếu Lâm và Minh Giáo có một Tuyệt Thế, còn Hoa Sơn chỉ có Tông Sư (Cố Kiếm Nô). Để ba phái công bằng, **phẩm không ảnh hưởng tới chỉ số trong bản thử**.
+- Chọn phái một lần khi tạo nhân vật. Luật tính theo phái của **người chơi**, không theo phái của hiệp khách dẫn quân.
+- Năm hiệp khách của phái gia nhập khi Chính Điện đạt cấp 1, 3, 5, 7 và 9, từ Hiệp Sĩ tới Tuyệt Thế.
+- Đệ tử đặc biệt là bậc Nội Môn của một nhánh, mạnh hơn 6%.
+- **Phẩm không ảnh hưởng tới chỉ số.**
 
 ### 4.3 Sơn môn
 
@@ -108,7 +116,7 @@ Trong 9 người của bản thử, Thiếu Lâm và Minh Giáo có một Tuyệ
 | Linh Điền | Sản xuất lương thực |
 | Trúc Lâm | Sản xuất gỗ |
 | Khoáng Động | Sản xuất huyền thiết |
-| Diễn Võ Trường | Luyện đệ tử; cấp 6 mở bậc Nội Môn |
+| Diễn Võ Trường | Luyện đệ tử; cấp 4 mở nhánh Cơ Quan, cấp 6 mở bậc Nội Môn |
 | Dược Lư | Chữa đệ tử bị thương |
 | Tàng Kinh Các | Ghép tàn quyển, chọn võ công đang truy tầm |
 | Sơn Môn | Tường: tăng 3% phòng thủ mỗi cấp cho quân giữ nhà |
@@ -116,7 +124,7 @@ Trong 9 người của bản thử, Thiếu Lâm và Minh Giáo có một Tuyệ
 - **Ngân lượng không sản xuất được.** Chỉ có từ mỏ bạc, sơn tặc và cướp. Ngân lượng dùng để tham ngộ võ công, nên muốn học thì phải xuất chinh.
 - Hai hàng chờ xây dựng cho mọi người.
 - **Cỡ đạo:** 200 quân × cấp Chính Điện. **Số đạo:** 1 lúc đầu, 2 từ cấp 4, 3 từ cấp 8.
-- **Luyện quân:** mỗi đệ tử Ngoại Môn tốn 6 giây, 10 lương thực, 5 gỗ và 5 huyền thiết. Mỗi cấp Diễn Võ Trường trên cấp 1 giảm 4% thời gian. Ở cấp 10, luyện đủ 3 đạo 2.000 quân mất khoảng 6 giờ 24 phút.
+- **Luyện quân:** mỗi đệ tử Ngoại Môn tốn 6 giây, 10 lương thực, 5 gỗ và 5 huyền thiết. Mỗi cấp Diễn Võ Trường trên cấp 1 giảm 4% thời gian. Ở cấp 10, luyện đủ 3 đạo 2.000 quân mất khoảng 6 giờ 24 phút. Mỗi cỗ Cơ Quan tốn 8 giây, 6 lương thực, 12 gỗ và 8 huyền thiết.
 - **Chữa thương:** tốn một nửa thời gian và tài nguyên so với luyện mới.
 - **Tài nguyên được bảo vệ:** 4 giờ sản lượng của mỏ cùng cấp.
 
@@ -149,12 +157,13 @@ Người thật sẽ chậm hơn. Công thức cũ cho lên cấp tối đa tron
 
 ### 4.4 Hành quân
 
-- Một đạo gồm 1 chủ tướng, tối đa 1 phó tướng và các nhánh đệ tử trộn tùy ý. Tuyệt kỹ của phó tướng không kích hoạt trong bản thử, chỉ cộng chỉ số.
+- Một đạo gồm 1 chủ tướng, tối đa 1 phó tướng và các nhánh đệ tử trộn tùy ý. Tuyệt kỹ của phó tướng không kích hoạt, trừ vài người có hiệu ứng ghi rõ "kể cả khi làm phó tướng".
 - Trạng thái: `đi` → `thu thập`, `giao chiến` hoặc `đồn trú` → `về` → `giải tán`.
 - Đổi hướng hoặc rút lui được bất cứ lúc nào, kể cả khi đang đánh. Đối phương được phép đuổi theo.
 - Khi đuổi một mục tiêu đang di chuyển, máy chủ tính lại đường mỗi giây.
-- Hai đạo đi ngang nhau không tự đánh. Chỉ đánh khi một bên chọn bên kia làm mục tiêu.
-- Mỗi đệ tử mang 10 đơn vị tài nguyên. Mỏ nhả 12.000 đơn vị mỗi giờ, nên một đạo 2.000 quân đầy tải sau 1 giờ 40 phút.
+- Hai đạo đi ngang nhau không tự đánh. Chỉ đánh khi một bên chọn bên kia làm mục tiêu, hoặc khi đi qua chỗ Đường Môn mai phục.
+- **Nhánh ảnh hưởng tốc độ:** đạo toàn Khinh Công nhanh hơn 15%, đạo toàn Cơ Quan chậm hơn 25%. Đạo trộn tính theo tỷ lệ.
+- Mỗi đệ tử mang 10 đơn vị tài nguyên, mỗi cỗ Cơ Quan mang 25. Mỏ nhả 12.000 đơn vị mỗi giờ, nên một đạo 2.000 quân đầy tải sau 1 giờ 40 phút.
 
 ### 4.5 Giao tranh
 
@@ -166,37 +175,93 @@ K = 0,0115
 ```
 
 - **Khắc nhau:** Hộ Pháp > Khinh Công > Ám Khí > Hộ Pháp. Đánh nhánh mình khắc nhân 1,2, đánh nhánh khắc mình nhân 0,85. Đạo trộn nhánh thì lấy trung bình theo tỷ lệ quân hai bên.
+- **Cơ Quan:** không khắc ai và không bị ai khắc, đánh ngoài đồng rất yếu, nhưng bỏ qua tường. Phần Cơ Quan trong đạo × 4 là phần tác dụng của Sơn Môn bị bỏ qua, nên mang 25% là bỏ qua hết.
 - **Bậc Nội Môn:** công và thủ nhân 1,35 so với Ngoại Môn, chi phí luyện gấp đôi.
 - **Bị vây:** mỗi đạo địch thứ hai trở đi cộng 5% sát thương, tối đa 15%. Đạo nhỏ hơn 10% quân bên bị vây thì không tính, để không ai dùng đạo một người làm mồi.
 - **Đánh nhiều đạo cùng lúc:** chia sức theo quân số từng đạo. Tuyệt kỹ vẫn đánh đủ lực lên từng đạo.
 - **Giảm sát thương có sàn:** cộng dồn nhiều tới đâu thì vẫn nhận ít nhất 25%.
 - **Phó tướng:** cấp tính một nửa, võ công tính đủ. Hai người trùng một chiêu thì chỉ tính một lần.
 - **Tuyệt kỹ:** loại chủ động tự tung khi đầy nộ, khoảng 30 giây một lần. Loại bị động luôn có hiệu lực khi người đó làm chủ tướng.
-- **Đánh từ phía sau:** góc đánh tới lệch dưới 60° so với sau lưng mục tiêu. Dùng cho tuyệt kỹ của Thẩm Tiểu Lâu.
+- **Đánh từ phía sau:** góc đánh tới lệch dưới 60° so với sau lưng mục tiêu. Dùng cho tuyệt kỹ của Thẩm Tiểu Lâu, võ công Ẩn Ảnh Bộ và mọi trận đánh úp.
+- **Quan hệ:** chủ tướng và phó tướng là anh em, sư đồ, gia đình, người yêu hoặc bạn thì thêm 4% sát thương. Từng yêu nhau: thêm 6% sát thương nhưng cũng nhận thêm 6%. Kẻ thù: giảm 5% sát thương. Có 32 cặp như vậy.
 
-Mô phỏng cân bằng (`node packages/sim/balance/run.ts`, 1/1/2027) cho kết quả:
+Mô phỏng cân bằng (`node packages/sim/balance/run.ts 450`, 1/1/2027, 450 trận mỗi cặp phái, quân hai bên lệch trong ±10%):
 
 | Đo gì | Kết quả |
 | --- | --- |
-| Trận ngang sức | 125–200 giây, đủ thời gian gọi tiếp viện |
+| Trận ngang sức | 111–182 giây, đủ thời gian gọi tiếp viện |
 | Khắc chế, cùng quân số | Bên khắc thắng và còn 44% quân. Bên bị khắc cần đông hơn 19% để hòa |
-| Tỷ lệ thắng gộp của từng kiểu quân, quân lệch trong ±10% | Hộ Pháp 49%, Khinh Công 46%, Ám Khí 49%, trộn đều 51% |
-| Tỷ lệ thắng gộp của từng phái, cùng cách đo | Thiếu Lâm 53%, Hoa Sơn 50%, Minh Giáo 48% |
-| Hai đạo ngang cỡ vây một đạo | 42 giây là tan |
+| Từng nhánh, ngoài đồng | Hộ Pháp 46–48%, Khinh Công 46–49%, Ám Khí 45–47%, trộn đều 51–52% |
+| Mang 25% Cơ Quan | Ngoài đồng chỉ thắng 19–21%. Đi cướp thì mạnh hơn 0,3% trước tường cấp 6, 2,6% ở cấp 8, 4,7% ở cấp 10 |
+| Cặp phái lệch nhất | 58% |
+| Hai đạo ngang cỡ vây một đạo | 38 giây là tan |
 
-Tiêu chí "không nhánh nào thắng quá 55%" đã đạt. Hai chỗ cần theo dõi khi chơi thật: đạo bị hai đạo ngang cỡ vây khó kịp gọi viện binh, và trận giữa hai đạo thuần nhánh khắc nhau chỉ khoảng 90 giây.
+Tỷ lệ thắng của từng phái, gộp đánh ngoài đồng, cướp và giữ sơn môn, có và không có tỷ võ:
 
-| Hiệp khách | Tuyệt kỹ | Loại | Hiệu ứng khởi điểm |
-| --- | --- | --- | --- |
-| Viên Dung Đại Sư | Vạn Cân Trụ | Chủ động | Nhận ít hơn 40% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 15% khi ở ngoài |
-| Giác Hải | Côn Quét Ngàn Quân | Chủ động | Gây sát thương bằng 3 giây đánh thường lên mọi đạo đang giao chiến với mình trong 3 ô |
-| Nhất Đậu | Gánh Nước Lên Non | Bị động | Sức mang tăng 20% |
-| Cố Kiếm Nô | Bách Kiếm Tề Minh | Chủ động | Gây sát thương bằng 4 giây đánh thường lên tối đa 3 đạo địch phía trước |
-| Thẩm Tiểu Lâu | Truy Phong Kiếm | Bị động | 20 giây đầu trận tăng 50% sát thương nếu đánh từ phía sau |
-| Lão Thiết | Lửa Lò Không Tắt | Bị động | Khai thác huyền thiết nhanh hơn 25% |
-| Dạ Vô Nguyệt | Trăng Máu Giữa Trời | Chủ động | Trong 10 giây, hồi quân bị thương bằng 60% sát thương gây ra |
-| Đồ Tam Đao | Ba Đao Đoạt Của | Bị động | Tăng 25% sát thương lên quân đang thu thập |
-| Quỷ Tiểu Thất | Vơ Vét Sạch Sẽ | Bị động | Sức mang tăng 20% khi cướp |
+| Phái | Chính Điện 3 | Chính Điện 6 | Chính Điện 8 | Chính Điện 10 |
+| --- | --- | --- | --- | --- |
+| Thiếu Lâm | 48% | 52% | 51% | 51% |
+| Võ Đang | 52% | 53% | 52% | 50% |
+| Nga Mi | 48% | 49% | 52% | 47% |
+| Hoa Sơn | 47% | 48% | 48% | 52% |
+| Cái Bang | 50% | 51% | 52% | 51% |
+| Đường Môn | 48% | 50% | 49% | 49% |
+| Minh Giáo | 52% | 50% | 49% | 51% |
+| Mặc Gia | 54% | 48% | 47% | 49% |
+
+Đạt cả ba tiêu chí: mỗi phái 45–55%, không cặp nào quá 62%, không nhánh nào quá 55%.
+
+Cần theo dõi khi chơi thật:
+
+- Đạo bị hai đạo ngang cỡ vây khó kịp gọi viện binh.
+- Trận giữa hai đạo thuần nhánh khắc nhau chỉ khoảng 90 giây.
+- Mặc Gia đánh ngoài đồng chỉ thắng 42–44% từ Chính Điện 6, bù lại bằng cướp 54–58%.
+- Giá trị của 11 hiệp khách thiên về kinh tế và hỗ trợ chưa đo được, vì nằm ngoài giao tranh.
+
+Bốn mươi hiệp khách và tuyệt kỹ:
+
+| Phái | Hiệp khách | Phẩm | Tuyệt kỹ | Hiệu ứng |
+| --- | --- | --- | --- | --- |
+| Thiếu Lâm | Nhất Đậu | Hiệp Sĩ | Gánh Nước Lên Non | Luôn có hiệu lực: sức mang tăng 20% |
+| Thiếu Lâm | Giác Hải | Danh Hiệp | Côn Quét Ngàn Quân | Đầy nộ: đánh mọi đạo đang giao chiến với mình trong 3 ô, mạnh bằng 3 giây đánh thường |
+| Thiếu Lâm | Giác Không | Danh Hiệp | Phục Hổ Quyền | Luôn có hiệu lực: thêm 30% sát thương lên sơn tặc và ma đầu |
+| Thiếu Lâm | Tuệ Minh | Tông Sư | Chuông Sớm | Đầy nộ: xóa hiệu ứng xấu cho mình và đồng minh trong 4 ô, nhận ít hơn 35% sát thương trong 10 giây |
+| Thiếu Lâm | Viên Dung Đại Sư | Tuyệt Thế | Vạn Cân Trụ | Đầy nộ: nhận ít hơn 45% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 25% khi ở ngoài |
+| Võ Đang | Bạch Thạch | Hiệp Sĩ | Hái Thuốc Đêm Trăng | Luôn có hiệu lực: thu lương thực nhanh hơn 25% |
+| Võ Đang | Tống Hành Chu | Danh Hiệp | Thuận Thủy Kiếm | Đầy nộ: đánh một đạo, mạnh bằng 2,5 giây đánh thường. Mỗi lần tung sau mạnh thêm 30%, tối đa ba lần |
+| Võ Đang | Diệp Tĩnh | Danh Hiệp | Dưỡng Khí Quyết | Luôn có hiệu lực, kể cả khi làm phó tướng: cả đạo tích nộ nhanh hơn 15% |
+| Võ Đang | Lạc Vân Tử | Tông Sư | Lấy Nhu Thắng Cương | Địch càng đông, sát thương nhận vào càng giảm, tối đa 15%. Đầy nộ: đánh một đạo; trong 6 giây nó yếu đi 15% |
+| Võ Đang | Huyền Vi Chân Nhân | Tuyệt Thế | Vô Cực Hồi Phong | Đầy nộ: trong 10 giây, dội lại 40% mọi sát thương nhận vào |
+| Nga Mi | A Linh | Hiệp Sĩ | Thuốc Đắng Dã Tật | Khi rảnh ở nhà: Dược Lư chữa nhanh hơn 20% |
+| Nga Mi | Liễu Như Sương | Danh Hiệp | Phi Hoa Kiếm | Đầy nộ: đánh một đạo, mạnh bằng 3,5 giây đánh thường. Đuổi kịp địch đang đi thì cả trận mạnh hơn 20% |
+| Nga Mi | Tô Cẩm Tú | Danh Hiệp | Ngàn Tơ Trận | Khi trấn giữ: quân địch kéo tới sơn môn đi chậm hơn 20%. Luôn nhận ít hơn 6% sát thương |
+| Nga Mi | Hàn Bích Vân | Tông Sư | Sương Giá Kiếm | Đầy nộ: đánh một đạo; trong 8 giây nó yếu đi 20% và tích nộ chậm bằng nửa |
+| Nga Mi | Loan Ngọc Dao | Tuyệt Thế | Loan Vũ Hồi Xuân | Đầy nộ: 3,5% quân ban đầu từ bị thương trở lại hàng ngũ, cho mình và một đạo đồng minh trong 5 ô |
+| Hoa Sơn | Lão Thiết | Hiệp Sĩ | Lửa Lò Không Tắt | Luôn có hiệu lực: khai thác huyền thiết nhanh hơn 25% |
+| Hoa Sơn | Thẩm Tiểu Lâu | Danh Hiệp | Truy Phong Kiếm | Đầy nộ: đánh một đạo, mạnh bằng 3 giây đánh thường. Đánh từ phía sau thì 20 giây đầu trận mạnh hơn 30% |
+| Hoa Sơn | Lục Đoạn Thủy | Danh Hiệp | Đoạn Thủy Đao | Đầy nộ: đánh một đạo, mạnh bằng 3 giây đánh thường. Dẫn quân tập kết thì mạnh hơn 12% |
+| Hoa Sơn | Cố Kiếm Nô | Tông Sư | Bách Kiếm Tề Minh | Đầy nộ: đánh tối đa 3 đạo địch trước mặt, mạnh bằng 4 giây đánh thường |
+| Hoa Sơn | Thẩm Trường Phong | Tuyệt Thế | Một Kiếm Hỏi Tâm | Đầy nộ: đánh một đạo, mạnh bằng 4,5 giây đánh thường. Thắng tỷ võ thì lần tung đầu mạnh hơn 50% |
+| Cái Bang | A Phúc | Hiệp Sĩ | Nhanh Chân Lẹ Tay | Luôn có hiệu lực: mang tài nguyên về nhanh hơn 25% |
+| Cái Bang | Hoa Tam Nương | Danh Hiệp | Gậy Trúc Kết Trận | Đầy nộ: nhận ít hơn 40% sát thương trong 8 giây khi giữ nhà, 35% khi ở ngoài. Cùng đồng minh giữ một sơn môn thì giảm thêm 10% |
+| Cái Bang | Hà Bán Thành | Danh Hiệp | Nửa Thành Cơm Áo | Luôn có hiệu lực: mình và đồng bang thu thập trong 6 ô quanh đạo này nhanh hơn 15% |
+| Cái Bang | Mạc Thiên Lý | Tông Sư | Ngàn Dặm Nghe Gió | Luôn có hiệu lực: nhận ra quân mai phục và bẫy trong 12 ô. Khi rảnh ở nhà: do thám nhanh hơn 50%. Đầy nộ: đánh một đạo; trong 5 giây nó yếu đi 15% |
+| Cái Bang | Tiêu Bất Y | Tuyệt Thế | Say Nghiêng Trời | Đầy nộ: đánh tối đa 2 đạo, mạnh bằng 3 giây đánh thường, mất càng nhiều quân càng mạnh, tối đa 7 giây |
+| Đường Môn | Hắc Nha | Hiệp Sĩ | Quạ Đêm | Khi rảnh ở nhà: do thám nhanh hơn 25% và không bị phát hiện |
+| Đường Môn | Đường Cô Hồng | Danh Hiệp | Cô Tiễn Xuyên Vân | Đầy nộ: bắn một đạo, mạnh bằng 3,5 giây đánh thường |
+| Đường Môn | Đường Song Phi | Danh Hiệp | Phi Yến Rút Lui | Luôn có hiệu lực: về nhà nhanh hơn 30%, thêm 10% sát thương lên quân đang thu thập |
+| Đường Môn | Ôn Nhược Lan | Tông Sư | Hương Bảy Ngày | Đầy nộ: hạ độc một đạo. Trong 12 giây nó hao quân dần, tổng cộng bằng khoảng 5 giây đánh thường |
+| Đường Môn | Đường Vô Ảnh | Tuyệt Thế | Mưa Kim Ngàn Ảnh | Đầy nộ: đánh tối đa 2 đạo, mạnh bằng 5,5 giây đánh thường. Đánh úp thì vào trận đã đầy nộ và lần tung đầu mạnh hơn 50% |
+| Minh Giáo | Quỷ Tiểu Thất | Hiệp Sĩ | Vơ Vét Sạch Sẽ | Luôn có hiệu lực: sức mang tăng 20% khi cướp |
+| Minh Giáo | Đồ Tam Đao | Danh Hiệp | Ba Đao Đoạt Của | Đầy nộ: đánh một đạo, mạnh bằng 3 giây đánh thường. Luôn thêm 20% sát thương lên quân đang thu thập |
+| Minh Giáo | Hồng Yên | Danh Hiệp | Khúc Mê Hồn | Đầy nộ: đánh một đạo; trong 8 giây nó không tích được nộ |
+| Minh Giáo | Lệ Hàn Giang | Tông Sư | Huyết Thủ Phá Quan | Đầy nộ: đánh một đạo, mạnh bằng 4,5 giây đánh thường. Luôn thêm 6% sát thương lên quân giữ sơn môn |
+| Minh Giáo | Dạ Vô Nguyệt | Tuyệt Thế | Trăng Máu Giữa Trời | Đầy nộ: trong 10 giây, hồi quân bị thương bằng 55% sát thương gây ra |
+| Mặc Gia | Mộc Đinh | Hiệp Sĩ | Đục Đẽo Thâu Đêm | Khi rảnh ở nhà: xây và nâng cấp công trình nhanh hơn 10% |
+| Mặc Gia | Lỗ Đại Chùy | Danh Hiệp | Tường Sắt Vách Đồng | Khi trấn giữ: Sơn Môn vững hơn 25%. Đầy nộ: nhận ít hơn 40% sát thương trong 8 giây khi giữ nhà, 30% khi ở ngoài |
+| Mặc Gia | Mặc Linh | Danh Hiệp | Bẫy Liên Hoàn | Đặt thêm được 1 bẫy, kể cả khi bạn không thuộc Mặc Gia. Bẫy gây thêm 50% thương vong |
+| Mặc Gia | Cơ Thanh Ly | Tông Sư | Tám Cửa Khóa Trận | Đầy nộ: đánh một đạo; trong 6 giây nó yếu đi 25% và không rút lui được |
+| Mặc Gia | Mặc Diễn | Tuyệt Thế | Thần Cơ Phá Thành | Cơ Quan phá tường nhanh hơn 50%. Đầy nộ: đánh tối đa 3 đạo, mạnh bằng 5,5 giây đánh thường; mang càng nhiều Cơ Quan càng mạnh, tối đa 7,5 giây |
 
 **Thương vong** (phần tù binh của tài liệu thiết kế tạm gộp vào bị thương):
 
@@ -218,17 +283,22 @@ Dược Lư chứa 500 người mỗi cấp. Phần vượt sức chứa bị m�
 4. Đủ **3 mảnh** và ngân lượng thì tham ngộ, rồi gắn vào ô của hiệp khách.
 5. Hiệp khách đúng phái hưởng 100% hiệu quả, người học ké hưởng 60%.
 
-Trung bình cần 4,7 lần cướp thành công để học một chiêu nếu chỉ tính nguồn số 2. Mục tiêu: đa số người chơi học được chiêu phái khác trước khi hết ngày thứ hai.
+Trung bình cần 4,7 lần cướp thành công để học một chiêu nếu chỉ tính nguồn số 2. Mục tiêu: đa số người chơi học được chiêu phái khác trước khi hết ngày thứ hai. Trong mô phỏng 100 người, ai cũng học được sau 16 giờ.
 
 Người bị cướp không mất mảnh hay võ công. Báo cáo trận của họ ghi rõ điều này.
 
-Chín võ công của bản thử (tên tạm, cần tra trùng trước khi dùng chính thức):
+Hai mươi bốn võ công của bản thử (tên tạm, cần tra trùng trước khi dùng chính thức):
 
 | Phái | Nội công | Ngoại công | Khinh công |
 | --- | --- | --- | --- |
-| Thiếu Lâm | Tĩnh Tâm Công: nhận ít hơn 6% sát thương | Mộc Côn Pháp: thêm 8% sát thương lên nhánh Khinh Công | Thạch Giai Bộ: về nhà nhanh hơn 15% |
-| Hoa Sơn | Hàn Tùng Quyết: tích nộ nhanh hơn 20% | Liên Phong Kiếm: tuyệt kỹ đầu tiên mạnh hơn 50% | Vân Đài Bộ: hành quân nhanh hơn 10% |
-| Minh Giáo | Huyết Diễm Công: thắng trận hồi 15% quân bị thương | Đoạt Mệnh Trảo: thêm 8% sát thương lên quân đang thu thập | Dạ Hành Bộ: đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây |
+| Thiếu Lâm | Tĩnh Tâm Công: Nhận ít hơn 4% sát thương | Mộc Côn Pháp: Thêm 8% sát thương lên nhánh Khinh Công | Thạch Giai Bộ: Về nhà nhanh hơn 15% |
+| Võ Đang | Lưu Vân Công: Nhận ít hơn 20% sát thương từ tuyệt kỹ | Hồi Lưu Kiếm: Dội lại 3% mọi sát thương nhận vào | Hạc Ảnh Bộ: Mang tài nguyên về nhanh hơn 20% |
+| Nga Mi | Bạch Lộ Công: Nhận ít hơn 3% sát thương, và thêm 6% quân mất chỉ bị thương thay vì tử vong | Lạc Vũ Kiếm: Thêm 8% sát thương lên nhánh Ám Khí | Đạp Tuyết Bộ: Đi tiếp viện nhanh hơn 30% |
+| Hoa Sơn | Hàn Tùng Quyết: Tích nộ nhanh hơn 20% | Liên Phong Kiếm: Tuyệt kỹ đầu tiên trong trận mạnh hơn 60% | Vân Đài Bộ: Hành quân nhanh hơn 10% |
+| Cái Bang | Túy Ẩm Công: Mất càng nhiều quân đánh càng mạnh, tối đa 18% | Trúc Ảnh Bổng: Thêm 3% sát thương, lên sơn tặc và ma đầu thì thêm 12% nữa | Bách Gia Bộ: Thu thập nhanh hơn 10% |
+| Đường Môn | Hương Khuất Công: Thêm 15% sát thương lên đạo đã mất quá nửa quân | Xuyên Diệp Tiêu: Thêm 8% sát thương lên nhánh Hộ Pháp | Ẩn Ảnh Bộ: 20 giây đầu mạnh hơn 20% khi đánh từ phía sau hoặc đánh úp |
+| Minh Giáo | Huyết Diễm Công: Thêm 6% sát thương. Thắng trận thì 15% quân bị thương trở lại đội ngũ | Đoạt Mệnh Trảo: Thêm 3% sát thương, lên quân đang thu thập thì thêm 5% nữa | Dạ Hành Bộ: Đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây |
+| Mặc Gia | Cơ Tâm Quyết: Thêm 8% sát thương, khi giữ sơn môn thì thêm 2% nữa | Thiên Công Chùy: Thêm 2% sát thương, lên quân giữ sơn môn thì thêm 3% nữa | Mộc Diên Bộ: Cơ Quan không còn làm chậm đạo quân |
 
 ### 4.7 Cướp đoạt, ác danh và bảo vệ người yếu
 
@@ -280,7 +350,7 @@ Phần thưởng gồm tài nguyên, kinh nghiệm, tàn quyển và vật phẩ
 
 ### 4.10 Môn phái do máy điều khiển
 
-Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp. Máy chủ rải các môn phái nhỏ thuộc cả ba phái, cấp cao dần về giữa bản đồ. Chúng theo đúng luật của người chơi: có tài nguyên và tàn quyển để cướp, có khiên sau khi bị cướp, và đôi khi trả đũa. Chúng không đánh người còn khiên và không kéo tới đội quân áp đảo.
+Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp. Máy chủ rải các môn phái nhỏ thuộc cả tám phái, cấp cao dần về giữa bản đồ. Chúng theo đúng luật của người chơi: có tài nguyên và tàn quyển để cướp, có khiên sau khi bị cướp, và đôi khi trả đũa. Chúng không đánh người còn khiên và không kéo tới đội quân áp đảo.
 
 - **Bậc cướp** so theo cấp Chính Điện thay vì lực chiến, để người mạnh vẫn có lợi phẩm.
 - Đánh môn phái máy không mất khiên của mình và chỉ chịu nửa ác danh.
@@ -296,9 +366,28 @@ Hai con số cuối chọn theo mô phỏng 100 người cùng vào một thế 
 | 102, từ cấp 2 | 20 phút | 44% | 92% |
 | **102, từ cấp 2** | **10 phút** | **54%** | **98%** |
 
+Bảng trên đo ở bản 3 phái. Với 8 phái, 102 môn phái máy và khiên 10 phút, kết quả là **50% sau 1 giờ và 90% sau 2 giờ**. Lúc ít nhất vẫn còn 72 nơi đánh được, nên số mục tiêu không phải là chỗ nghẽn.
+
 Môn phái cấp 1 bị bỏ vì người biết đi cướp đã hơn chúng quá gấp đôi, đánh không được gì.
 
-### 4.11 Các luật còn lại
+### 4.11 Tỷ võ, phục kích, bẫy và Khách Điếm
+
+**Tỷ võ đầu trận.** Khi hai đạo có chủ tướng vừa vào trận, hai bên so thế một lần: Công thắng Phá, Phá thắng Thủ, Thủ thắng Công. Bên thắng thêm 5% sát thương cả trận, Hoa Sơn thêm 10%. Cùng thế là hòa. Thế chọn lúc xuất quân và lúc cử người trấn giữ, từ chối tỷ võ cũng được. Quân giữ sơn môn và môn phái máy cũng tỷ võ.
+
+**Phục kích** (Đường Môn). Cho đạo quân nấp ở ô rừng hoặc đèo, tối đa 4 giờ. Người ngoài bang không thấy. Địch đi ngang trong 2,5 ô thì bị đánh úp: 20 giây đầu thêm 30% sát thương và tính là đánh từ phía sau.
+
+**Bẫy và tháp** (Mặc Gia). Đặt trong 24 ô quanh sơn môn của mình hoặc đồng bang, cách mọi sơn môn khác ít nhất 3 ô.
+
+| | Giá | Dựng | Tồn tại | Tác dụng |
+| --- | --- | --- | --- | --- |
+| Bẫy | 1.200 gỗ, 1.200 huyền thiết | 1 phút | 12 giờ | Người ngoài bang không thấy. Đạo địch đi vào thì 8% quân bị thương và kẹt 20 giây, bẫy mất |
+| Tháp canh | 4.000 gỗ, 3.000 huyền thiết, 200 ngân lượng | 5 phút | 24 giờ | Quân mình và đồng bang trong 5 ô nhận ít hơn 10% sát thương và thấy quân mai phục. Địch phá mất 60 giây, có Cơ Quan thì nhanh hơn |
+
+Phái khác có Mặc Linh thì cũng đặt được 1 bẫy. Máy chủ không bao giờ để lộ vị trí bẫy và quân mai phục qua câu trả lời lỗi.
+
+**Khách Điếm.** Từ Chính Điện cấp 3, mời hiệp khách phái khác bằng **Tín Vật** kiếm khi chơi: 10 cho Hiệp Sĩ, 20 cho Danh Hiệp, 40 cho Tông Sư, 60 cho Tuyệt Thế. Giá ghi rõ, không quay ngẫu nhiên, không bán bằng tiền. Hiệp khách chính phái không theo người đang bị truy nã. Người phái mình thì phải chờ họ tự gia nhập.
+
+### 4.12 Các luật còn lại
 
 - **Đang bị vây** thì không đưa quân ra được. Muốn dời sơn môn thì không được có đạo nào ở ngoài.
 - **Bang hội:** bang chủ rời thì phó bang chủ lên thay, không có thì người vào sớm nhất.
@@ -434,7 +523,7 @@ Hai cảnh dùng chung một `WebGLRenderer`. Chuyển cảnh bằng cách phón
 
 | Mức | Quân | Sơn môn và mỏ | Chữ |
 | --- | --- | --- | --- |
-| Gần | 1 tướng và tối đa 24 đệ tử mỗi đạo | Mô hình đầy đủ | Tên, số quân của mình |
+| Gần | 1 tướng và tối đa 24 đệ tử mỗi đạo, cả màn hình tối đa 340 | Mô hình đầy đủ | Tên, số quân của mình |
 | Vừa | 1 tướng và cờ | Mô hình đơn giản | Tên |
 | Xa | Chấm màu và đường đi | Biểu tượng | Tên bang |
 
@@ -449,7 +538,8 @@ Hai cảnh dùng chung một `WebGLRenderer`. Chuyển cảnh bằng cách phón
 
 Cách đạt được:
 
-- **Đệ tử, cây, đá:** `InstancedMesh`. Mỗi đệ tử tối đa 200 tam giác. 40 đạo ở mức gần là 960 đệ tử, khoảng 192.000 tam giác.
+- **Đệ tử, cây, đá:** `InstancedMesh`. Mỗi đệ tử tối đa 200 tam giác, cả màn hình tối đa 340 đệ tử.
+- **Hiệp khách, sơn môn, ma đầu:** mỗi thứ có hai bản. Chỉ vài người và vài nơi gần camera nhất được vẽ bản nhiều chi tiết.
 - **Công trình và mỏ:** `BatchedMesh` dùng chung một vật liệu và một bảng màu.
 - **Địa hình:** chia mảnh 32 × 32 ô, chỉ giữ các mảnh quanh camera.
 - **Chuyển động đệ tử:** nhún và vung bằng vertex shader, chưa dùng xương.
@@ -461,11 +551,42 @@ Cách đạt được:
 
 ### Hướng hình ảnh
 
-**Thế giới giấy gấp theo màu tranh Đông Hồ:** low-poly mặt phẳng, khối to rõ, màu đặc không texture. Bảng màu gồm giấy điệp, sỏi son, chàm, hoa hòe, gỉ đồng và than lá tre, nằm ở `apps/client/src/ui/kit/tokens.css`.
+**Thế giới giấy gấp theo màu tranh Đông Hồ:** khối to rõ, màu đặc không texture. Bảng màu gồm giấy điệp, sỏi son, chàm, hoa hòe, gỉ đồng và than lá tre, nằm ở `apps/client/src/ui/kit/tokens.css`.
 
-- **Nhận ra phái từ xa:** Thiếu Lâm mái vàng tường son, nhiều tầng; Hoa Sơn mái chàm tường trắng, cao nhọn; Minh Giáo mái than viền son, có đài lửa.
-- **Nhận ra nhánh đệ tử chỉ bằng dáng:** Hộ Pháp mang khiên lớn, Khinh Công vung kiếm, Ám Khí đội nón rộng vành.
+Nhân vật, công trình và ma đầu là **mid-poly**, bo mượt ở mặt, áo và mái cong. Đệ tử, cảnh vật và đồ vật giữ **low-poly** mặt phẳng. Số tam giác tối đa, bài kiểm thử chặn nếu vượt:
+
+| Model | Bản gần | Bản xa |
+| --- | --- | --- |
+| Hiệp khách | 3.500 | 700 |
+| Ma đầu | 7.000 | 1.300 |
+| Công trình cỡ 1, 2, 3 | 1.800, 2.800, 4.000 | 1.200 |
+| Sơn môn trên bản đồ cỡ 1, 2, 3 | 2.500, 3.500, 4.500 | 900 |
+
+- **Nhận ra phái từ xa:**
+
+| Phái | Màu | Dáng |
+| --- | --- | --- |
+| Thiếu Lâm | Mái vàng, tường son | Chùa vuông nhiều tầng |
+| Võ Đang | Mái lam khói, tường giấy | Mái tròn, sân âm dương, mây |
+| Nga Mi | Hồng sen, tường trắng | Lầu cong mảnh, cánh sen, lụa bay |
+| Hoa Sơn | Mái chàm, tường trắng | Cao nhọn, thông, kiếm cắm |
+| Cái Bang | Trúc và rơm | Mái tranh, tre buộc, hồ lô |
+| Đường Môn | Tím than | Nhà thấp kín, rừng trúc, đèn xanh |
+| Minh Giáo | Than viền son | Sắc nhọn, đài lửa |
+| Mặc Gia | Gỗ nâu, đồng thau | Mái phẳng, bánh răng, cần cẩu |
+
+- **Nhận ra nhánh đệ tử chỉ bằng dáng:** Hộ Pháp mang khiên lớn, Khinh Công vung kiếm, Ám Khí đội nón rộng vành, Cơ Quan là cỗ máy.
+- **Khuôn mặt** kiểu búp bê: mắt to, mũi nhỏ, da sáng đều. Mọi model qua kiểm tra bằng OpenCV và bằng mắt, xem [Kiem_Tra_Model.md](Kiem_Tra_Model.md).
 - **Mọi model dựng bằng mã** trong `apps/client/src/models`, nên không cần tải file hình và không vướng bản quyền. Muốn thay bằng model của họa sĩ thì chỉ sửa thư mục này.
+
+### Hiệu ứng giao chiến
+
+- **Số hiện trên màn hình là số thật.** Máy chủ gửi số quân mất của từng đích trong từng đòn; trình duyệt không tự bịa.
+- **26 tuyệt kỹ chủ động có hình riêng**, ví dụ hồ lô đổ sóng rượu của Tiêu Bất Y. 14 người còn lại có tuyệt kỹ luôn hiệu lực nên không có cảnh ra chiêu.
+- Mỗi chiêu theo một nhịp: báo trước, trúng đòn, tan. Hình lớn không che chủ tướng quá nửa giây.
+- Mọi hiệu ứng vẽ chung trong vài lượt vẽ, có trần số hình và tự bớt khi đông trận.
+- Người chọn giảm chuyển động thì không rung, không chớp, chỉ còn hình chính và con số.
+- Máu me không có: trúng đòn là sao giấy và mảnh giấy.
 
 ### Giao diện
 
@@ -508,7 +629,8 @@ Ghi sự kiện vào bảng `analytics`, chỉ gắn mã người chơi, không 
 | Vòng chơi chính có vui không? | Khảo sát cuối đợt: có muốn chơi tiếp không. Số lần cướp mỗi người mỗi ngày |
 | Người chơi có tới được phần học chiêu không? | Giờ nhận mảnh đầu tiên, giờ tham ngộ đầu tiên |
 | Bị cướp có làm người ta bỏ game không? | Tỷ lệ không quay lại trong 24 giờ sau lần bị cướp đầu tiên, so với người chưa bị cướp |
-| Ba phái, ba nhánh có cân bằng không? | Tỷ lệ thắng khi lực chiến hai bên chênh dưới 10% |
+| Tám phái, bốn nhánh có cân bằng không? | Tỷ lệ thắng khi lực chiến hai bên chênh dưới 10% |
+| Người chơi chuộng phái nào, mời ai? | Số người chọn từng phái, số lần mời từng hiệp khách |
 | Người mới vướng ở đâu? | Bước hướng dẫn cuối cùng trước khi thoát |
 | Máy có chạy nổi không? | fps trung vị, thời gian tải, số lần mất kết nối theo loại máy |
 
@@ -533,7 +655,7 @@ Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình 
 | **M4. Bang hội** | Bang, chat, tiếp viện, tập kết | Hai bang đánh nhau một buổi không có lỗi chặn |
 | **M5. Thử 20 người** | Hướng dẫn mở đầu, đo lường, sửa lỗi, khảo sát | 20 người ngoài nhóm chơi 3 ngày và phần lớn muốn chơi tiếp |
 
-**Cân bằng:** mô phỏng ba nhánh (bước 1 của lộ trình thiết kế) đã chạy, kết quả ở mục 4.5. Tiêu chí "không nhánh nào thắng quá 55%" tính gộp trên nhiều đối thủ ngang sức với đủ kiểu phối quân, vì trong cặp khắc trực tiếp bên khắc luôn thắng.
+**Cân bằng:** mô phỏng (bước 1 của lộ trình thiết kế) đã chạy cho 8 phái và 4 nhánh, kết quả ở mục 4.5. Tiêu chí "không nhánh nào thắng quá 55%" tính gộp trên nhiều đối thủ ngang sức với đủ kiểu phối quân, vì trong cặp khắc trực tiếp bên khắc luôn thắng.
 
 ## 14. Rủi ro kỹ thuật
 
@@ -543,15 +665,16 @@ Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình 
 | Một tiến trình quá tải khi lên hàng nghìn người | `packages/sim` tách riêng, mỗi thế giới là một tiến trình. Chia một thế giới ra nhiều tiến trình là việc của bước 3 |
 | Người chơi web không biết mình đang bị đánh | Sau bản thử: thông báo đẩy qua trình duyệt. Trong bản thử: khiên và báo cáo trận rõ ràng |
 | Three.js đổi giao diện lập trình giữa các bản | Ghim phiên bản, gom shader vào `materials/` |
-| Phạm vi phình ra | Nhiệm vụ và hoạt động đã được đưa vào ở bản nháp 2. Thứ khác ngoài mục 2 chỉ được thêm sau M5 |
+| Phạm vi phình ra | Nhiệm vụ và hoạt động vào ở bản nháp 2, đủ 8 phái vào ở bản nháp 3. Thứ khác ngoài mục 2 chỉ được thêm sau M5 |
 
 ## 15. Việc cần quyết định
 
-- [ ] Xác nhận sáu điểm spec tự chọn ở mục 1
+- [ ] Xác nhận năm điểm spec tự chọn ở mục 1
 - [ ] Xác nhận hướng hình ảnh ở mục 8, hoặc chọn hướng khác
 - [ ] Đội có bao nhiêu người: cần để ước lượng thời gian từng mốc
 - [ ] Nhà cung cấp máy chủ và tên miền: cần ở M0
-- [ ] Repo để công khai hay riêng tư khi bắt đầu viết mã
+- [ ] Repo để công khai hay riêng tư
+- [ ] Tra trùng tên game, tên phái, tên võ công trước khi quảng bá
 - [ ] Hỏi luật sư về giấy phép trước khi mở cho người ngoài danh sách mời
 
 ## Phụ lục: từ dùng trong mã
@@ -566,3 +689,5 @@ Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình 
 | Khinh Công (nhánh) | `swift` | Tập kết | `rally` |
 | Ám Khí | `ranged` | Sơn tặc | `bandit` |
 | Đạo quân | `army` | Khiên | `shield` |
+| Cơ Quan | `siege` | Tín Vật | `token` |
+| Bẫy, tháp canh | `trap`, `tower` | Thế tỷ võ | `stance` |

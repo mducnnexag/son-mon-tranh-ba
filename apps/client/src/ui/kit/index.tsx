@@ -370,8 +370,8 @@ export function HeroPortrait({ hero, size = 56, alt = "", dim }: { hero: HeroId;
     return () => void (live = false);
   }, [hero]);
   return (
-    <span class="portrait" style={{ "--size": `${size}px`, "--sect": `var(--${heroes[hero].sect})` }} data-dim={dim || undefined}>
-      {src && <img src={src} alt={alt} width={size} height={size} draggable={false} />}
+    <span class="portrait" style={{ "--size": `${size}px`, "--sect": `var(--${heroes[hero].sect})` }} data-dim={dim || undefined} role={alt ? "img" : undefined} aria-label={alt || undefined}>
+      {src && <img src={src} alt="" width={size} height={size} draggable={false} />}
     </span>
   );
 }
@@ -393,11 +393,21 @@ export function Seal({ children, note, size = 44, tone }: { children: ComponentC
 const crests: Record<SectId, string> = {
   thieu_lam:
     '<path d="M12 1.500v3M5 9c3.500-.3 6-1.800 7-4.500 1 2.700 3.500 4.200 7 4.500M7.500 9v4M16.500 9v4M3.500 16c4.500-.3 7.500-1.300 8.500-3.500 1 2.200 4 3.200 8.500 3.500M6 16v6h12v-6M10 22v-3.500a2 2 0 0 1 4 0V22"/>',
+  vo_dang:
+    '<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20 5 5 0 0 1 0-10 5 5 0 0 0 0-10Z" fill="currentColor"/><circle cx="12" cy="7" r="1.400" fill="currentColor" stroke="none"/><circle cx="12" cy="17" r="1.400" fill="var(--sect)" stroke="none"/>',
+  nga_mi:
+    '<path d="M12 3c3.200 3.400 4 8 0 13.500C8 11 8.800 6.400 12 3Z"/><path d="M8.600 10.500C7.500 8.600 6.200 7.600 4.500 7c-.5 5 1.600 9 7.500 9.500 5.900-.5 8-4.500 7.500-9.500-1.700.6-3 1.600-4.100 3.500"/><path d="M4.600 11.800c-1.300 0-2.400.3-3.400 1 1.600 4.400 5.600 6 10.800 6s9.200-1.600 10.800-6c-1-.7-2.100-1-3.400-1M7.500 22h9"/>',
   hoa_son: '<path d="M1.500 21 8 7l3.500 6L15 5l7.500 16ZM8 7l-1.700 5.500L8.500 11l1.500 2.500M15 5l-1.500 7 2.500-2 2 3.500"/>',
+  cai_bang:
+    '<path d="M9 6c-2 .4-3.200 1.700-3.200 3.300 0 1.200.5 2.100 1.400 2.800C4.700 13.100 3 15 3 17.300 3 20.300 5.600 22.300 9 22.300s6-2 6-5c0-2.300-1.700-4.200-4.200-5.200.9-.7 1.400-1.600 1.400-2.800C12.200 7.700 11 6.400 9 6ZM9 6V3.500l2-1.700M6.800 12.100h4.400"/><path d="M19.500 1.700v20.600M17.700 7.500h3.600M17.700 15h3.600"/>',
+  duong_mon:
+    '<path d="M3.500 17.500C2.300 9 7.500 2.800 19 2c.8 8.300-3 14.500-9.500 15.300-2.300.3-4.300.3-6 .2ZM2 20.500 13.500 7.500"/><path d="m13 22 8.500-8.500M18.500 22l3.500-3.500"/>',
+  mac_gia:
+    '<circle cx="10" cy="10" r="5.700"/><circle cx="10" cy="10" r="1.700"/><path d="M10 1.500v2.800M10 15.700v2.800M1.500 10h2.800M15.700 10h2.800M4 4l2 2M14 14l2 2M16 4l-2 2M6 14l-2 2"/><path d="M22.300 8.500v13.800H8.500M22.300 13h-2.500M14 22.300v-2.500"/>',
   minh_giao:
     '<path d="M12.500 1.500c.5 4.500 6.500 6.500 6.500 13a7 7 0 0 1-14 0c0-3.500 2.200-5 2.500-8 2 1 3 2.500 3 4.500 1.500-2.500 2.500-5.500 2-9.500Z"/><path d="M12 21.500a3.200 3.200 0 0 1-3.200-3.300c0-2 2.200-2.700 3.200-5.200 1 2.500 3.200 3.200 3.200 5.200 0 1.900-1.300 3.300-3.200 3.300Z"/>',
 };
-/** Huy hiệu môn phái: tháp, núi, lửa. Không có phái thì vẽ cờ của quân máy. */
+/** Huy hiệu môn phái: tháp chuông, âm dương, sen, núi, hồ lô và gậy trúc, lá và kim, lửa, bánh răng. Không có phái thì vẽ cờ của quân máy. */
 export function Crest({ sect, size = 40 }: { sect: SectId | null; size?: number }) {
   if (!sect) {
     return (
@@ -422,7 +432,7 @@ export function Crest({ sect, size = 40 }: { sect: SectId | null; size?: number 
   );
 }
 
-const branchTones = { guard: "var(--dong)", swift: "var(--cham)", ranged: "var(--hoe)" } as const;
+const branchTones = { guard: "var(--dong)", swift: "var(--cham)", ranged: "var(--hoe)", siege: "var(--mac_gia)" } as const;
 /** Biểu tượng nhánh đệ tử. Bậc Nội Môn có thêm sao nhỏ. */
 export function TroopIcon({ troop, size }: { troop: TroopId; size?: number }) {
   const { branch, tier } = troops[troop];

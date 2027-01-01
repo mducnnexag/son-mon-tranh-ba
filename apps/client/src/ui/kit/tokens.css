@@ -36,13 +36,34 @@
   --iron: #54687c;
   --silver: #8b8f98;
 
-  /* Màu nhận diện môn phái: nền và hình vẽ trên huy hiệu. */
+  /*
+   * Màu nhận diện môn phái: nền huy hiệu, nét vẽ trên nền ấy (`-on`), và chữ trên giấy (`-ink`).
+   * Mọi cặp chữ với nền đều đạt tương phản từ 4,5:1 trở lên.
+   */
   --thieu_lam: #e0a32e;
   --thieu_lam-on: #6f2014;
+  --thieu_lam-ink: #7a5206;
+  --vo_dang: #7fa9b5;
+  --vo_dang-on: #20303a;
+  --vo_dang-ink: #2f5f6e;
+  --nga_mi: #ab4f67;
+  --nga_mi-on: #fff3ea;
+  --nga_mi-ink: #93405a;
   --hoa_son: #2f4a6d;
   --hoa_son-on: #f6edd8;
+  --hoa_son-ink: #2f4a6d;
+  --cai_bang: #6f6c26;
+  --cai_bang-on: #fbf3d6;
+  --cai_bang-ink: #5f5c1f;
+  --duong_mon: #5d4777;
+  --duong_mon-on: #e3d4f2;
+  --duong_mon-ink: #5d4777;
   --minh_giao: #2a2320;
   --minh_giao-on: #e2674c;
+  --minh_giao-ink: #8c2d1d;
+  --mac_gia: #8f5430;
+  --mac_gia-on: #fbe6bd;
+  --mac_gia-ink: #7d4522;
 
   /* Vệt điệp: sọc mịn do chổi lá thông quét lên giấy. Chồng lên nền giấy. */
   --diep: repeating-linear-gradient(91.5deg, #fffaf066 0 1px, transparent 1px 5px),

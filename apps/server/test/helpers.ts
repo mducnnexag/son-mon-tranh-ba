@@ -75,8 +75,8 @@ export class TestServer<G extends GameApi = FakeGame> {
   }
 
   /** Đăng ký rồi vào game. */
-  async join(name: string): Promise<TestClient & { id: string }> {
-    const { id, cookie } = await this.register(name);
+  async join(name: string, sect?: SectId): Promise<TestClient & { id: string }> {
+    const { id, cookie } = await this.register(name, sect);
     const client = await this.connect(cookie);
     return Object.assign(client, { id });
   }
@@ -93,13 +93,19 @@ export class TestServer<G extends GameApi = FakeGame> {
 export class TestClient {
   readonly socket: WebSocket;
   readonly messages: ServerMessage[] = [];
+  /** Nguyên văn mọi thứ máy chủ gửi tới, đúng như người chơi đọc được trong công cụ của trình duyệt. */
+  readonly raw: string[] = [];
   readonly opened: Promise<unknown>;
   readonly closed: Promise<number>;
   #nextId = 1;
 
   constructor(port: number, { path = "/ws", headers = {} }: { path?: string; headers?: Record<string, string> } = {}) {
     this.socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers });
-    this.socket.on("message", (data) => this.messages.push(JSON.parse(data.toString()) as ServerMessage));
+    this.socket.on("message", (data) => {
+      const raw = data.toString();
+      this.raw.push(raw);
+      this.messages.push(JSON.parse(raw) as ServerMessage);
+    });
     this.opened = new Promise((done, fail) => this.socket.once("open", done).once("error", fail));
     this.closed = new Promise((done) => this.socket.once("close", done));
     this.opened.catch(() => {});

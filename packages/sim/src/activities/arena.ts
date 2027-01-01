@@ -7,16 +7,16 @@ import {
   duel,
   duelStrength,
   type HeroId,
-  SECT_STANCE,
+  sects,
   sectStanceChance,
   type StanceId,
   STANCES,
   unlocks,
 } from "@smtb/config";
-import type { ArenaOpponent, DuelRound, RankingRow } from "@smtb/protocol";
+import type { ArenaOpponent, DuelRound, PlayerView, RankingRow } from "@smtb/protocol";
 import type { GameCore, Player } from "../contract.ts";
 import { techniqueShare } from "../modifiers.ts";
-import { fail, type Handlers, rankingRow, requireHall, sample, scaledFor } from "./shared.ts";
+import { fail, type Handlers, mergeRewards, rankingRow, requireHall, sample, scaledFor } from "./shared.ts";
 
 /** Công thắng Phá, Phá thắng Thủ, Thủ thắng Công. */
 const BEATS: Record<StanceId, StanceId> = { attack: "break", break: "defend", defend: "attack" };
@@ -38,7 +38,7 @@ function byStrength(player: Player): HeroId[] {
 
 /** Thế ra theo thói quen của phái. Dùng cho môn phái máy và người chưa tự chọn. */
 export function habitStances(game: GameCore, player: Player): StanceId[] {
-  const favourite = SECT_STANCE[player.sect];
+  const favourite = sects[player.sect].stance;
   const others = STANCES.filter((stance) => stance !== favourite);
   return Array.from({ length: arena.rounds }, () => (game.random() < sectStanceChance ? favourite : sample(game, others, 1)[0]!));
 }
@@ -155,15 +155,19 @@ export const arenaCommands: Handlers = {
       game.touch(opponent, "arena");
     }
     game.touch(player.id, "arena");
-    const reward = game.give(player.id, scaledFor(player, won ? ARENA_REWARDS.win : ARENA_REWARDS.loss), heroes);
+    const first = won && !state.won;
+    if (first) state.won = true;
+    const prize = mergeRewards(won ? ARENA_REWARDS.win : ARENA_REWARDS.loss, first ? ARENA_REWARDS.firstWin : {});
+    const reward = game.give(player.id, scaledFor(player, prize), heroes);
     game.track(player.id, "arena", { won });
     return { won, rounds, rankBefore: before === null ? null : before + 1, rankAfter: rank + 1, reward };
   },
 };
 
-export function arenaRank(game: GameCore, id: string): number | null {
-  const rank = rankOf(game, id);
-  return rank === null ? null : rank + 1;
+export function arenaView(game: GameCore, player: Player): PlayerView["arena"] {
+  const rank = rankOf(game, player.id);
+  const { attempts, heroes, stances, won = false } = player.act.arena;
+  return { rank: rank === null ? null : rank + 1, attempts, heroes, stances, won };
 }
 
 /** Điểm hiện kèm hạng là tổng sức đánh của ba hiệp khách mạnh nhất. */

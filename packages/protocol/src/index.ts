@@ -21,11 +21,11 @@ import type {
 } from "./views.ts";
 import type { Reward } from "@smtb/config";
 
-export type * from "./views.ts";
+export * from "./views.ts";
 export type { ClientMessage, CommandArgs, CommandMessage, CommandName, ControlMessage };
 
 /** Tăng lên mỗi khi tin nhắn hoặc cách sinh bản đồ thay đổi không tương thích. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type WorldInfo = { seed: number; mapSize: number };
 
@@ -52,6 +52,8 @@ type SpecialResults = {
   "ranking.get": { rows: RankingRow[]; me: RankingRow | null };
   "profile.get": ProfileView;
   "guild.help": { helped: number };
+  "guild.aid": { healed: number };
+  "structure.build": { structure: string };
 };
 export type CommandResults = { [K in CommandName]: K extends keyof SpecialResults ? SpecialResults[K] : null };
 
@@ -88,6 +90,12 @@ export type CommandErrorCode =
   | "no_path"
   | "not_yours"
   | "already_known"
+  | "not_enough_tokens"
+  /** Chính phái không theo người đang bị truy nã. */
+  | "hero_refuses"
+  | "wrong_sect"
+  | "too_far"
+  | "structure_limit"
   | "not_enough_fragments"
   | "wrong_slot"
   | "no_tracking"

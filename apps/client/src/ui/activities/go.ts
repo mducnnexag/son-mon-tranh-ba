@@ -3,6 +3,7 @@ import type { Target } from "@smtb/protocol";
 import { armies, guild, me, objects, objectsRev, strongholds, worldNow } from "../../state/game.ts";
 import { cameraTo, panel, scene, selection } from "../../state/ui.ts";
 import { toast } from "../kit/index.tsx";
+import { getTerrain } from "../land.ts";
 import { tracker } from "../text-b.ts";
 import { findTarget, type Destination, type Found, type Search } from "./objective.ts";
 
@@ -26,6 +27,7 @@ const look = (search: Search): Found | null => {
     objects: objects.values(),
     strongholds: strongholds.values(),
     armies: armies.values(),
+    terrain: getTerrain(),
     guildTag: guild.value?.tag ?? null,
     now: worldNow(),
   });

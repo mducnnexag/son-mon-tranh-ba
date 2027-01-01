@@ -3,6 +3,7 @@
  * Chỉ dựng dữ liệu trông hợp lý, KHÔNG phải luật chơi. Lệnh nào chưa giả lập thì trả lời "ok" sau 150 ms.
  *
  * `?mock=guest`: chưa có nhân vật. `?mock=new`: vừa tạo, chưa có gì. `?mock=late`: cuối mùa, số lớn, tên dài, đủ mọi trạng thái.
+ * Thêm `&sect=mac_gia` để vào vai phái khác. Các trận quanh nhà do `mock-battles.ts` bày, `&cast=…` để chọn người diễn.
  */
 import {
   BUILDINGS,
@@ -15,9 +16,14 @@ import {
   heroes,
   map as mapConfig,
   productionPerHour,
+  raid,
+  recruit,
   RESOURCES,
   SECT_HEROES,
+  sectRules,
   SECTS,
+  sects,
+  structures,
   TECHNIQUES,
   techniques,
   trainSeconds,
@@ -25,6 +31,7 @@ import {
   type BuildingId,
   type HeroId,
   type SectId,
+  type StanceId,
   type Troops,
 } from "@smtb/config";
 import type {
@@ -45,7 +52,8 @@ import type {
 import { countTroops, generateTerrain, Ground, pathLength, positionAt } from "@smtb/sim/shared";
 import { CommandError, useLink, type Link } from "../net/link.ts";
 import { SessionError } from "../net/session.ts";
-import { apply, armies, me, phase, status, units, worldNow } from "../state/game.ts";
+import { apply, armies, guild as guildNow, me, phase, status, units, worldNow, objects as seen } from "../state/game.ts";
+import { startBattles } from "./mock-battles.ts";
 import { activityCommand, advance, moreReports, pollReach, seedGuild, seedPlayer } from "./mock-activities.ts";
 
 const SIZE = 128;
@@ -118,6 +126,8 @@ function freshPlayer(sect: SectId): Partial<PlayerView> {
     wounded: {},
     heroes: [{ id: first, level: 1, xp: 0, slots: { external }, armyId: null }],
     garrisonHero: first,
+    garrisonStance: sects[sect].stance,
+    structures: [],
     armySize: 200,
     maxArmies: 1,
     items: {},
@@ -132,10 +142,22 @@ function freshPlayer(sect: SectId): Partial<PlayerView> {
   };
 }
 
+/** Chỉ Cái Bang nghe được trong đạo địch có ai và bao nhiêu quân. */
+const spied = (sect: SectId, n: number) =>
+  sect === "cai_bang" ? { detail: { heroes: [{ id: "do_tam_dao" as const, level: 9 }, { id: "quy_tieu_that" as const, level: 7 }], troops: { guard1: Math.round(n * 0.2), swift1: Math.round(n * 0.55), ranged1: Math.round(n * 0.25) } } } : {};
+/** Mặc Gia đặt được bẫy và tháp; phái khác mời được Mặc Linh thì đặt được một bẫy. */
+const limitOf = (player: PlayerView): PlayerView["structureLimit"] => {
+  const base = player.sect === "mac_gia" ? sectRules.mac_gia.structures : { trap: 0, tower: 0 };
+  const extra = player.heroes.some((h) => h.id === "mac_linh") ? (heroes.mac_linh.passive?.extraTraps ?? 0) : 0;
+  return { trap: base.trap + extra, tower: base.tower };
+};
+
 /** Cuối mùa: số lớn, hàng chờ kín, ác danh cao, đủ các trạng thái cùng lúc. */
 function latePlayer(base: PlayerView): Partial<PlayerView> {
   const each = productionPerHour(10);
   const now = START;
+  const own = SECT_HEROES[base.sect];
+  const guests = (["luc_doan_thuy", "mac_linh", "lao_thiet"] as const).filter((id) => heroes[id].sect !== base.sect);
   return {
     power: 1_284_500,
     res: { food: 1_284_000, wood: 986_400, iron: 412_700, silver: 128_950 },
@@ -149,41 +171,46 @@ function latePlayer(base: PlayerView): Partial<PlayerView> {
     ],
     training: { troop: "ranged2", count: 2_000, start: now - HOUR, end: now + 3.5 * HOUR },
     healing: { troops: { guard2: 812, swift1: 64 }, start: now - 600_000, end: now + 1_500_000 },
-    troops: { guard1: 5_210, swift1: 3_900, ranged1: 4_450, guard2: 2_840, swift2: 1_990, ranged2: 2_310 },
+    troops: { guard1: 5_210, swift1: 3_900, ranged1: 4_450, siege1: 620, guard2: 2_840, swift2: 1_990, ranged2: 2_310, siege2: 240 },
     wounded: { guard1: 1_204, swift2: 380 },
     heroes: [
-      { id: "nhat_dau", level: 14, xp: 1_200, slots: { lightness: "thach_giai_bo", external: "moc_con_phap" }, armyId: "a1" },
-      { id: "giac_hai", level: 20, xp: 0, slots: { external: "lien_phong_kiem", internal: "huyet_diem_cong", lightness: "van_dai_bo" }, armyId: "a0" },
-      { id: "vien_dung", level: 17, xp: 4_300, slots: { internal: "tinh_tam_cong" }, armyId: null },
+      { id: own[0], level: 14, xp: 1_200, slots: { lightness: "thach_giai_bo", external: "moc_con_phap" }, armyId: "a1" },
+      { id: own[1], level: 20, xp: 0, slots: { external: "lien_phong_kiem", internal: "huyet_diem_cong", lightness: "van_dai_bo" }, armyId: "a0" },
+      { id: own[2], level: 9, xp: 210, slots: {}, armyId: null },
+      { id: own[3], level: 15, xp: 2_050, slots: {}, armyId: "a2" },
+      { id: own[4], level: 17, xp: 4_300, slots: { internal: "tinh_tam_cong" }, armyId: null },
+      ...guests.map((id, i) => ({ id, level: 12 - i * 4, xp: 400, slots: {}, armyId: null })),
     ],
-    garrisonHero: "vien_dung",
+    garrisonHero: own[4],
     armySize: 1_800,
     maxArmies: 3,
-    items: { speed_5m: 128, speed_1h: 41, xp_small: 999, xp_big: 36, res_pack: 12, shield_8h: 3, relocate: 1, fragment_any: 7 },
+    items: { speed_5m: 128, speed_1h: 41, xp_small: 999, xp_big: 36, res_pack: 12, shield_8h: 3, relocate: 1, fragment_any: 7, token: 46 },
     fragments: { da_hanh_bo: 2, doat_menh_trao: 5, han_tung_quyet: 1 },
     learned: ["moc_con_phap", "thach_giai_bo", "tinh_tam_cong", "lien_phong_kiem", "van_dai_bo", "huyet_diem_cong"],
     tracking: "da_hanh_bo",
     learnCost: 8_310,
     infamy: 72,
     shieldUntil: now + 3 * HOUR,
-    moraleUntil: now + 540_000,
     relocations: 0,
     incoming: [
       ...base.incoming,
       { army: "a6", fromName: "Cửu Thiên Tuyệt Kiếm", fromSect: "hoa_son", arriveAt: now + 210_000, target: { kind: "army", id: "a1" }, rally: false },
       { army: "a7", fromName: "Hắc Kỳ Chúng", fromSect: "minh_giao", arriveAt: now + 330_000, target: { kind: "stronghold" }, rally: true },
+      { army: "a8", fromName: "Xích Diễm Đường", fromSect: "duong_mon", arriveAt: now + 65_000, target: { kind: "ally", id: "p3", name: "Lạc Nhạn Môn" }, rally: false, ...spied(base.sect, 1_450) },
     ],
   };
 }
 
 export type MockStage = "mid" | "new" | "late";
 
+const asked = new URLSearchParams(location.search).get("sect");
+const askedSect = SECTS.find((id) => id === asked) ?? "thieu_lam";
 const param = () => new URLSearchParams(location.search).get("mock");
 let chosen: { name: string; sect: SectId } | null = null;
 /** Đăng nhập giả. Danh hiệu "Trùng Tên", mã mời "SAI" và mã khôi phục bắt đầu bằng "SAI" thì bị từ chối, để xem câu báo lỗi. */
 export const mockAccount = {
   async getSession() {
-    return { player: param() === "guest" ? null : { id: ME, name: "Tĩnh Viễn Môn", sect: "thieu_lam" as const }, inviteRequired: true };
+    return { player: param() === "guest" ? null : { id: ME, name: "Tĩnh Viễn Môn", sect: askedSect }, inviteRequired: true };
   },
   async register(input: { invite: string; name: string; sect: SectId }) {
     await new Promise((done) => setTimeout(done, 500));
@@ -195,7 +222,7 @@ export const mockAccount = {
   async recover(code: string) {
     await new Promise((done) => setTimeout(done, 500));
     if (code.toUpperCase().startsWith("SAI")) throw new SessionError("bad_code");
-    return { player: { id: ME, name: "Tĩnh Viễn Môn", sect: "thieu_lam" as const }, inviteRequired: true };
+    return { player: { id: ME, name: "Tĩnh Viễn Môn", sect: askedSect }, inviteRequired: true };
   },
   async logout() {
     return { player: null, inviteRequired: true };
@@ -209,7 +236,7 @@ export const mockAccount = {
   },
 };
 
-export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh Lão Trượng" : "Tĩnh Viễn Môn", sect = "thieu_lam" }: { stage?: MockStage; name?: string; sect?: SectId } = {}): void {
+export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh Lão Trượng" : "Tĩnh Viễn Môn", sect = askedSect }: { stage?: MockStage; name?: string; sect?: SectId } = {}): void {
   const home = cell({ x: 64, y: 64 }, 8);
   const strongholds: StrongholdView[] = [];
   const place = (id: string, name: string, sect: SectId, at: { x: number; y: number }, npc: boolean) => {
@@ -232,7 +259,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   for (let i = 0; i < 40; i++) {
     const at = i < 5 ? cell(home, 18) : cell();
     if (strongholds.some((s) => Math.hypot(s.x - at.x, s.y - at.y) < 7)) continue;
-    place(`p${i + 2}`, NAMES[i % NAMES.length]! + (i >= NAMES.length ? ` ${i}` : ""), SECTS[i % 3]!, at, i % 2 === 0);
+    place(`p${i + 2}`, NAMES[i % NAMES.length]! + (i >= NAMES.length ? ` ${i}` : ""), SECTS[i % SECTS.length]!, at, i % 2 === 0);
   }
 
   const objects: MapObject[] = [];
@@ -250,6 +277,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   const buildings = { main_hall: 5, farm: 4, lumber: 5, mine: 3, training: 4, clinic: 2, library: 3, wall: 4 } as Record<BuildingId, number>;
   const perHour = { food: productionPerHour(4), wood: productionPerHour(5), iron: productionPerHour(3), silver: 0 };
   const scale = (k: number) => ({ food: perHour.food * k, wood: perHour.wood * k, iron: perHour.iron * k, silver: 2_000 });
+  const heroIds = SECT_HEROES[sect];
   const player: PlayerView = {
     id: ME,
     name,
@@ -265,26 +293,30 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     builds: [{ id: "q1", building: "farm", level: 5, start: START - 200_000, end: START - 200_000 + buildSeconds("farm", 5) * 1000, helps: 2 }],
     training: { troop: "guard1", count: 120, start: START - 60_000, end: START + 500_000 },
     healing: null,
-    troops: { guard1: 420, swift1: 310, ranged1: 260 },
+    troops: { guard1: 420, swift1: 310, ranged1: 260, siege1: 90 },
     wounded: { guard1: 46, swift1: 12 },
     heroes: [
-      { id: "nhat_dau", level: 6, xp: 120, slots: { lightness: "thach_giai_bo" }, armyId: null },
-      { id: "giac_hai", level: 8, xp: 300, slots: { external: "moc_con_phap" }, armyId: "a0" },
+      { id: heroIds[0], level: 6, xp: 120, slots: { lightness: "thach_giai_bo" }, armyId: null },
+      { id: heroIds[1], level: 8, xp: 300, slots: { external: "moc_con_phap" }, armyId: "a0" },
+      { id: heroIds[2], level: 3, xp: 40, slots: {}, armyId: null },
     ],
-    garrisonHero: "nhat_dau",
+    garrisonHero: heroIds[0],
+    garrisonStance: sects[sect].stance,
     armySize: 1_000,
     maxArmies: 2,
-    items: { speed_5m: 6, speed_1h: 1, xp_small: 9, xp_big: 1, res_pack: 2, shield_8h: 1, fragment_any: 1 },
+    items: { speed_5m: 6, speed_1h: 1, xp_small: 9, xp_big: 1, res_pack: 2, shield_8h: 1, fragment_any: 1, token: 24 },
     fragments: { lien_phong_kiem: 2, doat_menh_trao: 1, tinh_tam_cong: 3 },
     learned: ["moc_con_phap", "thach_giai_bo"],
     tracking: "lien_phong_kiem",
     learnCost: 2_100,
     infamy: 23,
     shieldUntil: 0,
-    moraleUntil: 0,
+    aidReadyAt: START + 12 * 60_000,
+    structures: [],
+    structureLimit: { trap: 0, tower: 0 },
     relocations: 2,
     guildId: "g1",
-    incoming: [{ army: "a5", fromName: "Ô Thạch Động", fromSect: "minh_giao", arriveAt: START + 95_000, target: { kind: "stronghold" }, rally: false }],
+    incoming: [{ army: "a5", fromName: "Ô Thạch Động", fromSect: "minh_giao", arriveAt: START + 95_000, target: { kind: "stronghold" }, rally: false, ...spied(sect, 620) }],
     quests: {
       chapter: 0,
       main: Array.from({ length: 5 }, (_, i) => ({ id: `c1_${i + 1}`, progress: i < 2 ? 1 : 0, goal: 1, claimed: i === 0 })),
@@ -293,7 +325,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     daily: { quests: [], points: 50, chests: daily.chests.map((_, i) => i === 0), resetsAt: START + 9 * HOUR },
     bounties: { board: [], refreshAt: START + 2 * HOUR },
     encounters: [],
-    arena: { rank: 23, attempts: 4, heroes: ["giac_hai", "nhat_dau"], stances: ["attack", "defend", "break"] },
+    arena: { rank: 23, attempts: 4, heroes: [heroIds[1], heroIds[0]], stances: ["attack", "defend", "break"], won: false },
     campaign: { stars: [3, 3, 2, 1], sweeps: 10 },
     dungeon: { runs: 2, best: 5, run: null },
     escort: { left: 3 },
@@ -304,6 +336,17 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   if (stage === "new") Object.assign(player, freshPlayer(sect));
   if (stage === "late") Object.assign(player, latePlayer(player));
   seedPlayer(player, stage, START);
+  player.structureLimit = limitOf(player);
+  if (player.structureLimit.trap && stage !== "new") {
+    const put = (id: string, kind: "trap" | "tower", readyAt: number) => {
+      const at = cell(home, 7);
+      const expiresAt = readyAt + structures[kind].lifeMs;
+      player.structures.push({ id, kind, ...at, readyAt, expiresAt });
+      objects.push({ id, kind, owner: ME, ownerName: name, guild: "TLM", ...at, readyAt, expiresAt });
+    };
+    put("s1", "trap", START - 3 * HOUR);
+    if (player.structureLimit.tower) put("s2", "tower", START + 150_000);
+  }
   Object.assign(strongholds[0]!, { level: player.buildings.main_hall, power: player.power, guild: player.guildId && "TLM", shieldUntil: player.shieldUntil, wanted: player.infamy >= 50 });
 
   const guild: GuildView = {
@@ -313,7 +356,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     members: 4,
     power: 42_000,
     leader: "Tĩnh Viễn Môn",
-    roster: strongholds.slice(0, 4).map((s, i) => ({ id: s.id, name: s.name, role: i === 0 ? "leader" : i === 1 ? "deputy" : "member", power: s.power, online: i < 2 })),
+    roster: strongholds.slice(0, 4).map((s, i) => ({ id: s.id, name: s.name, sect: s.sect, wounded: i * 64, role: i === 0 ? "leader" : i === 1 ? "deputy" : "member", power: s.power, online: i < 2 })),
     helps: [{ player: "p2", name: NAMES[0]!, queue: "q9", building: "mine", level: 6, helps: 3, mine: false, helped: false }],
     rallies: [],
     reinforcements: [],
@@ -372,7 +415,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     own: boolean,
     mode: ArmyMode = pick(["attack", "gather", "reinforce", "escort", "scout"]),
     to?: { x: number; y: number },
-    force?: { heroes: HeroId[]; troops: Troops; target: Target },
+    force?: { heroes: HeroId[]; troops: Troops; target: Target; stance?: StanceId | null | undefined },
   ) => {
     const from = own ? strongholds[0]! : pick(strongholds);
     const target = to ?? cell(from, 22);
@@ -393,6 +436,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
       start: serverNow() - (own ? 0 : rnd() * 60_000),
       speed,
       size: int(1, 5),
+      branch: pick(["guard", "swift", "ranged", "siege", "mixed"]),
       ...(own && {
         own: {
           heroes: force?.heroes ?? [player.heroes.find((h) => h.armyId === id)?.id ?? player.heroes[0]!.id],
@@ -402,6 +446,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
           cargo: { food: 0, wood: 0, iron: 0, silver: 0 },
           gatherEndsAt: null,
           arriveAt: serverNow() + (pathLength(path) / speed) * 1000,
+          stance: force?.stance === undefined ? sects[sect].stance : force.stance,
         },
       }),
     };
@@ -410,14 +455,29 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   };
   for (let i = 0; i < { new: 0, mid: 1, late: 3 }[stage]; i++) launch(true, (["attack", "gather", "escort"] as const)[i]);
   for (let i = 0; i < 45; i++) launch(false);
-  for (const army of [...armies.values()].slice(8, 16)) {
-    const at = army.path.at(-1)!;
-    apply({ t: "see", d: { armies: [{ ...army, state: "fight", path: [at] }] } });
-    units.set(army.id, { left: 1000, rage: 0, at: serverNow() });
-  }
+  const near = (kind: "bandit" | "boss") => objects.filter((o) => o.kind === kind).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0]?.id;
+  let battleSerial = 0;
+  const { besiege } = startBattles({
+    home,
+    cell,
+    free,
+    serial: () => `x${battleSerial++}`,
+    victim: strongholds.slice(1).find((s) => s.guild !== "TLM"),
+    camp: near("bandit"),
+    boss: near("boss"),
+  });
+  // Địch tới nơi thì đánh thật, để thấy cảnh sơn môn bị vây.
+  setInterval(() => {
+    for (const { target, arriveAt, fromSect } of me.value!.incoming) {
+      if (arriveAt > worldNow()) continue;
+      apply({ t: "me", d: { incoming: me.value!.incoming.filter((i) => i.arriveAt !== arriveAt) } });
+      if (target.kind === "stronghold") besiege(ME, SECT_HEROES[fromSect ?? "minh_giao"][1]);
+    }
+  }, 1_000);
 
   setInterval(() => {
-    const done = [...armies.values()].filter((a) => a.state === "march" && serverNow() - a.start > (pathLength(a.path) / a.speed) * 1000).map((a) => a.id);
+    // Quân của bãi tập (mã `x…`) tự lo lấy.
+    const done = [...armies.values()].filter((a) => a.id.startsWith("a") && a.state === "march" && serverNow() - a.start > (pathLength(a.path) / a.speed) * 1000).map((a) => a.id);
     for (const id of done) {
       const army = armies.get(id)!;
       if (army.own) arrive(army);
@@ -427,19 +487,18 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
       }
     }
     for (const army of armies.values()) if (army.own && army.state !== "march") comeBack(army);
-    const fighting = [...armies.values()].filter((a) => a.state === "fight");
-    apply({
-      t: "fight",
-      d: {
-        units: fighting.map((a) => {
-          const unit = units.get(a.id) ?? { left: 1000, rage: 0 };
-          return [a.id, unit.left < 60 ? 1000 : unit.left - int(3, 12), (unit.rage + 3) % 101];
-        }),
-      },
-    });
-    if (rnd() < 0.3 && fighting.length > 1) {
-      const [a, b] = [pick(fighting), pick(fighting)];
-      apply({ t: "effects", d: { list: [{ kind: "signature", unit: a.id, hero: a.hero ?? "giac_hai", targets: [b.id] }] } });
+    const fighting = [...armies.values()].filter((a) => a.own && a.state === "fight");
+    if (fighting.length) {
+      apply({
+        t: "fight",
+        d: {
+          units: fighting.map((a) => {
+            const unit = units.get(a.id) ?? { left: 1000, rage: 0 };
+            const gone = int(3, 12);
+            return [a.id, Math.max(80, unit.left - gone), (unit.rage + 9) % 101, gone, 0, 0];
+          }),
+        },
+      });
     }
   }, 1_000);
 
@@ -450,7 +509,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
       const army = armies.get(target.id);
       return army && positionAt(army, worldNow());
     }
-    return objects.find((o) => o.id === target.id);
+    return objects.find((o) => o.id === target.id) ?? seen.get(target.id);
   };
   const ownArmy = (army: ArmyView, change: Partial<ArmyView>, own: Partial<OwnArmy>) =>
     apply({ t: "see", d: { armies: [{ ...army, ...change, own: { ...army.own!, ...own } }] } });
@@ -458,15 +517,17 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   function arrive(army: ArmyView): void {
     const at = army.path.at(-1)!;
     const now = worldNow();
-    const stay = army.mode === "gather" ? 180_000 : army.mode === "attack" ? 15_000 : army.mode === "reinforce" ? 600_000 : 0;
-    const state = army.mode === "gather" ? "gather" : army.mode === "attack" ? "fight" : "station";
-    ownArmy(army, { state, path: [at], start: now }, { gatherEndsAt: now + stay, arriveAt: null });
+    const tower = army.own!.target?.kind === "structure";
+    const stay = { gather: 180_000, attack: 15_000, reinforce: 600_000, ambush: sectRules.duong_mon.ambushMaxMs, rally: 0, escort: 0, scout: 0 }[army.mode];
+    const state = army.mode === "gather" ? "gather" : army.mode === "ambush" ? "ambush" : tower ? "demolish" : army.mode === "attack" ? "fight" : "station";
+    ownArmy(army, { state, path: [at], start: now, ...(state === "ambush" && { hidden: true as const }) }, { gatherEndsAt: now + stay, arriveAt: null });
   }
   function goHome(army: ArmyView): void {
     const now = worldNow();
     const at = positionAt(army, now);
     const path: [number, number][] = [[at.x, at.y], [home.x, home.y]];
-    ownArmy(army, { state: "return", path, start: now }, { target: null, gatherEndsAt: null, arriveAt: now + (pathLength(path) / army.speed) * 1000 });
+    const { hidden, ...shown } = army;
+    ownArmy(shown, { state: "return", path, start: now }, { target: null, gatherEndsAt: null, arriveAt: now + (pathLength(path) / army.speed) * 1000 });
   }
   function comeBack(army: ArmyView): void {
     const now = worldNow();
@@ -547,9 +608,56 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
           apply({ t: "me", d: { wounded, healing: { troops, start: now, end: now + healSeconds(troops, current.buildings.training) * 1000 } } });
           return reply(null);
         }
-        case "garrison.set":
-          apply({ t: "me", d: { garrisonHero: (args as CommandArgs["garrison.set"]).hero } });
+        case "garrison.set": {
+          const { hero, stance } = args as CommandArgs["garrison.set"];
+          apply({ t: "me", d: { garrisonHero: hero, garrisonStance: stance === undefined ? sects[current.sect].stance : stance } });
           return reply(null);
+        }
+        case "hero.recruit": {
+          const { hero } = args as CommandArgs["hero.recruit"];
+          const price = recruit.cost[heroes[hero].rank];
+          if (current.buildings.main_hall < recruit.minMainHall) throw new CommandError("requires_main_hall");
+          if (heroes[hero].sect === current.sect) throw new CommandError("wrong_sect");
+          if (sects[heroes[hero].sect].alignment === "right" && current.infamy >= raid.wantedAt) throw new CommandError("hero_refuses");
+          if ((current.items.token ?? 0) < price) throw new CommandError("not_enough_tokens");
+          const next = [...current.heroes, { id: hero, level: 1, xp: 0, slots: {}, armyId: null }];
+          apply({ t: "me", d: { heroes: next, items: { ...current.items, token: current.items.token! - price }, structureLimit: limitOf({ ...current, heroes: next }) } });
+          apply({ t: "notice", d: { code: "hero_recruited", params: { hero } } });
+          return reply(null);
+        }
+        case "structure.build": {
+          const { kind, x, y } = args as CommandArgs["structure.build"];
+          const rule = structures[kind];
+          if (current.structures.filter((s) => s.kind === kind).length >= current.structureLimit[kind]) throw new CommandError("structure_limit");
+          if (RESOURCES.some((r) => current.res[r] < rule.cost[r])) throw new CommandError("not_enough_resources");
+          const id = `s${worldNow()}`;
+          const readyAt = worldNow() + rule.buildSec * 1000;
+          const made = { id, kind, x, y, readyAt, expiresAt: readyAt + rule.lifeMs };
+          objects.push({ ...made, owner: ME, ownerName: current.name, guild: current.guildId ? "TLM" : null });
+          apply({ t: "see", d: { objects: [objects.at(-1)!] } });
+          const res = { ...current.res };
+          for (const r of RESOURCES) res[r] -= rule.cost[r];
+          apply({ t: "me", d: { res, structures: [...current.structures, made] } });
+          return reply({ structure: id });
+        }
+        case "structure.remove": {
+          const { structure } = args as CommandArgs["structure.remove"];
+          apply({ t: "see", d: { gone: [structure] } });
+          apply({ t: "me", d: { structures: current.structures.filter((s) => s.id !== structure) } });
+          return reply(null);
+        }
+        case "guild.aid": {
+          const { player: whom } = args as CommandArgs["guild.aid"];
+          if (current.aidReadyAt > worldNow()) throw new CommandError("on_cooldown");
+          const patient = guildNow.value!.roster.find((m) => m.id === whom);
+          if (!patient?.wounded) throw new CommandError("nothing_to_do");
+          const healed = Math.min(patient.wounded, sectRules.nga_mi.aidPerClinic * current.buildings.clinic);
+          const silver = current.res.silver - healed * sectRules.nga_mi.aidSilverPerTroop;
+          if (silver < 0) throw new CommandError("not_enough_silver");
+          apply({ t: "guild", d: { ...guildNow.value!, roster: guildNow.value!.roster.map((m) => (m.id === whom ? { ...m, wounded: m.wounded - healed } : m)) } });
+          apply({ t: "me", d: { res: { ...current.res, silver }, aidReadyAt: worldNow() + sectRules.nga_mi.aidCooldownMs } });
+          return reply({ healed });
+        }
         case "technique.learn": {
           const { technique } = args as CommandArgs["technique.learn"];
           if (current.res.silver < current.learnCost) throw new CommandError("not_enough_silver");
@@ -613,7 +721,8 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
           const mode = name === "escort.send" ? "escort" : name === "rally.create" ? "rally" : (args as CommandArgs["army.send"]).mode;
           const at = placeOf(target);
           if (!at) throw new CommandError("target_gone");
-          const id = launch(true, mode, at, { heroes: leaders, troops, target });
+          const stance = name === "escort.send" ? undefined : (args as CommandArgs["army.send"]).stance;
+          const id = launch(true, mode, at, { heroes: leaders, troops, target, stance });
           const camp = { ...current.troops };
           for (const key of TROOPS) if (troops[key]) camp[key] = (camp[key] ?? 0) - troops[key];
           apply({ t: "me", d: { troops: camp, heroes: current.heroes.map((h) => (leaders.includes(h.id) ? { ...h, armyId: id } : h)) } });

@@ -1,14 +1,15 @@
-/** Trang xem model khi phát triển: mở `/gallery.html`. Tham số trên URL: filter, yaw, pitch, size, ground. */
+/** Trang xem model khi phát triển: mở `/gallery.html`. Tham số trên URL: filter, yaw, pitch, size, ground, far. */
 import { Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, OrthographicCamera, Scene, Sphere, Vector3, WebGLRenderer } from "three";
 import { HEROES } from "@smtb/config";
 import { budget } from "./budget.ts";
-import { getModel, MODEL_IDS, portrait, type ModelId } from "./index.ts";
+import { getModel, type Lod, MODEL_IDS, portrait, type ModelId } from "./index.ts";
 
 const params = new URLSearchParams(location.search);
 const form = document.querySelector("form")!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 const defaults = { filter: "", yaw: "30", pitch: "38", size: "200", ground: "#a9b07a" };
 for (const [name, value] of Object.entries(defaults)) field(name).value = params.get(name) ?? value;
+field("far").checked = params.has("far");
 form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", draw);
 
@@ -21,8 +22,8 @@ const material = new MeshLambertMaterial({ vertexColors: true });
 const camera = new OrthographicCamera();
 
 /** `unit`: số điểm ảnh cho một đơn vị; bỏ trống thì vừa khung. */
-function snap(id: ModelId, size: number, unit?: number): HTMLCanvasElement {
-  const mesh = new Mesh(getModel(id), material);
+function snap(id: ModelId, lod: Lod, size: number, unit?: number): HTMLCanvasElement {
+  const mesh = new Mesh(getModel(id, lod), material);
   const sphere = new Box3().setFromObject(mesh).getBoundingSphere(new Sphere());
   const half = unit ? size / unit / 2 : sphere.radius * 0.98;
   Object.assign(camera, { left: -half, right: half, top: half, bottom: -half, near: 0.1, far: 200 });
@@ -46,6 +47,7 @@ function snap(id: ModelId, size: number, unit?: number): HTMLCanvasElement {
 
 async function draw(): Promise<void> {
   const size = Number(field("size").value);
+  const lod: Lod = field("far").checked ? "far" : "near";
   const wanted = MODEL_IDS.filter((id) => id.includes(field("filter").value));
   const groups = Map.groupBy(wanted, (id) => id.split(":")[0]!);
   const main = document.querySelector("main")!;
@@ -56,13 +58,13 @@ async function draw(): Promise<void> {
     const section = document.createElement("section");
     for (const id of ids) {
       const figure = document.createElement("figure");
-      const count = getModel(id).getAttribute("position").count / 3;
+      const count = getModel(id, lod).getAttribute("position").count / 3;
       const caption = document.createElement("figcaption");
       caption.textContent = `${id.split(":").slice(1).join(" ") || id} · ${count}`;
-      figure.className = count > budget(id) ? "over" : "";
-      figure.append(snap(id, size), caption);
+      figure.className = count > budget(id, lod) ? "over" : "";
+      figure.append(snap(id, lod, size), caption);
       // Cỡ thật trong game: khoảng 90 điểm ảnh cho một ô ở mức nhìn gần.
-      const tiny = snap(id, Math.min(90, size / 3), 60);
+      const tiny = snap(id, lod, Math.min(90, size / 3), 60);
       tiny.style.cssText += ";position:absolute;right:0;bottom:0;border:1px solid #2a232033";
       if (!id.startsWith("mountain") && !id.startsWith("building")) figure.append(tiny);
       section.append(figure);

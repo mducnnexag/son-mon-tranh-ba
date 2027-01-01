@@ -2,6 +2,22 @@ import type { SectId } from "@smtb/config";
 import type { ChatMessage, ReportView } from "@smtb/protocol";
 import type { GameState, WorldState } from "@smtb/sim";
 
+/**
+ * Phiên bản của bản lưu. Tăng lên mỗi khi `GameState`, `StoredReport` hoặc `StoredChat` đổi hình dạng mà dữ liệu cũ
+ * không đọc tiếp được. Máy chủ từ chối chạy với bản lưu khác số này, xem `migrations/003_save_version.sql`.
+ */
+export const SAVE_VERSION = 1;
+
+/** Bản lưu do phiên bản khác của game ghi. Chạy tiếp là hỏng dữ liệu, nên phải để người quản trị quyết. */
+export class SaveVersionError extends Error {
+  constructor(found: number) {
+    super(
+      `Bản lưu trong cơ sở dữ liệu có phiên bản ${found}, máy chủ này chỉ đọc được phiên bản ${SAVE_VERSION}. Máy chủ dừng lại và chưa đổi gì trong bản lưu. ` +
+        "Muốn giữ thế giới cũ: chạy lại đúng bản game đã ghi nó. Muốn mở thế giới mới: trỏ DATABASE_URL sang một cơ sở dữ liệu trống, hoặc xóa cơ sở dữ liệu cũ (mất hết tài khoản và tiến độ), cách làm ghi trong deploy/compose.yaml.",
+    );
+  }
+}
+
 /** Các bảng `(id, data jsonb)`, mỗi phần tử một dòng. */
 export const TABLES = ["players", "armies", "objects", "guilds", "rallies", "reports", "chat"] as const;
 export type Table = (typeof TABLES)[number];
@@ -33,7 +49,7 @@ export type NewAccount = Account & { nameKey: string; recoveryHash: Buffer; sess
 export type AdminAction = { action: string; args: Record<string, unknown>; ageMs: number };
 
 export interface Store {
-  /** `null` nếu chưa có thế giới. */
+  /** `null` nếu chưa có thế giới. Ném `SaveVersionError` nếu bản lưu do phiên bản khác ghi. */
   load(): Promise<SavedWorld | null>;
   create(state: GameState): Promise<void>;
   save(batch: SaveBatch): Promise<void>;

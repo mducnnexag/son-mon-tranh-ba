@@ -1,4 +1,4 @@
-import { combat, hero, heroes, technique, techniques } from "@smtb/config";
+import { bondEffects, bondOf, BONDS, hero, heroes, technique, techniques } from "@smtb/config";
 import { expect, test } from "vitest";
 import { battleModifiers, heroModifiers } from "../src/modifiers.ts";
 
@@ -34,9 +34,35 @@ test("võ công của cả hai đều tính, khác phái hưởng 60%, trùng ch
   expect(twice.damageVsSwift).toBeCloseTo(swift);
 });
 
-test("luật tạm của Hoa Sơn và phần cộng thêm của hoạt động", () => {
-  const side = { heroes: [], morale: true, extra: { damage: 0.05, load: 0.1 } };
-  expect(battleModifiers(side)).toEqual({ damage: combat.hoaSonMorale + 0.05, load: 0.1 });
+test("phần hỗ trợ có hiệu lực cả khi làm phó tướng, và không cộng hai lần", () => {
+  const tinh = { id: "diep_tinh", level: 1, techniques: [] } as const;
+  const kiem = { id: "co_kiem_no", level: 1, techniques: [] } as const;
+  const { rageGain } = heroes.diep_tinh.support!;
+  expect(heroModifiers([kiem, tinh]).rageGain).toBe(rageGain);
+  expect(heroModifiers([tinh, kiem]).rageGain).toBe(rageGain);
+  expect(heroModifiers([kiem]).rageGain).toBeUndefined();
+});
+
+test("quan hệ giữa chủ tướng và phó tướng, ai đứng trước cũng vậy", () => {
+  for (const [a, b, kind] of BONDS) {
+    expect(bondOf(b, a)).toBe(kind);
+    for (const [leader, deputy] of [[a, b], [b, a]] as const) {
+      const pair = [leader, deputy].map((id) => ({ id, level: 1, techniques: [] }));
+      const own = heroes[leader].passive?.damageTaken ?? 0;
+      const level = 1 + hero.deputyShare;
+      const total = heroModifiers(pair);
+      expect(total.damage).toBeCloseTo(level * hero.damagePerLevel + (bondEffects[kind].damage ?? 0));
+      expect(total.damageTaken).toBeCloseTo(own - level * hero.toughnessPerLevel + (bondEffects[kind].damageTaken ?? 0));
+    }
+  }
+  expect(bondOf("nhat_dau", "hong_yen")).toBeNull();
+});
+
+test("sĩ khí tỷ võ và phần cộng thêm của hoạt động", () => {
+  const side = { heroes: [], morale: 0.1, extra: { damage: 0.05, load: 0.1 } };
+  const total = battleModifiers(side);
+  expect(total.damage).toBeCloseTo(0.15);
+  expect(total.load).toBe(0.1);
   expect(side.extra).toEqual({ damage: 0.05, load: 0.1 });
-  expect(battleModifiers({ heroes: [] })).toEqual({});
+  expect(battleModifiers({ heroes: [], morale: 0 })).toEqual({});
 });

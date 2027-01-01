@@ -12,6 +12,7 @@ import { claimBounty, claimChapter, claimDaily, claimQuest, openChest } from "./
 import { bountyDef, chapterDef, chapterText, questInfo } from "./content.ts";
 import { follow } from "./go.ts";
 import { claimable, dailyChests, destination, isDone } from "./objective.ts";
+import { TokenGuide } from "./token-guide.tsx";
 
 type Tab = "main" | "daily" | "bounty";
 
@@ -187,6 +188,7 @@ function DailyQuests({ player }: { player: PlayerView }) {
             ))}
         </ul>
       )}
+      <TokenGuide />
     </>
   );
 }

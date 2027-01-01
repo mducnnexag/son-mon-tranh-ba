@@ -15,6 +15,8 @@ import type {
   Reward,
   SectId,
   SlotId,
+  StanceId,
+  StructureId,
   TechniqueId,
   TroopId,
   Troops,
@@ -68,6 +70,8 @@ export type Player = {
   wounded: Troops;
   heroes: Partial<Record<HeroId, HeroState>>;
   garrisonHero: HeroId | null;
+  /** Thế tỷ võ khi giữ nhà, `null` là từ chối. */
+  garrisonStance: StanceId | null;
   items: Partial<Record<ItemId, number>>;
   fragments: Partial<Record<TechniqueId, number>>;
   learned: TechniqueId[];
@@ -78,7 +82,8 @@ export type Player = {
   infamy: number;
   infamyAt: number;
   shieldUntil: number;
-  moraleUntil: number;
+  /** Nga Mi: lúc được chữa giúp lần nữa. */
+  aidReadyAt: number;
   relocations: number;
   guildId: string | null;
   blocked: string[];
@@ -120,6 +125,18 @@ export type Army = {
   fight?: FightState;
   /** Trước mốc này người bị nhắm tới chưa được báo (Dạ Hành Bộ). */
   warnAt?: number;
+  /** Thế tỷ võ, `null` là từ chối. */
+  stance: StanceId | null;
+  /** Lúc phá xong tháp. */
+  demolishAt?: number;
+  /** Lúc bắt đầu nấp. */
+  ambushAt?: number;
+  /** Đang nấp mà bị nhận ra: mã người chơi, hoặc mã bang nếu cả bang cùng thấy nhờ tháp. Lõi tính lại mỗi nhịp. */
+  seenBy?: string[];
+  /** Phần thu thập nhanh hơn nhờ đang ở gần Hà Bán Thành. Lõi tính lại mỗi nhịp. */
+  aura?: number;
+  /** Phần đã khai thác ở mỏ này mà chưa báo cáo. */
+  dug?: number;
 };
 
 export type FightState = {
@@ -129,12 +146,17 @@ export type FightState = {
   rage: number;
   signatures: number;
   backstab: boolean;
-  buffs: { kind: "guard" | "lifesteal"; value: number; until: number }[];
+  /** `poison`: `value` là số quân mất mỗi giây, tính sẵn lúc tung. `by` là mã bên tung. */
+  buffs: { kind: "guard" | "lifesteal" | "reflect" | "poison" | "weaken" | "mute" | "hold"; value: number; until: number; by?: string }[];
   log: BattleLog;
   /** Ba phần dưới do lõi ghi lúc vào trận. Đạo đang đánh mục tiêu của chính nó, không chỉ chống đỡ. */
   attacking?: boolean;
-  /** Trận này được hưởng luật tạm của Hoa Sơn. */
-  morale?: boolean;
+  /** Sát thương cộng thêm nhờ thắng tỷ võ đầu trận. */
+  morale?: number;
+  duel?: { mine: StanceId; theirs: StanceId; result: "win" | "loss" | "tie" };
+  /** Đuổi kịp địch đang đi; đánh úp từ chỗ nấp. */
+  pursuit?: boolean;
+  ambush?: boolean;
   /** Lực chiến người thủ ÷ người công, khi đánh sơn môn. */
   ratio?: number;
   /** Số người bị bên `gentle` đánh ngã trong trận này. */
@@ -148,7 +170,11 @@ export type WorldObject =
   | { id: string; kind: "node"; resource: ResourceId; level: number; x: number; y: number; left: number; by: string | null }
   | { id: string; kind: "bandit"; level: number; x: number; y: number; fight?: FightState; left?: Troops }
   | { id: string; kind: "boss"; level: number; x: number; y: number; hp: number; maxHp: number; endsAt: number; fight?: FightState }
-  | { id: string; kind: "post"; x: number; y: number };
+  | { id: string; kind: "post"; x: number; y: number }
+  | Structure;
+
+/** Bẫy và tháp do người chơi đặt. `seenBy` như của đạo quân, chỉ dùng cho bẫy. */
+export type Structure = { id: string; kind: StructureId; owner: string; x: number; y: number; readyAt: number; expiresAt: number; seenBy?: string[] };
 
 export type Guild = {
   id: string;
@@ -166,6 +192,8 @@ export type Rally = {
   guildId: string;
   leader: string;
   target: Target;
+  /** Thế tỷ võ của người lập. */
+  stance: StanceId | null;
   startsAt: number;
   parts: { player: string; heroes: HeroId[]; troops: Troops }[];
 };
@@ -209,6 +237,13 @@ export type GameEvent =
   | { type: "fragment"; player: string; technique: TechniqueId }
   | { type: "learn"; player: string; technique: TechniqueId }
   | { type: "scout"; player: string }
+  | { type: "recruit"; player: string; hero: HeroId }
+  /** Phát cho chủ tướng cả hai bên. Hòa thì `won` là `false`. */
+  | { type: "duel"; player: string; won: boolean }
+  /** Quân của người này vừa đánh úp. */
+  | { type: "ambush"; player: string }
+  /** Người này vừa đặt một cái bẫy. */
+  | { type: "trap"; player: string }
   | { type: "help"; player: string; count: number }
   | { type: "rally"; player: string; won: boolean }
   | { type: "reinforce"; player: string; host: string }
@@ -278,8 +313,16 @@ export type Combatant = {
   /** Cấp Sơn Môn, 0 nếu đánh ngoài đồng. */
   wall: number;
   gathering: boolean;
-  /** Đang hưởng luật tạm của Hoa Sơn. */
-  morale: boolean;
+  /** Sát thương cộng thêm nhờ thắng tỷ võ đầu trận. */
+  morale: number;
+  /** Đang cùng đồng minh giữ một sơn môn. */
+  together?: boolean;
+  /** Quân tập kết. */
+  rally?: boolean;
+  /** Sơn tặc hoặc ma đầu. */
+  bandit?: boolean;
+  /** Có tháp của bang mình che chở: giảm phần này sát thương nhận vào. */
+  tower?: number;
   /** Ma đầu: chỉ đánh ngã, không giết. */
   gentle?: boolean;
   extra?: Modifiers;
@@ -318,6 +361,8 @@ export interface GameApi {
   playerView(id: string): PlayerView;
   strongholdView(id: string): StrongholdView;
   armyView(id: string, viewer: string): ArmyView;
+  /** Người này có được thấy đạo quân hoặc vật này không. Luôn đúng, trừ quân đang nấp và bẫy của người khác bang. */
+  canSee(viewer: string, id: string): boolean;
   objectView(id: string): MapObject;
   guildSummary(id: string): GuildSummary;
   /** `online` do máy chủ đưa vào vì lõi không biết ai đang kết nối. */

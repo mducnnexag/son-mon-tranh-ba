@@ -6,7 +6,7 @@ Game chiến thuật kiếm hiệp online chạy trên trình duyệt, dựng h�
 - [Spec kỹ thuật](docs/Spec_Ky_Thuat.md)
 - [Kiểm tra model 3D](docs/Kiem_Tra_Model.md)
 
-Ba phái, chín hiệp khách, một bản đồ chung: dựng sơn môn, luyện đệ tử, hành quân theo thời gian thực, cướp tàn quyển của phái khác để học võ công. Có nhiệm vụ chính tuyến tám chương, nhiệm vụ ngày, bang hội và tám hoạt động. Model và âm thanh đều dựng bằng mã.
+Tám phái, bốn mươi hiệp khách, một bản đồ chung: dựng sơn môn, luyện đệ tử, hành quân theo thời gian thực, cướp tàn quyển của phái khác để học võ công. Có nhiệm vụ chính tuyến tám chương, nhiệm vụ ngày, bang hội và tám hoạt động. Model và âm thanh đều dựng bằng mã.
 
 ## Chạy trên máy
 
@@ -32,7 +32,7 @@ DATABASE_URL=postgres://tai_khoan:mat_khau@localhost:5432/smtb npm run dev
 | `npm run typecheck` | Kiểm tra kiểu |
 | `npm test` | Kiểm thử luật chơi, giao thức, máy chủ. Đặt `TEST_DATABASE_URL` để chạy thêm bài tắt ngang máy chủ |
 | `npm run build && npm run e2e` | Mở game bằng trình duyệt thật. Lần đầu cần `npx playwright install chromium` |
-| `node packages/sim/balance/run.ts` | Tỷ lệ thắng của ba phái và ba nhánh đệ tử |
+| `node packages/sim/balance/run.ts` | Tỷ lệ thắng của tám phái và bốn nhánh đệ tử |
 | `node packages/sim/balance/pacing.ts 3` | Nhịp chơi ba ngày đầu. Thêm `--crowd 100` để thử 100 người chung một thế giới |
 | `node tools/bots.ts --count 100 --minutes 1` | Thử tải. Bật máy chủ với `RELAX_LIMITS=1` trước, và đừng bật biến này trên máy thật |
 | [`tools/model-check`](tools/model-check/README.md) | Đo model 3D bằng OpenCV |

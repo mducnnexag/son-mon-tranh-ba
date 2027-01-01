@@ -16,15 +16,25 @@
 /* ── Lựa chọn dạng ô: nhánh đệ tử, hạng tiêu ── */
 .choices {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.choices button:disabled {
+  opacity: 1;
+  color: var(--ink-2);
+  background: none;
+  border: 1.5px dashed var(--line);
+  cursor: default;
+}
+.choices button:disabled .icon {
+  opacity: 0.5;
 }
 .choices button {
   display: grid;
   justify-items: center;
   align-content: start;
   gap: 4px;
-  padding: 10px 4px 8px;
+  padding: 9px 2px 8px;
   text-align: center;
   background: var(--paper-2);
   border: 1.5px solid transparent;
@@ -32,7 +42,7 @@
   cursor: pointer;
 }
 .choices b {
-  font: 400 1.02rem/1.2 var(--display);
+  font: 400 0.95rem/1.2 var(--display);
 }
 .choices small {
   font-size: 0.75rem;
@@ -86,7 +96,7 @@
   position: absolute;
   top: 56px;
   padding: 2px 8px;
-  font: 600 0.6875rem/1.3 var(--font);
+  font: 600 0.7375rem/1.3 var(--font);
   color: var(--ink);
   background: var(--paper);
   border: 1.5px solid var(--ink);
@@ -98,6 +108,109 @@
 }
 .leads em + b {
   margin-top: 10px;
+}
+/* Hợp hay kỵ với chủ tướng đang chọn. */
+.tie {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 38px);
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--paper);
+  background: var(--son);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+.tie .icon {
+  width: 16px;
+  height: 16px;
+}
+.tie[data-good="true"] {
+  background: var(--dong);
+}
+.bond {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--son-dark);
+}
+.bond[data-good="true"] {
+  color: var(--dong-dark);
+}
+/* Đạo đang ở ngoài: đứng đầu bảng để không ai bỏ sót. */
+.afield {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--line);
+}
+.afield b {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.afield small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+/* Ba thế và từ chối: bốn ô bằng nhau, vừa cả máy hẹp. */
+.stances {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 8px;
+}
+.stances button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  min-height: 78px;
+  padding: 9px 2px 8px;
+  background: var(--paper-2);
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.stances button > .icon {
+  width: 24px;
+  height: 24px;
+  margin: 3px 0;
+}
+.stances .b-stance-seal {
+  font-size: 1.15rem;
+}
+.stances b {
+  font: 400 1.05rem/1.2 var(--display);
+}
+.stances small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.stances button[aria-checked="true"] {
+  background: var(--paper);
+  border-color: var(--ink);
+  box-shadow: inset 0 -4px 0 var(--son), 3px 3px 0 var(--paper-3);
+}
+.stances em {
+  position: absolute;
+  top: -8px;
+  padding: 1px 7px;
+  font: 600 0.7375rem/1.35 var(--font);
+  color: #fffaf0;
+  background: var(--dong);
+  border-radius: 3px;
+}
+.intel[data-result="win"] {
+  color: var(--dong-dark);
+}
+.intel[data-result="loss"] {
+  color: var(--son-dark);
 }
 .tally {
   order: 2;
@@ -132,6 +245,7 @@
   font-size: 0.875rem;
 }
 .muster small {
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 .muster[data-branch="guard"] {
@@ -142,6 +256,9 @@
 }
 .muster[data-branch="ranged"] {
   --fill: var(--hoe);
+}
+.muster[data-branch="siege"] {
+  --fill: var(--mac_gia);
 }
 .send dl {
   display: flex;
@@ -261,6 +378,41 @@
   background: var(--son);
   rotate: 45deg;
 }
+/* Năm người của phái: vừa một hàng ở máy hẹp nhất. */
+.joins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.joins button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 6px 1px 7px;
+  text-align: center;
+  color: var(--ink);
+  background: none;
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.joins b {
+  font: 600 0.75rem/1.2 var(--font);
+}
+.joins small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.joins [data-next] button {
+  background: var(--paper-2);
+  border-color: var(--hoe);
+}
 .speed {
   display: flex;
   flex-wrap: wrap;
@@ -338,11 +490,21 @@
 
 /* ── Hiệp khách ── */
 .faces {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   border-bottom: 1.5px solid var(--ink);
 }
+.tabs + .faces {
+  padding-top: 6px;
+}
+.faces + .body {
+  border-top: 0;
+}
 .faces button {
+  flex: 1 0 64px;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -367,7 +529,7 @@
   line-height: 1.25;
 }
 .faces small {
-  font-size: 0.6875rem;
+  font-size: 0.7375rem;
   color: var(--ink-2);
 }
 .faces button[aria-selected="true"] {
@@ -483,6 +645,156 @@
   font-size: 0.8125rem;
 }
 
+/* Người quen: bấm để xem người kia. */
+.bonds,
+.guests {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.bonds button,
+.guests button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 7px 2px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px dashed #2a232059;
+  cursor: pointer;
+}
+.bonds button > span:not(.portrait),
+.guests button > span:not(.portrait, .cost) {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.bonds b,
+.guests b {
+  font: 400 1.05rem/1.25 var(--display);
+}
+.bonds small,
+.guests small {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.bonds em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--son-dark);
+}
+.bonds em[data-good="true"] {
+  color: var(--dong-dark);
+}
+.bonds button > .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+}
+
+/* ── Khách Điếm ── */
+.inn-purse {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inn-purse > .icon {
+  width: 34px;
+  height: 34px;
+}
+.inn-purse > p {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.inn-purse b {
+  font: 400 1.15rem/1.2 var(--display);
+}
+.inn-purse .link {
+  justify-self: start;
+  min-height: var(--tap);
+  margin: -8px 0 -10px;
+  padding: 0 8px 0 0;
+  font-size: 0.875rem;
+}
+.inn-picks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 4px 0;
+  border-block: 1.5px solid var(--ink);
+}
+.inn-picks[data-by="role"] {
+  grid-template-columns: repeat(3, 1fr);
+}
+.inn-picks button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 5px 2px;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.inn-picks[data-by="role"] button {
+  min-height: 54px;
+}
+.inn-picks button {
+  position: relative;
+}
+.inn-picks .dot {
+  position: absolute;
+  top: 5px;
+  right: calc(50% - 24px);
+  width: 12px;
+  min-width: 0;
+  height: 12px;
+  padding: 0;
+  background: var(--cham);
+  border: 1.5px solid var(--paper);
+}
+.inn-picks .icon {
+  width: 24px;
+  height: 24px;
+}
+.inn-picks button[aria-checked="true"] {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+.guests button:is([data-hire="here"], [data-hire="joins"]) {
+  background: linear-gradient(90deg, transparent, #3f735814);
+}
+.guests em {
+  max-width: 82px;
+  font-style: normal;
+  font-size: 0.8125rem;
+  text-align: right;
+  color: var(--dong-dark);
+}
+.guests .cost {
+  font: 400 1.1rem/1 var(--display);
+}
+.guests .cost .icon {
+  width: 24px;
+  height: 24px;
+}
+.guests button > .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+
 /* ── Tàng Kinh Các ── */
 .quarry {
   display: flex;
@@ -493,17 +805,26 @@
   background: var(--cham-dark);
   border-radius: 3px;
 }
-.quarry > div {
+button.quarry {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+}
+.quarry-text {
   flex: 1;
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
-.quarry h3 {
-  font-size: 1.25rem;
+.quarry b {
+  font: 400 1.2rem/1.25 var(--display);
 }
 .quarry small {
   font-size: 0.75rem;
 }
-.quarry p {
+.quarry-text span {
   font-size: 0.875rem;
 }
 .pieces {
@@ -762,6 +1083,13 @@
   cursor: pointer;
   white-space: nowrap;
 }
+.segments[data-wide] button {
+  flex: 1 1 auto;
+}
+.segments small {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
 .segments button:first-child {
   border-left: 0;
 }
@@ -785,16 +1113,16 @@
 /* ── Tìm đối thủ ── */
 .find-sects {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 .find-sects button {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 3px;
-  min-height: 58px;
-  padding: 5px 2px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--tap);
+  padding: 5px 7px;
+  text-align: left;
   font: 600 0.8125rem/1.2 var(--font);
   color: var(--ink);
   background: var(--paper-2);

@@ -1,8 +1,31 @@
-import { combat, type HeroId, HEROES, heroes, SECTS, TECHNIQUES, TROOPS, type Troops, wallDefensePerLevel } from "@smtb/config";
+import {
+  type ActiveSkill,
+  army,
+  combat,
+  elite,
+  type HeroId,
+  HEROES,
+  heroes,
+  openingDuel,
+  sectRules,
+  type SectId,
+  SECTS,
+  sects,
+  type StanceId,
+  STANCES,
+  type TechniqueId,
+  TECHNIQUES,
+  techniques as techniqueSpecs,
+  TROOPS,
+  type Troops,
+  troops as troopSpecs,
+  wallDefensePerLevel,
+} from "@smtb/config";
+import { STATUS } from "@smtb/protocol";
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
-import { isBehind, newFight, recoverWounded, simulateBattle, stepCombat, unitTick } from "../src/combat.ts";
-import type { Combatant, VirtualSide } from "../src/contract.ts";
+import { isBehind, isHeld, newFight, recoverWounded, resolveDuel, simulateBattle, stepCombat, unitTick } from "../src/combat.ts";
+import type { Combatant, FightState, VirtualSide } from "../src/contract.ts";
 import { addTroops, countTroops } from "../src/troops.ts";
 
 function unit(id: string, troops: Troops, rest: Partial<Combatant> = {}): Combatant {
@@ -19,7 +42,7 @@ function unit(id: string, troops: Troops, rest: Partial<Combatant> = {}): Combat
     home: false,
     wall: 0,
     gathering: false,
-    morale: false,
+    morale: 0,
     ...rest,
   };
 }
@@ -51,7 +74,12 @@ const unitArb = fc.record({
   home: fc.boolean(),
   wall: fc.integer({ min: 0, max: 10 }),
   gathering: fc.boolean(),
-  morale: fc.boolean(),
+  morale: fc.constantFrom(0, 0.05, 0.1),
+  together: fc.boolean(),
+  rally: fc.boolean(),
+  bandit: fc.boolean(),
+  tower: fc.constantFrom(0, 0.1),
+  fight: fc.record({ rage: fc.integer({ min: 0, max: 100 }), ambush: fc.boolean(), pursuit: fc.boolean(), backstab: fc.boolean() }),
 });
 const battleArb = fc.record({
   units: fc.array(unitArb, { minLength: 2, maxLength: 5 }),
@@ -60,8 +88,13 @@ const battleArb = fc.record({
 type Battle = typeof battleArb extends fc.Arbitrary<infer T> ? T : never;
 
 function setUp({ units, pairs }: Battle) {
-  const sides = map(...units.map((u, i) => unit(`u${i}`, u.troops, { ...u, troops: { ...u.troops }, wounded: { ...u.wounded }, heroes: structuredClone(u.heroes) })));
+  const sides = map(...units.map((u, i) => unit(`u${i}`, u.troops, { ...structuredClone(u), fight: { ...newFight(countTroops(u.troops), 0), ...u.fight } })));
   return { sides, pairs: pairs.map(([a, b]) => [`u${a}`, `u${b}`] as const) };
+}
+
+/** `expect` quá chậm khi gọi hàng trăm nghìn lần. */
+function ok(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
 }
 
 test("không ai tự sinh ra hay biến mất: còn + bị thương + tử vong không đổi, không số nào âm hay lẻ", async () => {
@@ -72,22 +105,25 @@ test("không ai tự sinh ra hay biến mất: còn + bị thương + tử vong 
       const before = new Map([...sides.values()].map((u) => [u.id, TROOPS.map((id) => total(u, id))]));
       for (let s = 0; s < 150; s++) {
         const counts = new Map([...sides.values()].map((u) => [u.id, countTroops(u.troops)]));
-        const fallen = new Map([...sides.values()].map((u) => [u.id, countTroops(u.wounded) + countTroops(u.dead)]));
-        const { damage } = stepCombat(sides, pairs, s * 1000);
+        const { damage, changes, signatures } = stepCombat(sides, pairs, s * 1000);
         for (const u of sides.values()) {
-          expect(TROOPS.map((id) => total(u, id))).toEqual(before.get(u.id));
+          ok(TROOPS.every((id, i) => total(u, id) === before.get(u.id)![i]), "tổng quân đổi");
           for (const group of [u.troops, u.wounded, u.dead]) {
-            for (const n of Object.values(group)) expect(Number.isInteger(n) && n >= 0).toBe(true);
+            ok(Object.values(group).every((n) => Number.isInteger(n) && n >= 0), "số quân âm hoặc lẻ");
           }
+          const { lost, healed } = changes.get(u.id) ?? { lost: 0, healed: 0 };
+          ok(countTroops(u.troops) === counts.get(u.id)! - lost + healed, "báo sai số mất hoặc hồi");
           // Quân chỉ tăng nhờ người bị thương trở lại, và không vượt quân số lúc vào trận.
-          expect(countTroops(u.troops)).toBeLessThanOrEqual(Math.max(counts.get(u.id)!, u.fight.initial));
-          expect(u.fight.rage).toBeGreaterThanOrEqual(0);
-          expect(u.fight.rage).toBeLessThanOrEqual(100);
+          ok(countTroops(u.troops) <= Math.max(counts.get(u.id)!, u.fight.initial), "đông hơn lúc vào trận");
+          ok(u.fight.rage >= 0 && u.fight.rage <= 100, "nộ ngoài 0–100");
+          ok(u.fight.buffs.length < 40, "hiệu ứng dồn đống");
         }
-        const healed = [...sides.values()].some((u) => u.fight.buffs.length > 0 || u.home);
-        if (!healed) {
-          const lost = [...sides.values()].reduce((sum, u) => sum + countTroops(u.wounded) + countTroops(u.dead) - fallen.get(u.id)!, 0);
-          expect([...damage.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(lost, 6);
+        // Mọi quân mất đều có người nhận công, kể cả do dội lại và do độc.
+        const lost = [...changes.values()].reduce((sum, change) => sum + change.lost, 0);
+        ok(Math.abs([...damage.values()].reduce((sum, n) => sum + n, 0) - lost) < 1e-6, "quân mất không ai nhận công");
+        for (const { hits, healed } of signatures) {
+          ok(hits.every((hit) => hit.lost <= changes.get(hit.unit)!.lost), "đòn ghi nhiều hơn số mất thật");
+          ok(healed.every(({ unit: id, count }) => count <= changes.get(id)!.healed), "ghi hồi nhiều hơn thật");
         }
       }
     }),
@@ -113,6 +149,7 @@ test("kết quả không phụ thuộc thứ tự các bên và chạy lại th�
         expect(again.sides.get(id)).toEqual(u);
         expect(reversed.get(id)!.troops).toEqual(u.troops);
         expect(reversed.get(id)!.fight.rage).toBeCloseTo(u.fight.rage, 6);
+        expect(reversed.get(id)!.fight.buffs.map(({ kind, by, until }) => [kind, by, until])).toEqual(u.fight.buffs.map(({ kind, by, until }) => [kind, by, until]));
       }
     }),
     { numRuns: 40 },
@@ -126,10 +163,19 @@ test("đối xứng: đổi chỗ hai bên thì kết quả cũng đổi chỗ, 
     heroes: fc.array(heroArb, { maxLength: 2 }),
     troops: troopsArb.map((troops) => addTroops(troops, { guard1: 1 })),
   });
+  const optionArb = fc.record({
+    home: fc.boolean(),
+    wall: fc.integer({ min: 0, max: 10 }),
+    gathering: fc.boolean(),
+    rally: fc.boolean(),
+    pursuit: fc.boolean(),
+    ambush: fc.boolean(),
+    stance: fc.constantFrom(null, ...STANCES),
+  });
   await fc.assert(
-    fc.property(sideArb, sideArb, (a, b) => {
-      const one = simulateBattle(a, b);
-      const two = simulateBattle(b, a);
+    fc.property(sideArb, sideArb, optionArb, optionArb, (a, b, me, foe) => {
+      const one = simulateBattle(a, b, { me, foe });
+      const two = simulateBattle(b, a, { me: foe, foe: me });
       expect([one.me, one.foe, one.seconds]).toEqual([two.foe, two.me, two.seconds]);
       expect(one.won && two.won).toBe(false);
       const same = simulateBattle(a, a);
@@ -177,26 +223,107 @@ test("trong đạo trộn, nhánh bị khắc hao nhiều hơn", () => {
   expect(b.troops.guard1!).toBeLessThan(b.troops.ranged1!);
 });
 
-test("tường, luật tạm Hoa Sơn, đánh quân thu thập và đánh lén", () => {
-  const foe = () => unit("b", { swift1: 20_000 });
-  const plain = () => unit("a", { swift1: 4_000 });
-  const base = lossOf(plain(), foe());
-  expect(lossOf(plain(), { ...foe(), home: true, wall: 10 }) / base).toBeCloseTo(1 / (1 + 10 * wallDefensePerLevel), 2);
-  expect(lossOf({ ...plain(), morale: true }, foe()) / base).toBeCloseTo(1 + combat.hoaSonMorale, 2);
-  const withHero = (id: HeroId) => lossOf({ ...plain(), ...led(id) }, foe());
-  const raider = { ...plain(), ...led("do_tam_dao") };
-  expect(lossOf(raider, { ...foe(), gathering: true }) - withHero("do_tam_dao")).toBeCloseTo(base * heroes.do_tam_dao.passive!.damageVsGathering!, -1);
-
-  const sneak = (seconds: number) => {
-    const a = { ...plain(), ...led("tham_tieu_lau") };
-    a.fight.backstab = true;
-    return lossOf(a, foe(), seconds);
+test("Cơ Quan: không khắc ai và không bị ai khắc, đánh yếu nhưng bỏ qua được tường", () => {
+  const loss = (from: Troops, to: Troops, rest: Partial<Combatant> = {}) => lossOf(unit("a", from), unit("b", to, rest));
+  const base = combat.k * 2_000 * 10;
+  const { attack, defense } = troopSpecs.siege1;
+  for (const id of ["guard1", "swift1", "ranged1"] as const) {
+    expect(loss({ siege1: 2_000 }, { [id]: 9_000 }) / base).toBeCloseTo(attack, 1);
+    expect(loss({ [id]: 2_000 }, { siege1: 9_000 }) / base).toBeCloseTo(1 / defense, 1);
+  }
+  const wall = { home: true, wall: 10 };
+  const effect = (share: number, rest: Partial<Combatant> = {}) => {
+    const mix = { guard1: 8_000 * (1 - share), siege1: 8_000 * share };
+    const open = lossOf(unit("a", mix, rest), unit("b", { guard1: 40_000 }, { home: true }));
+    return open / lossOf(unit("a", mix, rest), unit("b", { guard1: 40_000 }, wall)) - 1;
   };
-  const bonus = heroes.tham_tieu_lau.passive!.backstab!;
-  const plainSneak = (seconds: number) => lossOf({ ...plain(), ...led("tham_tieu_lau") }, foe(), seconds);
-  expect(sneak(10) - plainSneak(10)).toBeCloseTo(base * bonus, -1);
-  // Hết thời gian đánh lén thì không cộng thêm nữa.
-  expect(sneak(40) - plainSneak(40)).toBeCloseTo(sneak(combat.backstabSec) - plainSneak(combat.backstabSec), -1);
+  expect(effect(0)).toBeCloseTo(10 * wallDefensePerLevel, 2);
+  const share = 0.5 / army.siegeWallBreak;
+  expect(effect(share)).toBeCloseTo(10 * wallDefensePerLevel * 0.5, 2);
+  expect(effect(1)).toBeCloseTo(0, 2);
+  // Mặc Diễn phá nhanh hơn.
+  const faster = 1 + heroes.mac_dien.passive!.wallBreak!;
+  expect(effect(share, led("mac_dien"))).toBeCloseTo(10 * wallDefensePerLevel * Math.max(0, 1 - 0.5 * faster), 2);
+});
+
+test("đệ tử đặc biệt mạnh hơn bậc Nội Môn thường, chỉ trong tay đúng phái", () => {
+  const loss = (sect: SectId | null, target: SectId | null) => lossOf(unit("a", { ranged2: 9_000 }, { sect }), unit("b", { ranged2: 30_000 }, { sect: target }));
+  const base = loss(null, null);
+  expect(sects.duong_mon.elite).toBe("ranged2");
+  expect(loss("duong_mon", null) / base).toBeCloseTo(1 + elite.bonus, 2);
+  expect(loss(null, "duong_mon") / base).toBeCloseTo(1 / (1 + elite.bonus), 2);
+  expect(loss("hoa_son", "hoa_son")).toBe(base);
+});
+
+/** Sát thương tăng hay giảm bao nhiêu lần khi có `mine` và `theirs`, so với hai đạo trần trụi. */
+const SECONDS = 15;
+function effectOf(mine: Partial<Combatant>, theirs: Partial<Combatant> = {}, fights: { mine?: Partial<FightState>; theirs?: Partial<FightState> } = {}): number {
+  const loss = (a: Partial<Combatant>, b: Partial<Combatant>, fa: Partial<FightState> = {}, fb: Partial<FightState> = {}) => {
+    const attacker = unit("a", { swift1: 20_000 }, a);
+    const target = unit("b", { swift1: 60_000 }, b);
+    Object.assign(attacker.fight, fa);
+    Object.assign(target.fight, fb);
+    return lossOf(attacker, target, SECONDS);
+  };
+  return loss(mine, theirs, fights.mine, fights.theirs) / loss({}, {});
+}
+/** Một đạo có sẵn chừng này chỉ số, không kèm cấp hiệp khách. */
+const having = (extra: Combatant["extra"] & {}, rest: Partial<Combatant> = {}): Partial<Combatant> => ({ extra, ...rest });
+
+test("từng chỉ số giao tranh chỉ có tác dụng đúng hoàn cảnh của nó", () => {
+  const close = (value: number, expected: number) => expect(value).toBeCloseTo(expected, 2);
+  close(effectOf({ morale: 0.1 }), 1.1);
+  close(effectOf(having({ damage: 0.2 })), 1.2);
+  close(effectOf({}, having({ damageTaken: -0.2 })), 0.8);
+  close(effectOf({}, having({ damageTaken: -5 })), combat.minDamageTaken);
+  close(effectOf({}, { home: true, wall: 10 }), 1 / (1 + 10 * wallDefensePerLevel));
+  close(effectOf({}, having({ wallBonus: 0.5 }, { home: true, wall: 10 })), 1 / (1 + 15 * wallDefensePerLevel));
+  close(effectOf({}, { tower: 0.1 }), 0.9);
+
+  const only = (key: "damageVsGathering" | "damageVsBandit" | "damageVsHome", flag: Partial<Combatant>) => {
+    close(effectOf(having({ [key]: 0.2 }), flag), 1.2);
+    close(effectOf(having({ [key]: 0.2 })), 1);
+  };
+  only("damageVsGathering", { gathering: true });
+  only("damageVsBandit", { bandit: true });
+  only("damageVsHome", { home: true });
+  close(effectOf(having({ damageAtHome: 0.2 }, { home: true })), 1.2);
+  close(effectOf(having({ damageAtHome: 0.2 })), 1);
+  close(effectOf(having({ rally: 0.2 }, { rally: true })), 1.2);
+  close(effectOf(having({ rally: 0.2 })), 1);
+  close(effectOf(having({ pursuit: 0.2 }), {}, { mine: { pursuit: true } }), 1.2);
+  close(effectOf(having({ pursuit: 0.2 })), 1);
+  close(effectOf({}, having({ togetherGuard: 0.2 }, { together: true })), 0.8);
+  close(effectOf({}, having({ togetherGuard: 0.2 })), 1);
+  // Càng mất nhiều quân càng đánh mạnh: còn một nửa thì được nửa phần thưởng.
+  const worn: Partial<FightState> = { initial: 40_000 };
+  close(effectOf(having({ desperation: 0.4 }), {}, { mine: worn }) / effectOf({}, {}, { mine: worn }), 1.2);
+  // Địch mất quá nửa quân.
+  close(effectOf(having({ damageVsBroken: 0.2 }), {}, { theirs: { initial: 150_000 } }), 1.2);
+  close(effectOf(having({ damageVsBroken: 0.2 }), {}, { theirs: { initial: 110_000 } }), 1);
+});
+
+test("Lạc Vân Tử: địch đông gấp đôi thì giảm đủ, ngang quân thì không giảm", () => {
+  const taken = (crowd: number, yielding: number) => lossOf(unit("a", { guard1: crowd }), unit("b", { guard1: 20_000 }, having({ yielding })), 1);
+  expect(taken(20_000, 0.15) / taken(20_000, 0)).toBeCloseTo(1, 2);
+  expect(taken(30_000, 0.15) / taken(30_000, 0)).toBeCloseTo(1 - 0.075, 2);
+  expect(taken(60_000, 0.15) / taken(60_000, 0)).toBeCloseTo(0.85, 2);
+});
+
+test("đánh lén và đánh úp: chỉ mạnh trong những giây đầu, đánh úp được tính là đánh lưng", () => {
+  const extra = having({ backstab: 0.5 });
+  const loss = (fight: Partial<FightState>, rest: Partial<Combatant>, seconds: number) => {
+    const a = unit("a", { swift1: 4_000 }, rest);
+    Object.assign(a.fight, fight);
+    return lossOf(a, unit("b", { swift1: 60_000 }), seconds);
+  };
+  const plain = loss({}, {}, combat.backstabSec);
+  expect(loss({ backstab: true }, extra, combat.backstabSec) / plain).toBeCloseTo(1.5, 1);
+  expect(loss({ backstab: true }, {}, combat.backstabSec) / plain).toBeCloseTo(1, 2);
+  expect(loss({ ambush: true }, {}, combat.backstabSec) / plain).toBeCloseTo(1 + sectRules.duong_mon.ambushBonus, 1);
+  expect(loss({ ambush: true }, extra, combat.backstabSec) / plain).toBeCloseTo(1.5 + sectRules.duong_mon.ambushBonus, 1);
+  const late = (fight: Partial<FightState>, rest: Partial<Combatant>) => loss(fight, rest, 2 * combat.backstabSec) - loss(fight, rest, combat.backstabSec);
+  expect(Math.abs(late({ ambush: true }, extra) - late({}, {}))).toBeLessThan(3);
 });
 
 test("bị vây thì đau hơn, nhưng đạo mồi không tính", () => {
@@ -233,12 +360,19 @@ test("giữ nhà thì ít tử vong hơn, Thiếu Lâm hồi quân bị thương
   const share = (b: Combatant) => countTroops(b.dead) / (countTroops(b.dead) + countTroops(b.wounded));
   expect(share(field)).toBeCloseTo(1 - combat.woundedField, 2);
   expect(share(home)).toBeCloseTo(1 - combat.woundedHome, 2);
-  expect(countTroops(monk.troops) - countTroops(home.troops)).toBeCloseTo(2_000 * combat.thieuLamRegen * 60, -1);
+  expect(countTroops(monk.troops) - countTroops(home.troops)).toBeCloseTo(2_000 * sectRules.thieu_lam.regen * 60, -1);
   expect(fight({ sect: "thieu_lam" })).toEqual({ ...field, sect: "thieu_lam" });
+  expect(share(fight({ extra: { mercy: 0.06 } }))).toBeCloseTo(1 - combat.woundedField - 0.06, 2);
+  expect(countTroops(fight({ home: true, extra: { mercy: 0.5 } }).dead)).toBe(0);
 });
 
 // ───────────── Tuyệt kỹ ─────────────
 
+function skillOf<K extends ActiveSkill["kind"]>(id: HeroId, kind: K): Extract<ActiveSkill, { kind: K }> {
+  const skill = heroes[id].active;
+  if (skill?.kind !== kind) throw new Error(`${id} không có tuyệt kỹ ${kind}`);
+  return skill as Extract<ActiveSkill, { kind: K }>;
+}
 const ready = (id: HeroId, rest: Partial<Combatant> = {}) => {
   const u = unit("a", { guard1: 3_000 }, { ...led(id), ...rest });
   u.fight.rage = 100;
@@ -260,21 +394,24 @@ test("đầy nộ sau khoảng 30 giây, chỉ chủ tướng có tuyệt kỹ c
   expect(first).toBeGreaterThan(24);
   expect(first).toBeLessThan(36);
   expect(second! - first!).toBeGreaterThan(20);
-  expect(casts("tham_tieu_lau")).toEqual([]);
+  expect(casts("to_cam_tu")).toEqual([]);
   const deputy = unit("a", { guard1: 2_000 }, { heroes: [{ id: "lao_thiet", level: 1, techniques: [] }, { id: "co_kiem_no", level: 1, techniques: [] }] });
   deputy.fight.rage = 100;
   expect(stepCombat(map(deputy, unit("b", { guard1: 2_000 })), duel, 0).signatures).toEqual([]);
 });
 
 test("quét: trúng mọi địch trong tầm, kể cả đạo mình không nhắm tới", () => {
-  const skill = heroes.giac_hai.active as { seconds: number; radius: number };
+  const skill = skillOf("giac_hai", "sweep");
   const near = unit("b", { guard1: 9_000 }, { x: 1 });
   const flank = unit("c", { guard1: 9_000 }, { x: -2 });
   const far = unit("d", { guard1: 9_000 }, { x: skill.radius + 1 });
   const a = ready("giac_hai");
   const { signatures, lost } = damageOf(a, [near, flank, far], [["a", "b"], ["c", "a"], ["d", "a"]] as never);
-  expect(signatures).toEqual([{ unit: "a", hero: "giac_hai", targets: ["b", "c"] }]);
+  expect(signatures).toMatchObject([{ unit: "a", hero: "giac_hai", hits: [{ unit: "b" }, { unit: "c" }], healed: [] }]);
   const second = combat.k * 3_000 * 1.02;
+  // Chỉ tính phần của riêng tuyệt kỹ, không lẫn đòn đánh thường cùng nhịp.
+  expect(signatures[0]!.hits[0]!.lost).toBeCloseTo(second * skill.seconds, -1);
+  expect(signatures[0]!.hits[1]!.lost).toBe(lost[1]);
   expect(lost[0]).toBeCloseTo(second * (skill.seconds + 1), -1);
   expect(lost[1]).toBeCloseTo(second * skill.seconds, -1);
   expect(lost[2]).toBe(0);
@@ -286,11 +423,11 @@ test("chém trước mặt: mục tiêu chính trước, không trúng đạo sa
   const foes = [at("main", 1, 0), at("behind", -1, 0), at("far", 2, 2), at("mid", 1, 1), at("side", 0, 1)];
   const a = ready("co_kiem_no");
   const { signatures } = damageOf(a, foes);
-  expect(signatures[0]!.targets).toEqual(["main", "side", "mid"]);
+  expect(signatures[0]!.hits.map((hit) => hit.unit)).toEqual(["main", "side", "mid"]);
 });
 
 test("che chở: giảm sát thương trong 10 giây, giữ nhà thì mạnh hơn", () => {
-  const skill = heroes.vien_dung.active as { home: number; field: number; durationSec: number };
+  const skill = skillOf("vien_dung", "guard");
   const loss = (home: boolean, rage: number, seconds: number) => {
     const b = unit("b", { guard1: 20_000 }, { ...led("vien_dung"), home, sect: null });
     b.fight.rage = rage;
@@ -310,7 +447,7 @@ test("che chở: giảm sát thương trong 10 giây, giữ nhà thì mạnh hơ
 });
 
 test("hút máu: hồi quân bị thương theo sát thương gây ra, không hồi quá số bị thương", () => {
-  const skill = heroes.da_vo_nguyet.active as { share: number };
+  const skill = skillOf("da_vo_nguyet", "lifesteal");
   const a = ready("da_vo_nguyet", { troops: { guard1: 2_000 }, wounded: { guard1: 500 } });
   const { damage } = damageOf(a, [unit("b", { guard1: 9_000 })]);
   expect(countTroops(a.troops) - 2_000).toBeCloseTo(damage.get("a")! * skill.share, -1);
@@ -333,6 +470,282 @@ test("Liên Phong Kiếm chỉ tăng tuyệt kỹ đầu tiên, Hàn Tùng Quy�
     return a.fight.rage;
   };
   expect(rage(["han_tung_quyet"]) / rage([])).toBeCloseTo(1.2);
+});
+
+/** Chạy `seconds` nhịp với các cặp này, bắt đầu từ giây 0. Trả về nhịp cuối. */
+function run(units: Combatant[], pairs: readonly (readonly [string, string])[], seconds: number, from = 0) {
+  let last = stepCombat(map(...units), pairs, from * 1000);
+  for (let s = from + 1; s < from + seconds; s++) last = stepCombat(map(...units), pairs, s * 1000);
+  return last;
+}
+const kinds = (u: Combatant) => u.fight.buffs.map((buff) => buff.kind).sort();
+
+test("chiêu đánh thẳng: sức một đòn tính bằng giây, mạnh dần, theo quân đã mất, theo phần Cơ Quan", () => {
+  /** Số giây đánh thường mà lần tung này đáng giá. */
+  const worth = (id: HeroId, { fight, troops = { guard1: 3_000 } }: { fight?: Partial<FightState>; troops?: Troops } = {}) => {
+    const loss = (rage: number) => {
+      const a = unit("a", troops, led(id));
+      Object.assign(a.fight, fight, { rage });
+      const b = unit("b", { guard1: 90_000 });
+      stepCombat(map(a, b), [["a", "b"]], 0);
+      return 90_000 - countTroops(b.troops);
+    };
+    return (loss(100) - loss(0)) / loss(0);
+  };
+  const near = (value: number, seconds: number) => expect(Math.abs(value - seconds)).toBeLessThan(0.15);
+  near(worth("duong_co_hong"), skillOf("duong_co_hong", "frontal").seconds);
+
+  const flow = skillOf("tong_hanh_chu", "frontal");
+  [0, 1, 2, 3, 4, 9].forEach((signatures) => near(worth("tong_hanh_chu", { fight: { signatures } }), flow.seconds * (1 + flow.growth! * Math.min(3, signatures))));
+
+  const drunk = skillOf("tieu_bat_y", "frontal");
+  near(worth("tieu_bat_y"), drunk.seconds);
+  near(worth("tieu_bat_y", { fight: { initial: 4_000 } }), drunk.seconds + drunk.perLost! / 4);
+
+  const engine = skillOf("mac_dien", "frontal");
+  near(worth("mac_dien"), engine.seconds);
+  near(worth("mac_dien", { troops: { guard1: 1_500, siege1: 1_500 } }), engine.seconds + engine.perSiege! / 2);
+});
+
+test("dội lại: mọi sát thương trả về người đánh, hai bên cùng dội cũng không lặp vô hạn", () => {
+  const skill = skillOf("huyen_vi", "reflect");
+  const a = ready("huyen_vi", { sect: null });
+  const b = unit("b", { guard1: 9_000 });
+  const c = unit("c", { guard1: 9_000 });
+  // `a` không đánh ai ngoài `b`; `b` và `c` cùng đánh `a`.
+  const { damage, changes } = stepCombat(map(a, b, c), [["a", "b"], ["b", "a"], ["c", "a"]], 0);
+  expect(kinds(a)).toEqual(["reflect"]);
+  expect(changes.get("c")!.lost).toBeCloseTo((changes.get("a")!.lost / 2) * skill.share, -1);
+  expect(damage.get("a")).toBeCloseTo(changes.get("b")!.lost + changes.get("c")!.lost, 6);
+
+  const mirror = (shares: number[]) => {
+    const units = shares.map((reflect, i) => unit(`u${i}`, { guard1: 5_000 }, { extra: { reflect } }));
+    const step = stepCombat(map(...units), [["u0", "u1"], ["u1", "u0"]], 0);
+    return [...step.changes.values()].reduce((sum, change) => sum + change.lost, 0);
+  };
+  // Cả hai dội lại toàn bộ thì mỗi bên chịu đúng gấp đôi, không hơn.
+  expect(mirror([1, 1]) / mirror([0, 0])).toBeCloseTo(2, 1);
+  // Chỉ còn hai chục người thì chỉ dội phần thật sự trúng người, không dội cả đòn thừa.
+  const weak = unit("b", { guard1: 20 }, { extra: { reflect: 1 } });
+  const strong = unit("a", { guard1: 20_000 });
+  stepCombat(map(strong, weak), [["a", "b"]], 0);
+  expect(20_000 - countTroops(strong.troops)).toBeLessThanOrEqual(21);
+});
+
+test("Võ Đang dội lại một phần tuyệt kỹ, không dội đòn đánh thường; Lưu Vân Công đỡ tuyệt kỹ", () => {
+  const back = (sect: SectId | null, rage: number) => {
+    const a = ready("duong_co_hong");
+    a.fight.rage = rage;
+    const b = unit("b", { guard1: 9_000 }, { sect });
+    const { signatures } = stepCombat(map(a, b), [["a", "b"]], 0);
+    return { back: 3_000 - countTroops(a.troops), hit: signatures[0]?.hits[0]!.lost ?? 0 };
+  };
+  expect(back("vo_dang", 0).back).toBe(0);
+  expect(back(null, 100).back).toBe(0);
+  const { back: returned, hit } = back("vo_dang", 100);
+  expect(returned / hit).toBeCloseTo(sectRules.vo_dang.reflect, 1);
+
+  const shielded = (extra: Combatant["extra"] & {}) => {
+    const b = unit("b", { guard1: 30_000 }, { extra });
+    return stepCombat(map(ready("duong_co_hong"), b), [["a", "b"]], 0).signatures[0]!.hits[0]!.lost;
+  };
+  const cut = techniqueSpecs.luu_van_cong.effect.signatureTaken!;
+  expect(shielded({ signatureTaken: cut }) / shielded({})).toBeCloseTo(1 + cut, 1);
+});
+
+test("hồi quân: cho mình và một đạo đồng minh gần nhất còn người bị thương, không chữa vượt sức mình", () => {
+  const { share, radius } = skillOf("loan_ngoc_dao", "renew");
+  const friend = (id: string, x: number, wounded: number, size = 3_000) =>
+    unit(id, { guard1: size - wounded }, { x, wounded: { guard1: wounded }, fight: newFight(size, 0) });
+  const a = ready("loan_ngoc_dao", { troops: { guard1: 2_000 }, wounded: { guard1: 1_000 } });
+  a.fight.initial = 3_000;
+  const foe = unit("foe", { guard1: 3_000 });
+  const healthy = friend("fit", 1, 0);
+  const near = friend("near", 2, 900, 9_000);
+  const next = friend("next", 3, 900);
+  const pairs = ["a", "fit", "near", "next"].map((id) => [id, "foe"] as const);
+  const { signatures, changes } = stepCombat(map(a, foe, healthy, near, next), pairs, 0);
+  expect(signatures).toHaveLength(1);
+  const count = Math.round(3_000 * share);
+  const healed = new Map(signatures[0]!.healed.map((entry) => [entry.unit, entry.count]));
+  expect([...healed.keys()].sort()).toEqual(["a", "near"]);
+  for (const n of healed.values()) expect(Math.abs(n - count)).toBeLessThanOrEqual(1);
+  expect(changes.get("next")!.healed).toBe(0);
+
+  // Ngoài tầm thì thôi; đạo đang đánh nhau với mình không phải đồng minh.
+  const far = ready("loan_ngoc_dao", { wounded: { guard1: 500 } });
+  far.fight.initial = 3_500;
+  const only = stepCombat(map(far, unit("foe", { guard1: 3_000 }, { wounded: { guard1: 99 } }), friend("x", radius + 1, 900)), [["a", "foe"], ["x", "foe"]], 0);
+  expect(only.signatures[0]!.healed.map((entry) => entry.unit)).toEqual(["a"]);
+  // Không ai bị thương thì không có ai để đưa trở lại.
+  expect(stepCombat(map(ready("loan_ngoc_dao"), unit("foe", { guard1: 3_000 })), [["a", "foe"]], 0).signatures[0]!.healed).toEqual([]);
+});
+
+test("độc: ngấm đủ lâu, mỗi giây như tính lúc tung, người hạ độc đi rồi vẫn ngấm và vẫn được ghi công", () => {
+  const { perSec, durationSec } = skillOf("on_nhuoc_lan", "poison");
+  const a = ready("on_nhuoc_lan", { sect: null });
+  const b = unit("b", { guard1: 30_000 });
+  const first = stepCombat(map(a, b), [["a", "b"]], 0);
+  const expected = combat.k * 3_000 * 1.02 * perSec;
+  expect(Math.abs(first.signatures[0]!.hits[0]!.lost - expected)).toBeLessThan(2);
+  expect(kinds(b)).toEqual(["poison"]);
+  // Từ giây sau chỉ còn một đạo rất nhỏ đánh `b`.
+  const c = unit("c", { guard1: 1 });
+  let total = 0;
+  for (let s = 1; s < durationSec + 5; s++) total += stepCombat(map(b, c), [["c", "b"]], s * 1000).damage.get("a") ?? 0;
+  expect(Math.abs(total - expected * (durationSec - 1))).toBeLessThan(3);
+  expect(b.fight.buffs).toEqual([]);
+
+  // Che chở đỡ được độc, và độc là tuyệt kỹ nên Võ Đang dội lại được.
+  const tick = (rest: Partial<Combatant>, buffs: FightState["buffs"] = []) => {
+    const mine = unit("a", { guard1: 30_000 });
+    const foe = unit("b", { guard1: 30_000 }, rest);
+    foe.fight.buffs = [{ kind: "poison", value: 300, until: 9_000, by: "a" }, ...buffs];
+    const { changes } = stepCombat(map(mine, foe), [["b", "a"]], 0);
+    return { poisoned: changes.get("b")!.lost, back: changes.get("a")!.lost };
+  };
+  const plain = tick({});
+  expect(plain.poisoned).toBe(300);
+  expect(tick({}, [{ kind: "guard", value: 0.4, until: 9_000 }]).poisoned).toBe(180);
+  expect(tick({ sect: "vo_dang" }).back - plain.back).toBeCloseTo(300 * sectRules.vo_dang.reflect, -1);
+});
+
+test("kìm chân: yếu đi, tích nộ chậm hoặc không tích được, khóa không cho rút lui", () => {
+  for (const id of HEROES) {
+    if (heroes[id].active?.kind !== "hinder") continue;
+    const { seconds, durationSec, weaken, rage, hold } = skillOf(id, "hinder");
+    const fight = (full: number) => {
+      const a = ready(id, { sect: null });
+      a.fight.rage = full;
+      const b = unit("b", { guard1: 20_000 }, { heroes: led("co_kiem_no").heroes! });
+      const step = stepCombat(map(a, b), duel, 0);
+      return { a, b, step };
+    };
+    const { a, b, step } = fight(100);
+    const plain = fight(0);
+    const expected = ["weaken", "mute", "hold"].filter((_, i) => [weaken > 0, rage > 0, hold][i]).sort();
+    expect([id, kinds(b)]).toEqual([id, expected]);
+    expect(step.signatures[0]!.hits[0]!.lost).toBeCloseTo(combat.k * 3_000 * 1.02 * seconds, -1);
+    expect(step.changes.get("a")!.lost / plain.step.changes.get("a")!.lost).toBeCloseTo(1 - weaken, 1);
+    expect(isHeld(b.fight, 0)).toBe(hold === true);
+    expect(isHeld(b.fight, durationSec * 1000)).toBe(false);
+    // Bị câm hẳn thì nộ đứng yên suốt thời gian đó.
+    if (rage === 1) {
+      run([a, b], duel, durationSec - 1, 1);
+      expect(b.fight.rage).toBe(0);
+      run([a, b], duel, 1, durationSec);
+      expect(b.fight.rage).toBeGreaterThan(0);
+    } else if (rage > 0) expect(b.fight.rage).toBeLessThan(plain.b.fight.rage);
+  }
+  expect(isHeld(undefined, 0)).toBe(false);
+});
+
+test("Tuệ Minh: xóa hiệu ứng xấu và che chở cả đồng minh ở gần", () => {
+  const { cleanse, field, home } = skillOf("tue_minh", "guard");
+  const sick: FightState["buffs"] = (["poison", "weaken", "mute", "hold"] as const).map((kind) => ({ kind, value: 0.5, until: 99_000, by: "foe" }));
+  const friend = (id: string, x: number, rest: Partial<Combatant> = {}) => {
+    const u = unit(id, { guard1: 3_000 }, { x, ...rest });
+    u.fight.buffs = [...structuredClone(sick), { kind: "lifesteal", value: 0.1, until: 99_000, by: id }];
+    return u;
+  };
+  const a = ready("tue_minh");
+  a.fight.buffs = structuredClone(sick);
+  const near = friend("near", cleanse!);
+  const inside = friend("inside", 1, { home: true });
+  const far = friend("far", cleanse! + 1);
+  const foe = friend("foe", 0);
+  stepCombat(map(a, near, inside, far, foe), ["a", "near", "inside", "far"].map((id) => [id, "foe"] as const), 0);
+  expect(kinds(a)).toEqual(["guard"]);
+  expect(kinds(near)).toEqual(["guard", "lifesteal"]);
+  expect(near.fight.buffs.find((buff) => buff.kind === "guard")!.value).toBe(field);
+  expect(inside.fight.buffs.find((buff) => buff.kind === "guard")!.value).toBe(home);
+  expect(kinds(far)).toContain("hold");
+  expect(kinds(foe)).toContain("hold");
+
+  // Địch kìm chân đúng lúc chuông ngân thì hiệu ứng mới vẫn dính, dù ai đứng trước.
+  for (const ids of [["a", "b"], ["b", "a"]] as const) {
+    const bell = { ...ready("tue_minh"), id: ids[0] };
+    const knot = { ...ready("co_thanh_ly"), id: ids[1] };
+    stepCombat(map(bell, knot), duel, 0);
+    expect(kinds(bell)).toEqual(["guard", "hold", "weaken"]);
+  }
+});
+
+test("cả đội đánh ma đầu là đồng minh, dù mỗi đạo gặp một bản riêng của nó", () => {
+  const a = ready("tue_minh");
+  const b = unit("b", { guard1: 3_000 }, { x: 1 });
+  const boss = (by: string) => unit(`m1/${by}`, { guard1: 9_000 }, { gentle: true, bandit: true });
+  stepCombat(map(a, b, boss("a"), boss("b")), [["a", "m1/a"], ["b", "m1/b"], ["m1/a", "a"], ["m1/b", "b"]], 0);
+  expect(kinds(b)).toEqual(["guard"]);
+});
+
+test("lần tung đầu mạnh hơn nhờ thắng tỷ võ hoặc đánh úp; đánh úp thì vào trận đầy nộ", () => {
+  const first = (id: HeroId, fight: Partial<FightState>) => {
+    const a = ready(id, { sect: null });
+    Object.assign(a.fight, fight);
+    return stepCombat(map(a, unit("b", { guard1: 60_000 })), [["a", "b"]], 99_000).signatures[0]?.hits[0]!.lost ?? 0;
+  };
+  const duelWon = { mine: "attack", theirs: "break", result: "win" } as const;
+  const won = first("tham_truong_phong", { duel: duelWon });
+  const plain = first("tham_truong_phong", {});
+  expect(won / plain).toBeCloseTo(1 + heroes.tham_truong_phong.passive!.duelSignature!, 1);
+  expect(first("tham_truong_phong", { duel: { ...duelWon, result: "loss" } })).toBe(plain);
+  expect(first("tham_truong_phong", { duel: duelWon, signatures: 1 })).toBe(plain);
+
+  const sprung = first("duong_vo_anh", { ambush: true, rage: 0 });
+  expect(sprung / first("duong_vo_anh", {})).toBeCloseTo(1 + heroes.duong_vo_anh.passive!.ambushSignature!, 1);
+  expect(first("duong_vo_anh", { rage: 0 })).toBe(0);
+  expect(first("duong_co_hong", { ambush: true, rage: 0 })).toBe(0);
+});
+
+// ───────────── Tỷ võ ─────────────
+
+test("tỷ võ: Công thắng Phá, Phá thắng Thủ, Thủ thắng Công; Hoa Sơn thắng thì được gấp đôi", () => {
+  const side = (id: string, stance: StanceId | null, sect: SectId = "minh_giao") => ({ id, sect, hero: "hong_yen" as const, stance });
+  for (const [strong, weak] of [["attack", "break"], ["break", "defend"], ["defend", "attack"]] as const) {
+    const result = resolveDuel(side("a", strong), side("b", weak))!;
+    expect(result).toEqual({
+      winner: "a",
+      a: { morale: openingDuel.morale, duel: { mine: strong, theirs: weak, result: "win" } },
+      b: { morale: 0, duel: { mine: weak, theirs: strong, result: "loss" } },
+    });
+    const flipped = resolveDuel(side("b", weak), side("a", strong, "hoa_son"))!;
+    expect(flipped.winner).toBe("a");
+    expect(flipped.b.morale).toBe(openingDuel.morale * sectRules.hoa_son.duelTimes);
+  }
+  for (const stance of STANCES) expect(resolveDuel(side("a", stance), side("b", stance))).toMatchObject({ winner: null, a: { morale: 0 }, b: { morale: 0 } });
+  expect(resolveDuel(side("a", null), side("b", "attack"))).toBeNull();
+  expect(resolveDuel(side("a", "attack"), { ...side("b", "attack"), hero: null })).toBeNull();
+});
+
+test("trận tính nhanh dùng đúng các luật mới", () => {
+  const side = (id: HeroId, techniques: TechniqueId[] = []): VirtualSide => ({
+    name: id,
+    sect: heroes[id].sect,
+    heroes: [{ id, level: 8, techniques }],
+    troops: { guard1: 600, swift1: 600, ranged1: 600 },
+  });
+  const left = (options: Parameters<typeof simulateBattle>[2]) => {
+    const { me, foe } = simulateBattle(side("duong_vo_anh"), side("duong_vo_anh"), options);
+    return me.left - foe.left;
+  };
+  expect(left({})).toBe(0);
+  expect(left({ me: { stance: "attack" }, foe: { stance: "break" } })).toBeGreaterThan(0);
+  expect(left({ me: { stance: "attack" }, foe: { stance: "attack" } })).toBe(0);
+  expect(left({ me: { stance: "attack" } })).toBe(0);
+  expect(left({ me: { ambush: true } })).toBeGreaterThan(left({ me: { stance: "attack" }, foe: { stance: "break" } }));
+  expect(left({ me: { tower: 0.1 } })).toBeGreaterThan(0);
+  // Chiêu đánh úp tung ngay giây đầu.
+  expect(simulateBattle(side("duong_vo_anh"), side("nhat_dau"), { me: { ambush: true } }).log.signatures[0]).toEqual({ at: 0, mine: true, hero: "duong_vo_anh" });
+});
+
+test("mọi hiệp khách đều đánh được trọn một trận, ai cũng hơn hoặc bằng người không có chiêu đánh nhau", () => {
+  const side = (id: HeroId): VirtualSide => ({ name: id, sect: null, heroes: [{ id, level: 10, techniques: [] }], troops: { guard1: 500, swift1: 500, ranged1: 500 } });
+  for (const id of HEROES) {
+    const { me, foe, seconds } = simulateBattle(side(id), side("nhat_dau"));
+    expect([id, me.left >= foe.left]).toEqual([id, true]);
+    expect(seconds).toBeLessThan(300);
+  }
 });
 
 // ───────────── Diễn biến và tiện ích ─────────────
@@ -395,5 +808,15 @@ test("đánh từ phía sau: lệch dưới 60° so với sau lưng mục tiêu"
 
 test("phần gửi trình duyệt mỗi giây", () => {
   const a = unit("a", { guard1: 250 }, { fight: { ...newFight(1_000, 0), rage: 41.7 } });
-  expect(unitTick(a)).toEqual(["a", 250, 42]);
+  const changes = new Map([["a", { lost: 7, healed: 2 }]]);
+  expect(unitTick(a, { changes }, 0)).toEqual(["a", 250, 42, 7, 2, 0]);
+  expect(unitTick({ ...a, id: "b" }, { changes }, 0)).toEqual(["b", 250, 42, 0, 0, 0]);
+  a.fight.buffs = [
+    { kind: "guard", value: 0.2, until: 5_000, by: "a" },
+    { kind: "guard", value: 0.4, until: 5_000, by: "b" },
+    { kind: "hold", value: 1, until: 3_000, by: "b" },
+  ];
+  a.morale = 0.05;
+  expect(unitTick(a, { changes }, 2_000)[5]).toBe(STATUS.guard + STATUS.hold + STATUS.morale);
+  expect(unitTick(a, { changes }, 3_000)[5]).toBe(STATUS.guard + STATUS.morale);
 });

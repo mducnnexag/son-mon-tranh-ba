@@ -1,4 +1,4 @@
-import { buildCost, buildSeconds, economy, healCost, healSeconds, productionPerHour, raid, trainCost, trainSeconds } from "@smtb/config";
+import { buildCost, buildSeconds, economy, healCost, healSeconds, productionPerHour, raid, SECT_HEROES, trainCost, trainSeconds, unlocks } from "@smtb/config";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Player } from "../src/contract.ts";
 import type { Game } from "../src/game.ts";
@@ -125,7 +125,7 @@ describe("xây", () => {
     refuse(game, "a", "build.finish", { queue }, "nothing_to_do");
   });
 
-  test("Chính Điện cấp 3 và 6 mở hiệp khách, cấp 4 hết khiên người mới", () => {
+  test("Chính Điện cấp 3, 5, 7, 9 mở hiệp khách, cấp 4 hết khiên người mới", () => {
     const player = join(game, "a", "minh_giao", 20, 20, { level: 2, res: PLENTY, shield: true });
     const raise = () => {
       run(game, "a", "build.start", { building: "main_hall" });
@@ -138,9 +138,10 @@ describe("xây", () => {
     raise();
     expect(player.shieldUntil).toBe(game.now);
     expect(codes()).toContain("shield_lost");
-    raise();
-    raise();
-    expect(Object.keys(player.heroes)).toContain("da_vo_nguyet");
+    for (let level = 5; level <= 9; level++) {
+      raise();
+      expect(Object.keys(player.heroes)).toEqual(SECT_HEROES.minh_giao.slice(0, unlocks.heroes.filter((need) => need <= level).length));
+    }
   });
 });
 

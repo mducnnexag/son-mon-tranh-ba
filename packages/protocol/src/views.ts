@@ -1,5 +1,6 @@
 import type {
   BountyRarity,
+  BranchId,
   BuildingId,
   ContestBoard,
   HeroId,
@@ -10,6 +11,7 @@ import type {
   SectId,
   SlotId,
   StanceId,
+  StructureId,
   TechniqueId,
   TroopId,
   Troops,
@@ -42,11 +44,17 @@ export type MapObject =
   | { id: string; kind: "node"; resource: ResourceId; level: number; x: number; y: number; left: number; by: string | null }
   | { id: string; kind: "bandit"; level: number; x: number; y: number; fighting: boolean }
   | { id: string; kind: "boss"; level: number; x: number; y: number; hp: number; maxHp: number; endsAt: number }
-  | { id: string; kind: "post"; x: number; y: number };
+  | { id: string; kind: "post"; x: number; y: number }
+  /**
+   * Bẫy và tháp do người chơi đặt. Bẫy chỉ gửi cho chủ, đồng bang và ai nhận ra được nó.
+   * `readyAt` là lúc dựng xong, trước đó chưa có tác dụng.
+   */
+  | { id: string; kind: StructureId; owner: string; ownerName: string; guild: string | null; x: number; y: number; readyAt: number; expiresAt: number };
 
-export type ArmyState = "march" | "gather" | "fight" | "station" | "return";
+/** `ambush`: đang nấp. `demolish`: đang phá tháp. */
+export type ArmyState = "march" | "gather" | "fight" | "station" | "return" | "ambush" | "demolish";
 /** Mục đích chuyến đi. `escort` là áp tiêu, `scout` là chim câu do thám. */
-export type ArmyMode = "attack" | "gather" | "reinforce" | "escort" | "rally" | "scout";
+export type ArmyMode = "attack" | "gather" | "reinforce" | "ambush" | "escort" | "rally" | "scout";
 
 export type Target =
   | { kind: "stronghold"; id: string }
@@ -55,6 +63,7 @@ export type Target =
   | { kind: "bandit"; id: string }
   | { kind: "boss"; id: string }
   | { kind: "post"; id: string }
+  | { kind: "structure"; id: string }
   | { kind: "cell"; x: number; y: number };
 
 /** Đạo quân đang ở trong vùng nhìn. Phần `own` chỉ có với quân của mình hoặc đồng minh cùng bang. */
@@ -76,6 +85,10 @@ export type ArmyView = {
   speed: number;
   /** Độ lớn ước lượng, 1 tới 5, để vẽ số đệ tử. */
   size: number;
+  /** Nhánh chiếm nhiều nhất, để vẽ đúng đội hình. */
+  branch: BranchId | "mixed";
+  /** Đang nấp. Người lạ chỉ thấy khi nhận ra được. */
+  hidden?: true;
   own?: OwnArmy;
 };
 
@@ -88,13 +101,23 @@ export type OwnArmy = {
   /** Thu thập xong lúc nào, khi đang thu thập. */
   gatherEndsAt: number | null;
   arriveAt: number | null;
+  stance: StanceId | null;
 };
 
-/** Một bên đang giao chiến, gửi mỗi giây: [mã, phần quân còn lại 0–1000, nộ 0–100]. */
-export type UnitTick = [id: string, left: number, rage: number];
+/** Trạng thái đang có trên một đạo, cộng lại thành một số. */
+export const STATUS = { guard: 1, lifesteal: 2, reflect: 4, poison: 8, weaken: 16, mute: 32, hold: 64, morale: 128 } as const;
+export type StatusId = keyof typeof STATUS;
+/** Một bên đang giao chiến, gửi mỗi giây: [mã, phần quân còn lại 0–1000, nộ 0–100, quân vừa mất, quân vừa hồi, trạng thái]. */
+export type UnitTick = [id: string, left: number, rage: number, lost: number, healed: number, status: number];
 
 export type Effect =
-  | { kind: "signature"; unit: string; hero: HeroId; targets: string[] }
+  /** Tuyệt kỹ. `hits`: quân mất do riêng đòn này ở từng đích; `healed`: quân vừa trở lại hàng ngũ ở mình và đồng minh. */
+  | { kind: "signature"; unit: string; hero: HeroId; x: number; y: number; hits: { unit: string; lost: number }[]; healed?: { unit: string; count: number }[] }
+  /** Tỷ võ đầu trận giữa hai chủ tướng. `winner` là `null` khi cùng thế. */
+  | { kind: "duel"; x: number; y: number; a: { unit: string; hero: HeroId; stance: StanceId }; b: { unit: string; hero: HeroId; stance: StanceId }; winner: string | null }
+  | { kind: "ambush"; x: number; y: number; unit: string; target: string }
+  | { kind: "trap"; x: number; y: number; unit: string; lost: number }
+  | { kind: "structure_down"; x: number; y: number; structure: StructureId }
   | { kind: "battle_start"; x: number; y: number }
   | { kind: "battle_end"; x: number; y: number; winner: string | null }
   | { kind: "build_done"; stronghold: string; building: BuildingId }
@@ -123,8 +146,11 @@ export type IncomingView = {
   fromName: string;
   fromSect: SectId | null;
   arriveAt: number;
-  target: { kind: "stronghold" } | { kind: "army"; id: string };
+  /** `ally`: đang kéo tới sơn môn của người cùng bang (Cái Bang thấy được). */
+  target: { kind: "stronghold" } | { kind: "army"; id: string } | { kind: "ally"; id: string; name: string };
   rally: boolean;
+  /** Cái Bang thấy rõ thành phần quân. */
+  detail?: { heroes: { id: HeroId; level: number }[]; troops: Troops };
 };
 
 export type DungeonRun = {
@@ -159,6 +185,7 @@ export type PlayerView = {
   wounded: Troops;
   heroes: HeroView[];
   garrisonHero: HeroId | null;
+  garrisonStance: StanceId | null;
   armySize: number;
   maxArmies: number;
   items: Partial<Record<ItemId, number>>;
@@ -168,8 +195,11 @@ export type PlayerView = {
   learnCost: number;
   infamy: number;
   shieldUntil: number;
-  /** Luật tạm của Hoa Sơn: thắng trận thì trận kế mạnh hơn tới lúc này. */
-  moraleUntil: number;
+  /** Nga Mi: lúc được chữa giúp lần nữa. */
+  aidReadyAt: number;
+  /** Bẫy và tháp đang đặt, và số tối đa. */
+  structures: { id: string; kind: StructureId; x: number; y: number; readyAt: number; expiresAt: number }[];
+  structureLimit: Record<StructureId, number>;
   relocations: number;
   guildId: string | null;
   incoming: IncomingView[];
@@ -177,7 +207,8 @@ export type PlayerView = {
   daily: { quests: (QuestView & { points: number })[]; points: number; chests: boolean[]; resetsAt: number };
   bounties: { board: BountyView[]; refreshAt: number };
   encounters: { uid: string; id: string; expiresAt: number }[];
-  arena: { rank: number | null; attempts: number; heroes: HeroId[]; stances: StanceId[] };
+  /** `won`: hôm nay đã thắng trận nào chưa, tức là đã nhận thưởng trận thắng đầu ngày. */
+  arena: { rank: number | null; attempts: number; heroes: HeroId[]; stances: StanceId[]; won: boolean };
   campaign: { stars: number[]; sweeps: number };
   dungeon: { runs: number; best: number; run: DungeonRun | null };
   escort: { left: number };
@@ -202,7 +233,7 @@ export type RallyView = {
 
 /** Chỉ người trong bang nhận được. */
 export type GuildView = GuildSummary & {
-  roster: { id: string; name: string; role: GuildRole; power: number; online: boolean }[];
+  roster: { id: string; name: string; sect: SectId; role: GuildRole; power: number; online: boolean; wounded: number }[];
   helps: { player: string; name: string; queue: string; building: BuildingId; level: number; helps: number; mine: boolean; helped: boolean }[];
   rallies: RallyView[];
   reinforcements: { host: string; player: string; hero: HeroId; count: number }[];
@@ -251,6 +282,10 @@ export type ReportBody =
       fragment: TechniqueId | null;
       infamy: number;
       xp: number;
+      /** Kết quả tỷ võ đầu trận, nếu có. */
+      duel?: { mine: StanceId; theirs: StanceId; result: "win" | "loss" | "tie" };
+      /** Đạo tấn công đánh úp từ chỗ nấp. */
+      ambush?: boolean;
       log: BattleLog;
     }
   | { kind: "gather"; resource: ResourceId; amount: number; x: number; y: number }
@@ -262,6 +297,8 @@ export type ReportBody =
       heroes: { id: HeroId; level: number }[];
       res: Resources | null;
       wall: number | null;
+      /** Thế tỷ võ của người trấn giữ. */
+      stance: StanceId | null;
       reinforcements: number;
       learned: TechniqueId[];
     }
@@ -314,6 +351,7 @@ export type NoticeCode =
   | "train_done"
   | "heal_done"
   | "hero_joined"
+  | "hero_recruited"
   | "hero_level"
   | "fragment_gained"
   | "quest_done"
@@ -331,6 +369,16 @@ export type NoticeCode =
   | "defense_wave"
   | "defense_end"
   | "shield_lost"
+  /** Quân mình bị đánh úp; quân mình vừa đánh úp; quân mình sập bẫy; bẫy của mình vừa sập, vừa hỏng vì có
+   *  nhà hoặc tháp của `by` dựng đè lên; tháp của mình đang bị phá, đã bị phá. */
+  | "ambushed"
+  | "ambush_sprung"
+  | "trap_hit"
+  | "trap_sprung"
+  | "trap_lost"
+  | "tower_attacked"
+  | "tower_down"
+  | "aided"
   | "army_returned"
   | "army_lost"
   | "target_gone"

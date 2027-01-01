@@ -55,6 +55,35 @@
   padding-left: 0;
   border-left: 0;
 }
+.pick dl > .wide {
+  flex: 2;
+}
+.pick dl > .wide dd {
+  font: 400 0.95rem/1.45 var(--font);
+  white-space: normal;
+}
+/* Vật đã đặt hết chỗ: chạm để tới mà gỡ. */
+.pick .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick .chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--tap);
+  padding: 0 10px;
+  font-size: 0.8125rem;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1.5px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
 .pick dt {
   font-size: 0.75rem;
   color: var(--ink-2);

@@ -163,4 +163,19 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
     expect(code).toBe(0);
     expect(await savedMs()).toBeGreaterThanOrEqual(Math.floor(before.worldMs));
   });
+
+  test("bản lưu của phiên bản khác: máy chủ nói rõ cách xử lý rồi dừng, không đổi gì", async () => {
+    await boot();
+    await crash();
+    await database.db.query("UPDATE world SET save_version = 0");
+    const before = (await database.db.query("SELECT * FROM world")).rows;
+    child = spawn(process.execPath, [MAIN], { env: environment(), stdio: ["ignore", "pipe", "inherit"] });
+    let output = "";
+    child.stdout!.on("data", (data) => (output += data));
+    const [code] = (await once(child, "close")) as [number];
+    expect(code).toBe(1);
+    expect(output).toMatch(/phiên bản 0, máy chủ này chỉ đọc được phiên bản \d+.*deploy\/compose\.yaml/);
+    await expect(health()).rejects.toThrow();
+    expect((await database.db.query("SELECT * FROM world")).rows).toEqual(before);
+  });
 }, 60_000);

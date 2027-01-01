@@ -185,7 +185,8 @@ test("thủ sơn: giữ đủ tám đợt thì cả bang được trọn thưở
   const ends = output.reports.filter((entry) => entry.body.kind === "guild_defense");
   expect(ends.map((entry) => entry.player).sort()).toEqual(["p1", "p2"]);
   expect(ends[0]!.body).toMatchObject({ waves: guildDefense.waves, points: 100 });
-  expect(mate.items).toMatchObject(DEFENSE_MILESTONES[2]!.reward.items!);
+  const tokens = DEFENSE_MILESTONES.reduce((sum, { reward }) => sum + (reward.items?.token ?? 0), 0);
+  expect(mate.items).toMatchObject({ ...DEFENSE_MILESTONES[2]!.reward.items, token: tokens });
   expect(mate.res.food).toBeGreaterThan(food);
   expect(act(game).defenses).toEqual({});
   expect(output.notices.filter((entry) => entry.player === "p2" && entry.notice.code === "defense_wave")).toHaveLength(guildDefense.waves + 1);

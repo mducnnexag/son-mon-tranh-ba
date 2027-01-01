@@ -19,8 +19,9 @@ let playing: { mode: MusicMode; track: ReturnType<Graph["playMusic"]> } | undefi
 const LOOKAHEAD = 2.5;
 const TICK_MS = 700;
 
-export function play(name: SoundName): void {
-  if (!muted && context?.state === "running") graph!.effect(name);
+/** `volume` 0–1 nhân thêm vào độ lớn sẵn có, `delay` tính bằng giây. */
+export function play(name: SoundName, volume = 1, delay = 0): void {
+  if (!muted && context?.state === "running") graph!.effect(name, context.currentTime + delay, volume);
 }
 
 export function setMusic(mode: MusicMode | null): void {

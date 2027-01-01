@@ -1,7 +1,7 @@
 /** Ảnh chân dung chụp từ model hiệp khách. */
 import { DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, OrthographicCamera, Scene, WebGLRenderer } from "three";
 import type { HeroId } from "@smtb/config";
-import { portraitFrames } from "./heroes.ts";
+import { heroModels } from "./heroes/index.ts";
 import { getModel } from "./index.ts";
 
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -41,7 +41,7 @@ function develop(): void {
     scene.add(new HemisphereLight("#fff6e4", "#8a7f78", 1.5), key, rim);
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
     for (const { hero, size, done } of orders) {
-      const frame = portraitFrames[hero];
+      const frame = heroModels[hero].frame;
       const mesh = new Mesh(getModel(`hero:${hero}`), material);
       mesh.rotation.y = frame.turn;
       scene.add(mesh);

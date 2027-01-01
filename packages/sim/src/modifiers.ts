@@ -2,12 +2,14 @@
  * Gộp chỉ số của một đạo quân.
  *
  * - Cấp hiệp khách: chủ tướng tính đủ, phó tướng tính `hero.deputyShare`.
- * - Bị động và tuyệt kỹ: chỉ của chủ tướng (spec 4.5).
+ * - Bị động và tuyệt kỹ: chỉ của chủ tướng (spec 4.5). `support` thì có hiệu lực cả khi làm phó tướng.
+ * - Quan hệ giữa chủ tướng và phó tướng: cộng `bondEffects`.
  * - Võ công: của cả hai người đều có hiệu lực. Cùng một chiêu gắn cho hai người thì chỉ tính một lần,
  *   lấy bản hiệu quả hơn, để không cộng dồn cùng một chiêu.
  */
 import {
-  combat,
+  bondEffects,
+  bondOf,
   hero as heroConfig,
   type HeroId,
   heroes as heroSpecs,
@@ -50,13 +52,17 @@ export function heroModifiers(heroes: readonly EquippedHero[]): Modifiers {
   heroes.forEach((hero, i) => {
     accumulate(total, levelModifiers(hero.level, i === 0 ? 1 : heroConfig.deputyShare));
     if (i === 0) accumulate(total, heroSpecs[hero.id].passive);
+    accumulate(total, heroSpecs[hero.id].support);
     for (const id of hero.techniques) shares.set(id, Math.max(shares.get(id) ?? 0, techniqueShare(hero.id, id)));
   });
   for (const [id, share] of shares) accumulate(total, techniqueSpecs[id].effect, share);
+  const [leader, deputy] = heroes;
+  const bond = leader && deputy ? bondOf(leader.id, deputy.id) : null;
+  if (bond) accumulate(total, bondEffects[bond]);
   return total;
 }
 
-/** Chỉ số dùng trong giao tranh: hiệp khách, luật tạm của Hoa Sơn và phần cộng thêm của hoạt động. */
-export function battleModifiers(side: { heroes: readonly EquippedHero[]; morale?: boolean; extra?: Modifiers }): Modifiers {
-  return addModifiers(heroModifiers(side.heroes), side.morale ? { damage: combat.hoaSonMorale } : undefined, side.extra);
+/** Chỉ số dùng trong giao tranh: hiệp khách, sĩ khí tỷ võ và phần cộng thêm của hoạt động. */
+export function battleModifiers(side: { heroes: readonly EquippedHero[]; morale?: number; extra?: Modifiers }): Modifiers {
+  return addModifiers(heroModifiers(side.heroes), side.morale ? { damage: side.morale } : undefined, side.extra);
 }

@@ -3,7 +3,7 @@ import { boonMaxCopies, dungeon as rules, dungeonChest, dungeonLossShare, DUNGEO
 import { countTroops } from "@smtb/sim/shared";
 import { dungeonIntro } from "@smtb/text";
 import type { DungeonRun, PlayerView } from "@smtb/protocol";
-import { Bar, Button, confirm, full, HeroPortrait, Icon, percent, RewardList, run } from "../kit/index.tsx";
+import { Bar, Button, confirm, full, HeroPortrait, Icon, percent, RewardList, run, type IconName } from "../kit/index.tsx";
 import { activities, common } from "../text-b.ts";
 import { Banner } from "./art.tsx";
 import { grandReward } from "./celebrate.tsx";
@@ -138,8 +138,16 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
   );
 }
 
-const boonIcon = (effect: Modifiers, heal?: number) =>
-  heal ? "wounded" : effect.damageVsGuard ? "guard" : effect.damageVsSwift ? "swift" : effect.damageVsRanged ? "ranged" : effect.rageGain || effect.firstSignature ? "power" : (effect.damageTaken ?? 0) < (effect.damage ? -0.1 : 0) ? "shield" : "attack";
+/** Hình theo việc phúc duyên làm: chữa, khắc một nhánh, tích nộ, che chở, còn lại là đánh. */
+function boonIcon(effect: Modifiers, heal?: number): IconName {
+  if (heal || effect.woundedRecovery) return "wounded";
+  if (effect.damageVsGuard) return "guard";
+  if (effect.damageVsSwift) return "swift";
+  if (effect.damageVsRanged) return "ranged";
+  if (effect.rageGain || effect.firstSignature) return "power";
+  const shelter = effect.signatureTaken || effect.reflect || (effect.damageTaken ?? 0) < ((effect.damage ?? 0) > 0 ? -0.1 : 0);
+  return shelter ? "shield" : "attack";
+}
 
 function Offers({ offers, owned }: { offers: readonly string[]; owned: readonly string[] }) {
   return (

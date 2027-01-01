@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { ITEMS, items as specs, type HeroId, type ItemId } from "@smtb/config";
 import type { CommandArgs } from "@smtb/protocol";
-import { buildings as buildingText, heroes as heroText, items as itemText, techniques as techniqueText, troopNames } from "@smtb/text";
+import { buildings as buildingText, heroes as heroText, items as itemText, techniques as techniqueText, troopName } from "@smtb/text";
 import { countTroops } from "@smtb/sim/shared";
 import { text } from "../../i18n.ts";
 import { me } from "../../state/game.ts";
@@ -25,6 +25,7 @@ const words = {
   toLibrary: "Chọn ở Tàng Kinh Các",
   becomes: (name: string) => `Sẽ thành mảnh của ${name}.`,
   relocate: "Chọn chỗ mới",
+  toInn: "Tới Khách Điếm",
   count: "Số lượng",
   train: (n: number, name: string) => `Luyện ${full(n)} ${name}`,
   heal: (n: number) => `Chữa ${full(n)} người`,
@@ -39,6 +40,7 @@ const tones: Record<ItemId, string> = {
   shield_8h: "var(--cham)",
   relocate: "var(--son)",
   fragment_any: "var(--paper-3)",
+  token: "var(--dong)",
 };
 type On = CommandArgs["item.use"]["on"];
 
@@ -88,7 +90,7 @@ function Use({ item }: { item: ItemId }) {
             choice(
               "train",
               <span>
-                {words.train(training.count, troopNames[training.troop])}
+                {words.train(training.count, troopName(training.troop, player.sect))}
                 <small>
                   <Countdown until={training.end} />
                 </small>
@@ -158,6 +160,12 @@ function Use({ item }: { item: ItemId }) {
         {words.relocate}
       </Button>
     );
+  } else if (item === "token") {
+    action = (
+      <Button kind="primary" icon="inn" onClick={() => (panel.value = { kind: "heroes", tab: "inn" })} testid="to-inn">
+        {words.toInn}
+      </Button>
+    );
   } else {
     action = (
       <>
@@ -179,7 +187,7 @@ function Use({ item }: { item: ItemId }) {
           <p class="muted num">{words.have(have)}</p>
         </div>
       </div>
-      {have > 1 && item !== "relocate" && <NumberSlider label={words.count} value={count} max={Math.min(have, 100)} onChange={(n) => setWanted(Math.max(1, n))} testid="item-count" />}
+      {have > 1 && item !== "relocate" && item !== "token" && <NumberSlider label={words.count} value={count} max={Math.min(have, 100)} onChange={(n) => setWanted(Math.max(1, n))} testid="item-count" />}
       {action}
     </section>
   );

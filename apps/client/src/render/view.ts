@@ -9,12 +9,16 @@ export interface SceneView {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
   readonly pace: Pace;
+  /** Đồng hồ của shader nhân với số này, không có thì là 1. */
+  readonly timeScale?: number;
   enter(): void;
   leave(): void;
   resize(width: number, height: number): void;
   setQuality(quality: Quality): void;
   /** `now`: mili giây từ lúc mở trang. `dt`: giây từ khung hình trước. */
   update(now: number, dt: number): void;
+  /** Dựng thử một khung hình khi cảnh chưa hiện, để mọi lớp hình có mặt lúc dịch sẵn shader. Chờ `breathe` giữa các việc nặng. */
+  rehearse?(breathe: () => Promise<void>): Promise<void>;
   /** Chạm một cái, tọa độ điểm ảnh CSS. */
   tap(x: number, y: number): void;
   /** Ô ở giữa màn hình, chỉ bản đồ mới có. */

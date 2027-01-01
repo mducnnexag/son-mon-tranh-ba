@@ -112,6 +112,18 @@ describe("hành quân", () => {
     expect(only().state).toBe("gather");
   });
 
+  test("đang bị giữ chân giữa trận thì không rút và không đổi hướng được, hết hạn thì được", () => {
+    join(game, "a", "thieu_lam", 20, 20, { level: 5, troops: { guard1: 600 } });
+    const { army: id } = run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 500 }, target: { kind: "bandit", id: addBandit(game, 26, 20, 6) }, mode: "attack" });
+    until(game, () => only().state === "fight");
+    only().fight!.buffs.push({ kind: "hold", value: 1, until: game.now + 5_000, by: "b" });
+    refuse(game, "a", "army.recall", { army: id }, "busy");
+    refuse(game, "a", "army.redirect", { army: id, target: { kind: "cell", x: 10, y: 10 }, mode: "attack" }, "busy");
+    wait(game, 5_000);
+    run(game, "a", "army.recall", { army: id });
+    expect(only().state).toBe("return");
+  });
+
   test("đóng quân ở ô trống tới khi được gọi về", () => {
     join(game, "a", "thieu_lam", 20, 20);
     const { army } = run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 10 }, target: { kind: "cell", x: 24, y: 20 }, mode: "attack" });

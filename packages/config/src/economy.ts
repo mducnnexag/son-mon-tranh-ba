@@ -24,15 +24,16 @@ export const PRODUCES: Partial<Record<BuildingId, ResourceId>> = { farm: "food",
 
 /** Mở khóa theo cấp Chính Điện. */
 export const unlocks = {
-  /** Hiệp khách thứ hai và thứ ba của phái. */
-  secondHero: 3,
-  thirdHero: 6,
+  /** Cấp Chính Điện để năm hiệp khách của phái lần lượt gia nhập, theo thứ tự trong `SECT_HEROES`. */
+  heroes: [1, 3, 5, 7, 9],
   guild: 3,
   rally: 5,
   /** Số đạo quân: 1, rồi 2, rồi 3. */
   armies: [1, 4, 8],
   /** Cấp Diễn Võ Trường để luyện bậc Nội Môn. */
   secondTier: 6,
+  /** Cấp Diễn Võ Trường để chế Cơ Quan. */
+  siege: 4,
   arena: 3,
   campaign: 2,
   dungeon: 4,

@@ -1,13 +1,18 @@
 /** Chuỗi lệnh ngẫu nhiên: những điều phải luôn đúng dù người chơi làm gì. */
-import { BUILDINGS, type HeroId, ITEMS, maxArmies, SECTS, SLOTS, TECHNIQUES, TROOPS, type Troops } from "@smtb/config";
+import { BUILDINGS, HEROES, type HeroId, ITEMS, maxArmies, type SectId, SLOTS, STANCES, TECHNIQUES, TROOPS, type Troops } from "@smtb/config";
 import type { PlayerView, Target } from "@smtb/protocol";
 import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { GameError, type GameEvent, type GameState } from "../src/contract.ts";
 import { Game } from "../src/game.ts";
-import { addBandit, addNode, count, fakeActivities, HOUR, join, setup } from "./helpers.ts";
+import { terrainOf } from "../src/land.ts";
+import { limitOf, structuresOf } from "../src/structures.ts";
+import { Ground } from "../src/terrain.ts";
+import { addBandit, addNode, count, fakeActivities, HOUR, join, SEED, setup, SIZE } from "./helpers.ts";
 
 const PLAYERS = ["a", "b", "c", "d"];
+/** Những phái có lệnh riêng. */
+const SECT_OF: readonly SectId[] = ["mac_gia", "nga_mi", "duong_mon", "cai_bang"];
 
 /** Việc nào hay tạo ra giao chiến thì được chọn nhiều hơn. */
 const ACTIONS = [
@@ -15,6 +20,7 @@ const ACTIONS = [
   ...["send", "send", "send", "send", "send", "send", "send", "redirect", "redirect", "recall", "recall", "scout"],
   ...["guildCreate", "guildJoin", "guildJoin", "guildLeave", "guildKick", "help", "rally", "rally", "rallyJoin", "rallyJoin", "rallyCancel"],
   ...["escort", "npcArmy", "chase", "chase", "wait", "wait"],
+  ...["lurk", "lurk", "lurk", "trap", "trap", "tower", "unbuild", "demolish", "demolish", "aid", "recruit", "recruit"],
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -31,14 +37,17 @@ type Step = { action: Action; who: number; a: number; b: number; c: number; paus
 
 function build(events: GameEvent[]): Game {
   const { game } = setup();
+  // Một dải rừng ở giữa bốn nhà, để có chỗ nấp.
+  const { ground } = terrainOf(SEED, SIZE);
+  for (let y = 19; y <= 21; y++) for (let x = 12; x <= 28; x++) ground[y * SIZE + x] = Ground.forest;
   const spots = [[14, 14], [26, 14], [14, 26], [26, 26]] as const;
   PLAYERS.forEach((id, i) => {
-    const player = join(game, id, SECTS[i % 3]!, spots[i]![0], spots[i]![1], {
+    const player = join(game, id, SECT_OF[i]!, spots[i]![0], spots[i]![1], {
       level: 8,
-      troops: { guard1: 300, swift1: 300, ranged1: 300, guard2: 50 },
+      troops: { guard1: 300, swift1: 300, ranged1: 300, guard2: 50, siege1: 100 },
       res: { food: 50_000, wood: 50_000, iron: 50_000, silver: 20_000 },
     });
-    player.items = { speed_5m: 5, speed_1h: 5, xp_small: 5, res_pack: 2, shield_8h: 1, relocate: 1, fragment_any: 4 };
+    player.items = { speed_5m: 5, speed_1h: 5, xp_small: 5, res_pack: 2, shield_8h: 1, relocate: 1, fragment_any: 4, token: 50 };
     player.fragments = { lien_phong_kiem: 3, da_hanh_bo: 3, huyet_diem_cong: 3 };
     player.wounded = { guard1: 40 };
   });
@@ -49,14 +58,20 @@ function build(events: GameEvent[]): Game {
   for (const [x, y] of [[20, 32], [32, 32], [32, 8]] as const) addBandit(game, x, y, 2);
   game.addObject({ id: "post", kind: "post", x: 30, y: 40 });
   game.spawnBoss({ level: 1, hp: 3_000, endsAt: HOUR, near: { x: 40, y: 34 } });
+  // Bẫy và tháp dựng sẵn trên đường đi lại giữa bốn nhà.
+  for (const [kind, x, y] of [["trap", 14, 19], ["trap", 20, 24], ["tower", 18, 17]] as const) game.execute("a", "structure.build", { kind, x, y });
+  for (const structure of game.structures.values()) structure.readyAt = 0;
   // Dựng lại để ghi sự kiện từ đây, bỏ phần chuẩn bị.
   return new Game(game.snapshot(), { activities: fakeActivities(events) });
 }
 
 const at = <T>(list: readonly T[], i: number): T | undefined => list[i % Math.max(1, list.length)];
 
+/** Lệnh riêng của phái nào thì phần lớn giao cho người phái đó. */
+const EXPERTS: Partial<Record<Action, string>> = { lurk: "c", trap: "a", tower: "a", unbuild: "a", aid: "b" };
+
 function perform(game: Game, { action, who, a, b, c }: Step): void {
-  const id = PLAYERS[who]!;
+  const id = (c % 5 > 0 && EXPERTS[action]) || PLAYERS[who]!;
   const player = game.player(id);
   const heroes = Object.keys(player.heroes) as HeroId[];
   const hero = at(heroes, a)!;
@@ -71,11 +86,13 @@ function perform(game: Game, { action, who, a, b, c }: Step): void {
   const object = at(objects, b);
   const host = at([...PLAYERS, "npc1"], a)!;
   const house: Target = { kind: "stronghold", id: host };
-  const target = at<Target>([house, house, ...(object ? [{ kind: object.kind, id: object.id }] : []), { kind: "cell", x: 5 + (a % 50), y: 5 + (b % 50) }], c)!;
+  const target = at<Target>([house, house, ...(object ? [{ kind: object.kind === "trap" || object.kind === "tower" ? ("structure" as const) : object.kind, id: object.id }] : []), { kind: "cell", x: 5 + (a % 50), y: 5 + (b % 50) }], c)!;
   const mode = target.kind === "node" ? "gather" : target.kind === "stronghold" && game.allies(id, target.id) ? "reinforce" : "attack";
   const guild = [...game.state.guilds.keys()][0] ?? "x";
   const rally = at([...game.state.rallies.keys()], b) ?? "x";
   const queue = player.builds[0]?.id ?? "x";
+  const stance = at([undefined, null, ...STANCES], a + c);
+  const around = { x: player.x - 6 + (a % 13), y: player.y - 6 + (b % 13) };
   switch (action) {
     case "build": return void game.execute(id, "build.start", { building: at(BUILDINGS, a)! });
     case "buildCancel": return void game.execute(id, "build.cancel", { queue });
@@ -83,7 +100,7 @@ function perform(game: Game, { action, who, a, b, c }: Step): void {
     case "train": return void game.execute(id, "train.start", { troop: at(TROOPS, a)!, count: 1 + (b % 200) });
     case "trainCancel": return void game.execute(id, "train.cancel", {});
     case "heal": return void game.execute(id, "heal.start", { troops: { [at(TROOPS, a)!]: 1 + (b % 50) } });
-    case "garrison": return void game.execute(id, "garrison.set", { hero: c % 4 === 0 ? null : hero });
+    case "garrison": return void game.execute(id, "garrison.set", { hero: c % 4 === 0 ? null : hero, stance });
     case "relocate": return void game.execute(id, "relocate", { x: 5 + (a % 50), y: 5 + (b % 50) });
     case "item": return void game.execute(id, "item.use", {
       item: at(ITEMS, a)!,
@@ -93,7 +110,7 @@ function perform(game: Game, { action, who, a, b, c }: Step): void {
     case "track": return void game.execute(id, "technique.track", { technique: at(TECHNIQUES, a)! });
     case "learn": return void game.execute(id, "technique.learn", { technique: at(TECHNIQUES, a)! });
     case "equip": return void game.execute(id, "technique.equip", { hero, slot: at(SLOTS, b)!, technique: c % 5 === 0 ? null : at(TECHNIQUES, c)! });
-    case "send": return void game.execute(id, "army.send", { heroes: leaders, troops, target, mode });
+    case "send": return void game.execute(id, "army.send", { heroes: leaders, troops, target, mode, stance });
     case "chase": return void game.execute(id, "army.send", { heroes: leaders, troops, target: { kind: "army", id: foe?.id ?? "x" }, mode: "attack" });
     case "redirect": return void game.execute(id, "army.redirect", { army: mine, target: foe && c % 2 === 0 ? { kind: "army", id: foe.id } : target, mode });
     case "recall": return void game.execute(id, "army.recall", { army: mine });
@@ -103,11 +120,25 @@ function perform(game: Game, { action, who, a, b, c }: Step): void {
     case "guildLeave": return void game.execute(id, "guild.leave", {});
     case "guildKick": return void game.execute(id, "guild.kick", { player: host });
     case "help": return void game.execute(id, "guild.help", {});
-    case "rally": return void game.execute(id, "rally.create", { target, heroes: leaders, troops, waitSec: 120 });
+    case "rally": return void game.execute(id, "rally.create", { target, heroes: leaders, troops, waitSec: 120, stance });
     case "rallyJoin": return void game.execute(id, "rally.join", { rally, heroes: leaders, troops });
     case "rallyCancel": return void game.execute(id, "rally.cancel", { rally });
     case "escort": return void game.launchEscort({ player: id, tier: a % 3, silver: 300, post: "post", heroes: leaders, troops, speed: 1 });
     case "npcArmy": return void game.launchNpcArmy({ from: { x: 30, y: 20 }, target, troops: { guard1: 1 + b }, heroLevel: 3, ...(c % 2 === 0 && { tag: "wave" }) });
+    case "lurk": {
+      const spot: Target = { kind: "cell", x: 12 + (a % 17), y: 18 + (b % 5) };
+      if (c % 3 === 0) return void game.execute(id, "army.redirect", { army: mine, target: spot, mode: "ambush" });
+      return void game.execute(id, "army.send", { heroes: leaders, troops, target: spot, mode: "ambush" });
+    }
+    case "trap": return void game.execute(id, "structure.build", { kind: "trap", ...around });
+    case "tower": return void game.execute(id, "structure.build", { kind: "tower", ...around });
+    case "unbuild": return void game.execute(id, "structure.remove", { structure: at([...game.structures.keys()], a) ?? "x" });
+    case "demolish": {
+      const tower = [...game.structures.values()].find((structure) => structure.kind === "tower")?.id ?? "x";
+      return void game.execute(id, "army.send", { heroes: leaders, troops, target: { kind: "structure", id: tower }, mode: "attack" });
+    }
+    case "aid": return void game.execute(id, "guild.aid", { player: host });
+    case "recruit": return void game.execute(id, "hero.recruit", { hero: at(HEROES, a)! });
     case "wait": return;
   }
 }
@@ -154,11 +185,20 @@ function checkState(state: GameState): void {
     expect(Math.min(...Object.values(army.cargo))).toBeGreaterThanOrEqual(0);
     expect(whole(army.troops) && whole(army.wounded) && whole(army.dead)).toBe(true);
     expect(army.state === "fight").toBe(army.fight !== undefined);
+    expect(army.state === "ambush").toBe(army.ambushAt !== undefined);
+    expect(army.state === "demolish").toBe(army.demolishAt !== undefined);
+    if (army.seenBy) expect(army.state).toBe("ambush");
     if (army.parts) for (const part of army.parts) put(part.player, part.heroes, army.id);
     else if (army.owner) put(army.owner, army.heroes, army.id);
   }
   for (const rally of state.rallies) for (const part of rally.parts) put(part.player, part.heroes, rally.id);
   for (const [, where] of places) expect(where).toHaveLength(1);
+  // Nhà và tháp dựng lên thì bẫy bên dưới đã hỏng, kể cả bẫy mà người dựng không thấy.
+  const traps = state.objects.filter((object) => object.kind === "trap");
+  for (const trap of traps) {
+    for (const home of state.players) expect(Math.max(Math.abs(home.x - trap.x), Math.abs(home.y - trap.y))).toBeGreaterThan(1);
+    expect(state.objects.some((object) => object.kind === "tower" && object.x === trap.x && object.y === trap.y)).toBe(false);
+  }
   for (const object of state.objects) {
     if (object.kind !== "node") continue;
     expect(object.left).toBeGreaterThan(0);
@@ -182,6 +222,12 @@ test("tài nguyên không âm, quân chỉ tăng nhờ luyện, mỗi hiệp kh�
         game.advance(game.now + item.pause);
         const state = game.snapshot();
         checkState(state);
+        for (const id of PLAYERS) {
+          const limit = limitOf(game.player(id));
+          for (const kind of ["trap", "tower"] as const) {
+            expect(structuresOf(game, id).filter((structure) => structure.kind === kind).length).toBeLessThanOrEqual(limit[kind]);
+          }
+        }
         const trained = events.reduce((sum, event) => (event.type === "train" ? sum + event.count : sum), 0);
         const now = headcount(state);
         expect(now).toBeLessThanOrEqual(people + trained);
@@ -238,6 +284,10 @@ test("đầu ra đủ để bản sao ở trình duyệt và ở kho dữ liệu
         rallies: new Map(start.rallies.map((row) => [row.id, row as object])),
       };
       const armies = new Map<string, unknown>();
+      /** Ai đang thấy gì, chỉ cập nhật khi được báo là thứ đó vừa đổi. */
+      const sight = new Map<string, boolean>();
+      const look = (id: string) => PLAYERS.forEach((viewer) => sight.set(`${viewer}:${id}`, game.canSee(viewer, id)));
+      for (const id of game.structures.keys()) look(id);
       game.takeOutput();
       for (const item of steps) {
         attempt(game, item);
@@ -259,6 +309,10 @@ test("đầu ra đủ để bản sao ở trình duyệt và ở kho dữ liệu
         for (const id of out.removed.armies) armies.delete(id);
         for (const id of out.objects) things.set(id, structuredClone(game.objectView(id)));
         for (const id of out.removed.objects) things.delete(id);
+        for (const id of [...out.armies, ...out.objects]) look(id);
+        for (const id of [...game.state.armies.keys(), ...game.structures.keys()]) {
+          for (const viewer of PLAYERS) expect(sight.get(`${viewer}:${id}`)).toBe(game.canSee(viewer, id));
+        }
 
         const fighting = [...game.state.armies.values()].some((army) => army.state === "fight");
         for (const id of PLAYERS) {

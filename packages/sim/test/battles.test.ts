@@ -137,20 +137,6 @@ describe("đánh đạo đang thu thập", () => {
 });
 
 describe("luật riêng trong trận", () => {
-  test("Hoa Sơn: thắng thì trận kế mạnh hơn 10%, chỉ một trận, trong 10 phút", () => {
-    const player = join(game, "a", "hoa_son", 20, 20, { level: 4, troops: { guard1: 400 } });
-    const send = (x: number) =>
-      run(game, "a", "army.send", { heroes: ["lao_thiet"], troops: { guard1: 200 }, target: { kind: "bandit", id: addBandit(game, x, 20) }, mode: "attack" }).army;
-    const first = send(24);
-    until(game, () => army(first).state === "return");
-    expect(player.moraleUntil).toBe(game.now + 10 * MINUTE);
-    until(game, () => game.state.armies.size === 0);
-    const second = send(24);
-    until(game, () => army(second).state === "fight");
-    expect(player.moraleUntil).toBe(0);
-    expect(army(second).fight!.morale).toBe(true);
-  });
-
   test("Huyết Diễm Công: thắng trận thì 5% người bị thương trở lại", () => {
     const player = join(game, "a", "minh_giao", 20, 20, { level: 3, troops: { guard1: 400 } });
     player.heroes.quy_tieu_that!.slots.internal = "huyet_diem_cong";
@@ -182,6 +168,32 @@ describe("ma đầu", () => {
     expect(world.events).toContainEqual({ type: "boss_end", boss, defeated: true });
     expect(battles(reportsOf(game, "a"))[0]).toMatchObject({ outcome: "win", place: { kind: "boss", level: 2 } });
     expect(bossForce.perLevel).toBeGreaterThan(0);
+  });
+
+  test("đông người đánh cùng lúc: hiệu ứng lên ma đầu không phình ra, độc chỉ tính cho người hạ, diễn biến gộp về một mã", () => {
+    const sides = [["a", "duong_mon", "on_nhuoc_lan"], ["b", "duong_mon", "on_nhuoc_lan"], ["c", "cai_bang", "mac_thien_ly"], ["d", "cai_bang", "mac_thien_ly"]] as const;
+    sides.forEach(([id, sect, hero], i) => {
+      join(game, id, sect, 20 + 12 * (i % 2), 14 + 12 * Math.floor(i / 2), { level: 7, troops: { guard1: 900 }, heroes: { [hero]: 10 } });
+    });
+    const boss = game.spawnBoss({ level: 1, hp: 1e7, endsAt: 2 * HOUR, near: { x: 26, y: 20 } });
+    for (const [id, , hero] of sides) run(game, id, "army.send", { heroes: [hero], troops: { guard1: 900 }, target: { kind: "boss", id: boss }, mode: "attack" });
+    until(game, () => [...game.state.armies.values()].every(({ state }) => state === "fight"));
+    game.takeOutput();
+    const kinds = new Set<string>();
+    for (let i = 0; i < 90; i++) {
+      wait(game, 1000);
+      const { buffs } = objectOf(game, boss, "boss").fight!;
+      const keys = buffs.map(({ kind, by }) => `${kind}:${by}`);
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const { kind, by } of buffs) {
+        kinds.add(kind);
+        expect(game.state.armies.has(by!)).toBe(true);
+      }
+      const output = game.takeOutput();
+      for (const { unit } of output.fights) expect(unit[0]).not.toContain("/");
+      for (const { effect } of output.effects) if (effect.kind === "signature") for (const hit of effect.hits) expect(hit.unit).toBe(boss);
+    }
+    expect([...kinds].sort()).toEqual(["poison", "weaken"]);
   });
 
   test("hết giờ thì biến mất, quân rút về", () => {

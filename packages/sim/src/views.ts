@@ -16,7 +16,8 @@ import { arriveAt, gatherEndsAt, isHostile, nodeLeft, targetPlayer } from "./arm
 import type { Army, Guild, Player, Rally, WorldObject } from "./contract.ts";
 import type { Game } from "./game.ts";
 import { armySizeOf, infamyAt, isWanted, learnCost, perHour, protectedResources, storage } from "./rules.ts";
-import { countTroops } from "./troops.ts";
+import { limitOf, structuresOf } from "./structures.ts";
+import { countTroops, mainBranch } from "./troops.ts";
 
 /** Số quân để vẽ 1, 2, 3, 4 hay 5 nhóm đệ tử. */
 const SIZE_STEPS = [200, 500, 1_000, 1_700];
@@ -26,8 +27,8 @@ const round = <T extends Record<string, number>>(res: T): T =>
   Object.fromEntries(Object.entries(res).map(([key, value]) => [key, Math.floor(value)])) as T;
 
 export function playerView(game: Game, player: Player): PlayerView {
-  const { id, name, sect, x, y, resAt, buildings, training, healing, troops, wounded, garrisonHero } = player;
-  const { items, fragments, learned, tracking, shieldUntil, moraleUntil, relocations, guildId, blocked } = player;
+  const { id, name, sect, x, y, resAt, buildings, training, healing, troops, wounded, garrisonHero, garrisonStance } = player;
+  const { items, fragments, learned, tracking, shieldUntil, aidReadyAt, relocations, guildId, blocked } = player;
   return {
     id,
     name,
@@ -48,6 +49,7 @@ export function playerView(game: Game, player: Player): PlayerView {
     wounded,
     heroes: heroViews(game, player),
     garrisonHero,
+    garrisonStance,
     armySize: armySizeOf(player),
     maxArmies: maxArmies(buildings.main_hall),
     items,
@@ -57,7 +59,9 @@ export function playerView(game: Game, player: Player): PlayerView {
     learnCost: learnCost(player),
     infamy: infamyAt(player, game.now),
     shieldUntil,
-    moraleUntil,
+    aidReadyAt,
+    structures: structuresOf(game, id).map(({ owner: _, seenBy: __, ...structure }) => structure),
+    structureLimit: limitOf(player),
     relocations,
     guildId,
     incoming: incoming(game, player),
@@ -71,19 +75,28 @@ function heroViews(game: Game, player: Player): PlayerView["heroes"] {
   return owned.map((hero) => ({ id: hero, ...player.heroes[hero]!, armyId: game.whereIsHero(player.id, hero) }));
 }
 
+/** Ai đang kéo tới. Cái Bang biết rõ quân số, và nghe được cả quân đang kéo tới sơn môn người cùng bang. */
 function incoming(game: Game, player: Player): IncomingView[] {
   const list: IncomingView[] = [];
+  const keen = player.sect === "cai_bang";
   for (const army of game.state.armies.values()) {
     if (army.state !== "march" || (army.warnAt ?? 0) > game.now || !isHostile(game, army)) continue;
-    if (targetPlayer(game, army.target) !== player.id) continue;
+    const target = army.target!;
+    const ally = keen && target.kind === "stronghold" && game.allies(target.id, player.id);
+    if (!ally && (targetPlayer(game, target) !== player.id || target.kind === "structure")) continue;
     const owner = army.owner === null ? null : game.state.players.get(army.owner);
     list.push({
       army: army.id,
       fromName: owner?.name ?? BANDIT_NAME,
       fromSect: owner?.sect ?? null,
       arriveAt: arriveAt(army),
-      target: army.target!.kind === "army" ? { kind: "army", id: army.target!.id } : { kind: "stronghold" },
+      target: ally
+        ? { kind: "ally", id: target.id, name: game.player(target.id).name }
+        : target.kind === "army"
+          ? { kind: "army", id: target.id }
+          : { kind: "stronghold" },
       rally: army.mode === "rally",
+      ...(keen && { detail: { heroes: army.heroes.map((id) => ({ id, level: owner?.heroes[id]?.level ?? 1 })), troops: army.troops } }),
     });
   }
   return list.sort((a, b) => a.arriveAt - b.arriveAt);
@@ -135,12 +148,15 @@ export function armyView(game: Game, army: Army, viewer: string): ArmyView {
     sect: owner?.sect ?? null,
     guild: owner ? guildTag(game, owner) : null,
     hero: army.heroes[0] ?? null,
-    mode: army.mode,
+    // Đang đi tới chỗ nấp thì người lạ chỉ thấy một đạo quân đang đi.
+    mode: army.mode === "ambush" && !friendly && army.state === "march" ? "reinforce" : army.mode,
     state: army.state,
     path: army.path,
     start: army.start,
     speed: army.speed,
     size: 1 + SIZE_STEPS.filter((step) => count >= step).length,
+    branch: mainBranch(army.troops),
+    ...(army.state === "ambush" && { hidden: true }),
     ...(friendly && {
       own: {
         heroes: army.heroes,
@@ -150,6 +166,7 @@ export function armyView(game: Game, army: Army, viewer: string): ArmyView {
         cargo: round(army.cargo),
         gatherEndsAt: army.state === "gather" ? gatherEndsAt(game, army) : null,
         arriveAt: army.state === "march" || army.state === "return" ? arriveAt(army) : null,
+        stance: army.stance,
       },
     }),
   };
@@ -173,6 +190,12 @@ export function objectView(game: Game, object: WorldObject): MapObject {
       const { id, kind, x, y } = object;
       return { id, kind, x, y };
     }
+    case "trap":
+    case "tower": {
+      const { id, kind, owner: ownerId, x, y, readyAt, expiresAt } = object;
+      const owner = game.player(ownerId);
+      return { id, kind, owner: ownerId, ownerName: owner.name, guild: guildTag(game, owner), x, y, readyAt, expiresAt };
+    }
   }
 }
 
@@ -195,7 +218,10 @@ export function guildView(game: Game, guild: Guild, viewer: string, online: Read
   const ids = new Set(guild.members.map((member) => member.id));
   return {
     ...guildSummary(game, guild),
-    roster: members.map(({ id, role, player }) => ({ id, name: player.name, role, power: game.power(id), online: online.has(id) })),
+    roster: members.map(({ id, role, player }) => {
+      const { name, sect, wounded } = player;
+      return { id, name, sect, role, power: game.power(id), online: online.has(id), wounded: countTroops(wounded) };
+    }),
     helps: members.flatMap(({ player }) =>
       player.builds
         .filter((queue) => queue.helpedBy.length < guildConfig.maxHelps)
@@ -239,6 +265,10 @@ export function targetName(game: Game, target: Target): string {
     case "army": {
       const army = game.state.armies.get(target.id);
       return army?.owner ? game.player(army.owner).name : BANDIT_NAME;
+    }
+    case "structure": {
+      const structure = game.structures.get(target.id);
+      return structure ? game.player(structure.owner).name : "";
     }
     case "bandit":
     case "boss": {

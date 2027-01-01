@@ -5,9 +5,10 @@ import { ModelPool } from "../common/batches.ts";
 import { paper } from "../common/materials.ts";
 import { modelSize } from "../common/model-size.ts";
 import { clamp, hash2, noise2 } from "../common/noise.ts";
-import { farTree, tuft } from "../common/simple-shapes.ts";
+import { farTree, treeShade, tuft } from "../common/simple-shapes.ts";
 import { deck } from "./deck.ts";
 import { ARCH_MAX, bridgeSpan, type Surface } from "./surface.ts";
+import { inRect, type Rect } from "./view-frame.ts";
 
 /** Cảnh vật chia thành từng cụm nhỏ để chỉ chép phần trong khung nhìn. */
 const BUCKET = 8;
@@ -59,9 +60,11 @@ export class Scenery {
     this.#trees = new ModelPool(paper("sway"), {
       extra: false,
       receive: false,
+      // Bóng cây lấy từ bản ít mặt: trên mặt đất không ai đếm được lá. Cây ở xa thì một chóp bốn mặt là đủ.
+      shade: (id) => (id.startsWith("far:") ? treeShade() : farTree(id.slice(5))),
       lookup: (id) => (id.startsWith("far:") ? farTree(id.slice(4)) : getModel(id as ModelId)),
     });
-    this.#rest = new ModelPool(paper("still"), { 
+    this.#rest = new ModelPool(paper("still"), {
       lookup: (id) => (id === "tuft" ? tuft() : id.startsWith("deck") ? deck(id === "deck:end") : getModel(id as ModelId)),
     });
     this.group.add(this.#trees.group, this.#rest.group);
@@ -81,13 +84,16 @@ export class Scenery {
     return changed;
   }
 
-  /** Chép lại mọi vật trong vùng nhìn. `share` là phần cây được giữ. */
-  show(x0: number, z0: number, x1: number, z1: number, far: boolean, share: number): void {
+  /** Chép lại mọi vật trong vùng nhìn. Cây từ hàng `farLine` trở lên phía trên màn hình vẽ bản ít mặt. `share` là phần cây được giữ. */
+  show(rect: Rect, farLine: number, tufts: boolean, share: number): void {
+    const { x0, z0, x1, z1 } = rect;
     const range = (v: number) => clamp(Math.floor(v / BUCKET), 0, this.#across - 1);
     this.#trees.begin();
     this.#rest.begin();
     for (let by = range(z0); by <= range(z1); by++) {
+      const far = (by + 0.5) * BUCKET < farLine;
       for (let bx = range(x0); bx <= range(x1); bx++) {
+        if (!inRect(rect, (bx + 0.5) * BUCKET, (by + 0.5) * BUCKET, BUCKET / 2)) continue;
         const key = by * this.#across + bx;
         let bucket = this.#buckets.get(key);
         if (!bucket) this.#buckets.set(key, (bucket = this.#build(bx, by)));
@@ -97,7 +103,7 @@ export class Scenery {
         }
         for (const [id, list] of bucket.rest) {
           // Bụi cỏ chỉ thấy được khi nhìn gần.
-          if (id === "tuft" && far) continue;
+          if (id === "tuft" && !tufts) continue;
           this.#rest.copy(id, list, list.length / 16);
         }
       }

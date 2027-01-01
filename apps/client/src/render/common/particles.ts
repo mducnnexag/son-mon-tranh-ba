@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Color, IcosahedronGeometry } from "three";
+import { type Color, IcosahedronGeometry } from "three";
 import { QuadBatch, quad } from "./batches.ts";
 import { inkMaterial, shared } from "./materials.ts";
 
@@ -52,10 +52,24 @@ class Pool {
     const i = this.#next;
     this.#next = (i + 1) % this.batch.capacity;
     const birth = shared.uTime.value + (p.delay ?? 0);
-    this.batch.data.set(
-      [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.size, p.grow ?? 1, p.spin ?? 0, p.gravity ?? 0, p.tint.r, p.tint.g, p.tint.b, p.drag ?? 1, birth, p.life],
-      i * this.batch.stride,
-    );
+    const { data } = this.batch;
+    const o = i * this.batch.stride;
+    data[o] = p.x;
+    data[o + 1] = p.y;
+    data[o + 2] = p.z;
+    data[o + 3] = p.vx;
+    data[o + 4] = p.vy;
+    data[o + 5] = p.vz;
+    data[o + 6] = p.size;
+    data[o + 7] = p.grow ?? 1;
+    data[o + 8] = p.spin ?? 0;
+    data[o + 9] = p.gravity ?? 0;
+    data[o + 10] = p.tint.r;
+    data[o + 11] = p.tint.g;
+    data[o + 12] = p.tint.b;
+    data[o + 13] = p.drag ?? 1;
+    data[o + 14] = birth;
+    data[o + 15] = p.life;
     this.#high = Math.max(this.#high, i + 1);
     this.#from = Math.min(this.#from, i);
     this.#to = Math.max(this.#to, i + 1);
@@ -64,8 +78,10 @@ class Pool {
 
   /** Trả về `true` khi còn hạt đang bay. */
   flush(): boolean {
-    const alive = shared.uTime.value < this.#endsAt;
-    if (!alive) this.#next = this.#high = 0;
+    const left = this.#endsAt - shared.uTime.value;
+    // Giờ của shader quay vòng về 0 thì mốc cũ nằm mãi ở tương lai: coi như đã hết.
+    const alive = left > 0 && left < 60;
+    if (!alive) this.#next = this.#high = this.#endsAt = 0;
     this.batch.show(alive ? this.#high : 0);
     if (this.#to > this.#from) this.batch.upload(this.#from, this.#to);
     this.#from = Infinity;
@@ -172,14 +188,4 @@ export class Particles {
       batch.mesh.material.dispose();
     }
   }
-}
-
-/** Hình thoi dẹt dùng cho kiếm khí, bùa và dải máu của tuyệt kỹ. Dài theo trục z. */
-export function shard(): BufferGeometry {
-  const v = [[0, 0, 1], [0.5, 0, -0.25], [0, 0.22, -0.1], [-0.5, 0, -0.25], [0, -0.22, -0.1], [0, 0, -1]];
-  const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]];
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(faces.flat().flatMap((i) => v[i]!)), 3));
-  geometry.computeVertexNormals();
-  return geometry;
 }

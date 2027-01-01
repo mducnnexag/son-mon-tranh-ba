@@ -14,7 +14,8 @@ export type ActivityState = {
     board: { slot: number; id: string; rarity: BountyRarity; progress: number; goal: number; state: "open" | "active" | "done"; endsAt: number | null }[];
   };
   encounters: { today: number; pending: { uid: string; id: string; expiresAt: number }[]; seen: string[] };
-  arena: { attempts: number; heroes: HeroId[]; stances: StanceId[] };
+  /** `won`: hôm nay đã thắng trận nào chưa. */
+  arena: { attempts: number; heroes: HeroId[]; stances: StanceId[]; won?: boolean };
   campaign: { stars: number[]; sweeps: number };
   dungeon: {
     runs: number;

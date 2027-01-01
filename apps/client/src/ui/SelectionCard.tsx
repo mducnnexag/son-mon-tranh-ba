@@ -1,19 +1,20 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { bandit, unlocks } from "@smtb/config";
+import { bandit, BRANCHES, structures, unlocks } from "@smtb/config";
 import type { ArmyView, MapObject, StrongholdView, Target } from "@smtb/protocol";
-import { countTroops } from "@smtb/sim/shared";
-import { heroes as heroText, resourceNames, sects } from "@smtb/text";
+import { countTroops, Ground } from "@smtb/sim/shared";
+import { heroes as heroText, resourceNames, sects, stances, structureNames } from "@smtb/text";
 import { text } from "../i18n.ts";
 import { armiesRev, guild, me, objectsRev, reports, strongholds, strongholdsRev, worldNow, worldSeconds } from "../state/game.ts";
 import { armies } from "../state/game.ts";
-import { panel, pickingCell, scene, selection } from "../state/ui.ts";
+import { panel, pickingCell, placing, scene, selection } from "../state/ui.ts";
 import { bestPower } from "./commanders.ts";
-import { ago, Bar, Button, compact, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
-import { armyRelation, objectOf, placeOf, relationOf, routeFrom, type Relation } from "./land.ts";
+import { ago, Bar, Button, compact, confirm, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
+import { armyRelation, getTerrain, objectOf, placeOf, relationOf, routeFrom, structureOf, type Relation } from "./land.ts";
 import { banditPower, headcount, lastScout } from "./logic/foes.ts";
 import { marchSeconds, nodeCapacity, scoutSeconds, total } from "./logic/march.ts";
-import { odds, raidOutlook, STRONG } from "./logic/raid.ts";
+import { odds, raidMood, raidOutlook } from "./logic/raid.ts";
+import { place, placeable, placingBlock, problemAt } from "./Placing.tsx";
 import { playSound } from "./sound.ts";
 import "./selection.css";
 
@@ -47,15 +48,42 @@ const words = {
     strong: "Lực chiến cao hơn bạn",
     weak: "Lực chiến kém bạn",
     bully: "Lực chiến kém bạn quá xa",
+    lower: "Cấp thấp hơn bạn",
+    lowest: "Cấp thấp hơn bạn quá xa",
   },
   loot: (share: number) => (share > 0 ? `Lấy ${percent(share)} phần kho không giấu` : "Không có lợi phẩm"),
   fragment: (yes: boolean) => (yes ? "có thể rơi tàn quyển" : "không có tàn quyển"),
   infamy: (n: number) => (n > 0 ? `ác danh +${n}` : "không tăng ác danh"),
   scouted: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân giữ nhà`,
   unscouted: "Chưa rõ trong nhà có bao nhiêu quân. Do thám trước cho chắc.",
+  foeStance: { some: (name: string) => `Họ sẽ ra thế ${name} khi tỷ võ.`, none: "Họ không nhận tỷ võ." },
+  aid: "Chữa giúp",
+  aided: (n: number) => `Đã chữa khỏi ${full(n)} người.`,
+  aidNone: "Nhà này không có ai bị thương.",
+  aidWait: (time: string) => `Vừa chữa giúp xong, nghỉ thêm ${time} nữa.`,
+  hiddenOurs: "Đang nấp. Người ngoài bang không thấy.",
+  hiddenFoe: "Họ đang nấp chờ đánh úp. Bạn đã nhận ra, đừng đi ngang qua.",
+  structure: {
+    ready: "Dựng xong sau",
+    life: "Còn đứng",
+    remove: "Gỡ",
+    removeAsk: (name: string) => ({ title: `Gỡ ${name.toLowerCase()} này?`, body: "Gỡ rồi thì không được hoàn lại tài nguyên.", yes: "Gỡ đi" }),
+    removed: "Đã gỡ.",
+    wreck: "Phá tháp",
+    wreckHint: "Mang theo Cơ Quan thì phá nhanh hơn.",
+    foeTrap: "Bẫy của người khác thì không phá được, chỉ có tránh.",
+  },
+  cell: {
+    forest: "Ven rừng",
+    pass: "Đèo núi",
+    open: "Đất trống",
+    at: (x: number, y: number) => `Ô ${x}, ${y}`,
+    about: { trap: "Giăng bẫy ở đây", tower: "Dựng tháp canh ở đây", ambush: "Rừng rậm, đèo hẹp: cho quân nấp ở đây để đánh úp kẻ đi ngang." },
+    act: { trap: "Đặt bẫy", tower: "Dựng tháp", ambush: "Đi nấp" },
+  },
   cargo: "Đang mang",
   people: "Quân số",
-  arrive: { march: "Tới nơi", return: "Về tới nhà", gather: "Đầy tải", fight: "Giao chiến", station: "Đồn trú" },
+  arrive: { march: "Tới nơi", return: "Về tới nhà", gather: "Đầy tải", fight: "Giao chiến", station: "Đồn trú", ambush: "Nấp tới", demolish: "Phá xong" },
   enter: "Vào sơn môn",
   move: "Dời nhà",
   attack: "Xuất quân",
@@ -114,6 +142,26 @@ function rallyAction(target: Target): Action[] {
   ];
 }
 
+/** Nga Mi chữa giúp người cùng bang. */
+function aidAction(friend: string): Action[] {
+  const player = me.value!;
+  const member = guild.value?.roster.find((m) => m.id === friend);
+  if (player.sect !== "nga_mi" || !member) return [];
+  const wait = player.aidReadyAt - worldNow();
+  return [
+    {
+      id: "aid",
+      label: words.aid,
+      icon: "wounded",
+      locked: member.wounded === 0 ? words.aidNone : wait > 0 && words.aidWait(duration(wait / 1000)),
+      onClick: async () => {
+        const done = await run("guild.aid", { player: friend });
+        if (done) toast(words.aided(done.healed), { icon: "wounded", tone: "good" });
+      },
+    },
+  ];
+}
+
 function Verdict({ foe }: { foe: number }) {
   const verdict = odds(bestPower(me.value!), foe);
   return (
@@ -149,11 +197,11 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
   }
   view.facts.push(road(target));
   if (relation === "ally") {
-    view.actions = [{ id: "reinforce", label: words.reinforce, icon: "reinforce", main: true, onClick: send(target, "reinforce") }, profile(s.id)];
+    view.actions = [{ id: "reinforce", label: words.reinforce, icon: "reinforce", main: true, onClick: send(target, "reinforce") }, ...aidAction(s.id), profile(s.id)];
     return view;
   }
   const outlook = raidOutlook({ level: player.buildings.main_hall, power: player.power, sect: player.sect }, s);
-  const mood = outlook.tier === "fair" && s.power > player.power * STRONG ? "strong" : outlook.tier;
+  const mood = raidMood(outlook.tier, player, s);
   const scouted = lastScout(reports.value, s);
   view.body = (
     <>
@@ -176,7 +224,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
           )}
         </p>
       )}
-      <p class="verdict" data-odds={mood === "fair" ? "easy" : mood === "bully" ? "hard" : "even"} data-testid="raid-outlook">
+      <p class="verdict" data-odds={mood === "fair" ? "easy" : mood === "bully" || mood === "lowest" ? "hard" : "even"} data-testid="raid-outlook">
         <b>{words.outlook[mood]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
       {!scouted && !shielded && (
@@ -188,7 +236,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
       {scouted && (
         <p class="intel">
           <Icon name="scout" /> {words.scouted(headcount(scouted.troops), ago((worldNow() - scouted.at) / 1000))}
-          {(["guard", "swift", "ranged"] as const).map((b) => {
+          {BRANCHES.map((b) => {
             const n = (scouted.troops[`${b}1`] ?? 0) + (scouted.troops[`${b}2`] ?? 0);
             return n ? (
               <span key={b} class="cost">
@@ -196,6 +244,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
               </span>
             ) : null;
           })}
+          <small>{scouted.stance ? words.foeStance.some(stances[scouted.stance].name) : words.foeStance.none}</small>
         </p>
       )}
     </>
@@ -235,6 +284,14 @@ function armyCard(target: Target & { kind: "army" }, army: ArmyView): View {
       );
     }
   } else if (army.mode !== "scout") view.facts = [[words.people, text.armySize[army.size] ?? ""], road(target)];
+  if (army.hidden) {
+    view.body = (
+      <p class="intel">
+        <Icon name="ambush" />
+        <span>{mine || relation === "ally" ? words.hiddenOurs : words.hiddenFoe}</span>
+      </p>
+    );
+  }
   if (relation === "mine" && army.state !== "return") {
     view.actions.push({
       id: "recall",
@@ -350,6 +407,76 @@ function postCard(target: Target): View {
   };
 }
 
+/** Ô đất: chỉ có ích với người đặt được bẫy, tháp hoặc đi nấp được. */
+function cellCard(target: Target & { kind: "cell" }): View | null {
+  const kinds = placeable().filter((kind) => kind !== "ambush" || !problemAt(kind, target));
+  const terrain = getTerrain();
+  if (!kinds.length || !terrain) return null;
+  const ground = terrain.ground[target.y * terrain.size + target.x];
+  const w = words.cell;
+  return {
+    lead: (
+      <Seal size={48} tone="var(--dong)">
+        <Icon name={kinds.includes("ambush") ? "ambush" : "locate"} />
+      </Seal>
+    ),
+    title: ground === Ground.forest ? w.forest : ground === Ground.pass ? w.pass : w.open,
+    sub: w.at(target.x, target.y),
+    facts: [road(target)],
+    body: (
+      <>
+        {kinds.map((kind) => (
+          <p key={kind} class="row wrap">
+            <Icon name={kind} /> {w.about[kind]} {kind !== "ambush" && <Cost cost={structures[kind].cost} />}
+          </p>
+        ))}
+      </>
+    ),
+    actions: kinds.map((kind, i) => {
+      const problem = placingBlock(kind, target, problemAt(kind, target));
+      return { id: kind, label: w.act[kind], icon: kind, main: i === 0, locked: problem ?? false, onClick: () => place(kind, target) };
+    }),
+  };
+}
+
+function structureCard(target: Target, built: MapObject & { kind: "trap" | "tower" }): View {
+  const w = words.structure;
+  const relation = relationOf({ id: built.owner, guild: built.guild, npc: false });
+  const { name, about } = structureNames[built.kind];
+  const rising = built.readyAt > worldNow();
+  const view: View = {
+    lead: (
+      <Seal size={48} tone="var(--mac_gia)">
+        <Icon name={built.kind} />
+      </Seal>
+    ),
+    title: name,
+    relation,
+    sub: relation === "mine" ? "" : built.ownerName,
+    facts: [[rising ? w.ready : w.life, <Countdown until={rising ? built.readyAt : built.expiresAt} />], road(target)],
+    body: <p>{relation !== "foe" ? about : built.kind === "trap" ? w.foeTrap : `${about} ${w.wreckHint}`}</p>,
+    actions: [],
+  };
+  if (relation === "mine") {
+    view.actions.push({
+      id: "remove",
+      label: w.remove,
+      icon: "close",
+      main: true,
+      onClick: async () => {
+        const { title, body, yes } = w.removeAsk(name);
+        if (!(await confirm(title, body, yes)) || (await run("structure.remove", { structure: built.id })) === undefined) return;
+        toast(w.removed, { icon: "check" });
+        selection.value = null;
+      },
+    });
+    return view;
+  }
+  if (relation === "foe" && built.kind === "tower") view.actions.push({ id: "attack", label: w.wreck, icon: "hammer", main: true, onClick: send(target, "attack") });
+  view.actions.push(profile(built.owner));
+  return view;
+}
+
 /** `null` nếu mục tiêu đã biến mất khỏi tầm mắt. */
 function describe(target: Target): View | null {
   if (target.kind === "stronghold") {
@@ -360,7 +487,9 @@ function describe(target: Target): View | null {
     const army = armies.get(target.id);
     return army ? armyCard(target, army) : null;
   }
-  if (target.kind === "cell") return null;
+  if (target.kind === "cell") return cellCard(target);
+  const built = structureOf(target);
+  if (built) return structureCard(target, built);
   const node = objectOf(target, "node");
   if (node) return nodeCard(target, node);
   const camp = objectOf(target, "bandit");
@@ -444,6 +573,6 @@ function Card({ target }: { target: Target }) {
 /** Thẻ của thứ vừa chạm trên bản đồ: đủ thông tin để quyết định, và những việc làm được với nó. */
 export function SelectionCard() {
   const target = selection.value;
-  if (!me.value || scene.value !== "map" || !target || target.kind === "cell" || pickingCell.value) return null;
-  return <Card key={`${target.kind}:${target.id}`} target={target} />;
+  if (!me.value || scene.value !== "map" || !target || pickingCell.value || placing.value) return null;
+  return <Card key={target.kind === "cell" ? `${target.x}:${target.y}` : `${target.kind}:${target.id}`} target={target} />;
 }

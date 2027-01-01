@@ -123,7 +123,21 @@ export class GroundDecals {
 
   add(kind: Decal, x: number, y: number, z: number, radius: number, tint: Color, alpha = 1, angle = 0, radiusZ = radius): void {
     const batch = kind === Decal.glow ? this.#light : this.#ink;
-    batch.push(x, y, z, radius, radiusZ, angle, tint.r, tint.g, tint.b, alpha, kind);
+    if (batch.count >= batch.capacity) return;
+    // Gọi vài trăm lần mỗi khung hình, nên ghi thẳng thay vì qua `push` vốn phải gom tham số thành mảng.
+    const { data } = batch;
+    const o = batch.count++ * batch.stride;
+    data[o] = x;
+    data[o + 1] = y;
+    data[o + 2] = z;
+    data[o + 3] = radius;
+    data[o + 4] = radiusZ;
+    data[o + 5] = angle;
+    data[o + 6] = tint.r;
+    data[o + 7] = tint.g;
+    data[o + 8] = tint.b;
+    data[o + 9] = alpha;
+    data[o + 10] = kind;
   }
 
   end(): void {

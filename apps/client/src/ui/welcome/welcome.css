@@ -47,13 +47,21 @@
 .welcome > header {
   flex: 1 0 auto;
   min-height: 190px;
-  padding: calc(28px + env(safe-area-inset-top)) 20px 40px;
+  padding: calc(24px + env(safe-area-inset-top)) 20px 40px;
   text-align: center;
   /* Sương giấy phía sau tên game, đủ đặc để chữ đọc được trên mọi cảnh. */
   background: linear-gradient(#f6edd8f2 120px, #f6edd8b8 176px, #f6edd800 280px);
 }
 .welcome > header h1 {
   text-wrap: balance;
+}
+/* Tờ chọn phái cao hơn hai bước kia: tên game nhường chỗ cho ngọn núi ở giữa. */
+.welcome[data-step="sect"] > header {
+  min-height: 148px;
+  background: linear-gradient(#f6edd8f2 84px, #f6edd8b0 124px, #f6edd800 200px);
+}
+.welcome[data-step="sect"] > header h1 {
+  font-size: clamp(1.9rem, 9vw, 4.2rem);
 }
 .welcome > header p {
   text-wrap: balance;
@@ -71,17 +79,26 @@
   background: var(--diep), var(--paper);
   background-clip: padding-box;
 }
+/* Dải huy hiệu tràn ra hai mép tờ giấy: cái bị cắt dở cho biết còn nữa. */
 .w-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  position: relative;
+  display: flex;
+  margin: 0 -6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   border-bottom: 1.5px solid var(--ink);
 }
 .w-tabs button {
+  position: relative;
+  flex: 1 0 68px;
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 6px 2px 10px;
-  font: 400 1.05rem/1.2 var(--display);
+  align-content: start;
+  gap: 5px;
+  padding: 4px 2px 9px;
+  font: 400 0.8125rem/1.2 var(--display);
+  white-space: nowrap;
   color: var(--ink-2);
   background: none;
   border: 0;
@@ -89,7 +106,19 @@
   cursor: pointer;
 }
 .w-tabs .crest {
-  filter: saturate(0.35) opacity(0.75);
+  filter: saturate(0.6) opacity(0.85);
+}
+/* Ngôi sao "Dễ chơi" gắn ở góc huy hiệu, cùng dấu với nhãn bên dưới. */
+.w-tabs button > .icon {
+  position: absolute;
+  top: 0;
+  right: calc(50% - 31px);
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  color: #fffaf0;
+  background: var(--dong);
+  border-radius: 50%;
 }
 .w-tabs button[aria-checked="true"] {
   color: var(--ink);
@@ -98,39 +127,123 @@
 }
 .w-tabs button[aria-checked="true"] .crest {
   filter: none;
-  box-shadow: inset 0 0 0 2px var(--sect), inset 0 0 0 3.5px var(--sect-on), 3px 3px 0 #2a232059;
+}
+.w-swipe {
+  touch-action: pan-y;
+  overflow: hidden;
 }
 .w-sect {
   display: grid;
-  gap: 8px;
-  padding-top: 12px;
-  font-size: 0.9rem;
-  animation: dialog-in 200ms ease-out;
+  align-content: start;
+  gap: 7px;
+  /* Lật sang phái khác thì tờ giấy không nhảy cao thấp. */
+  min-height: 336px;
+  padding-top: 10px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  animation: turn-page 220ms ease-out;
+}
+.w-swipe[data-turn="left"] .w-sect {
+  --from: -28px;
+}
+@keyframes turn-page {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 28px));
+  }
+}
+.w-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.w-title h2 {
+  margin-right: 2px;
+  font-size: 1.5rem;
+}
+.w-side,
+.w-easy {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1.5px solid;
+  border-radius: 3px;
+}
+.w-side[data-side="right"] {
+  color: var(--cham);
+}
+.w-side[data-side="neutral"] {
+  color: var(--ink-2);
+}
+.w-side[data-side="dark"] {
+  color: var(--son-dark);
+}
+.w-easy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fffaf0;
+  background: var(--dong);
+  border-color: var(--dong);
 }
 .w-sect blockquote {
-  font: 400 1.2rem/1.25 var(--display);
-  text-wrap: balance;
+  margin-top: -3px;
+  font: 400 1.05rem/1.25 var(--display);
+  color: var(--ink-2);
 }
-.w-first {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 2px;
+.w-rule {
+  padding-left: 12px;
+  border-left: 4px solid var(--son);
 }
-.w-first > p {
-  display: grid;
-  min-width: 0;
-  line-height: 1.35;
-}
-.w-first small {
+.w-rule small {
+  display: block;
   font-size: 0.75rem;
   color: var(--ink-2);
 }
-.w-first b {
-  font: 400 1.05rem/1.25 var(--display);
+.w-elite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.w-first span {
+.w-five {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  justify-items: center;
+  margin-top: 1px;
+}
+.w-five button {
+  padding: 3px 3px 6px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.w-five button[aria-checked="true"] {
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+.w-who {
+  min-height: 4.2em;
+}
+.w-who b {
+  font: 400 1rem/1.3 var(--display);
+}
+.w-who span {
+  display: block;
   font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+/* Màn thấp: bớt lời để ngọn núi của phái còn ló ra. */
+@media (max-height: 760px) and (max-width: 899px) {
+  .welcome[data-step="sect"] > header p,
+  .w-who span {
+    display: none;
+  }
+  .w-who {
+    min-height: 0;
+  }
+  .w-sect {
+    min-height: 298px;
+  }
 }
 .w-fields {
   display: grid;
@@ -194,14 +307,18 @@
     padding: 24px 6vw;
     background: linear-gradient(90deg, #f6edd8f2 44%, #f6edd800 74%);
   }
-  .welcome > header {
+  .welcome > header,
+  .welcome[data-step="sect"] > header {
     min-height: 0;
     padding: 0;
     text-align: left;
     background: none;
   }
+  .w-tabs button {
+    flex-basis: 0;
+  }
   .w-sheet {
-    width: 480px;
+    width: 600px;
     border-bottom: 18px solid transparent;
     border-image: var(--frame) 18 / 18px;
     padding: 0 4px;

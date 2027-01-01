@@ -1,3 +1,4 @@
+import { BUILDINGS } from "@smtb/config";
 import { center, expect, expectDrawn, PC, PHONE, test } from "./game.ts";
 
 test("sơn môn và bản đồ giang hồ đều được vẽ, giờ chạy đúng theo máy chủ", async ({ join, server }) => {
@@ -12,6 +13,31 @@ test("sơn môn và bản đồ giang hồ đều được vẽ, giờ chạy đ
     return Math.abs(h! * 3_600 + m! * 60 + s! - server.world.clock.worldMs / 1_000);
   };
   await expect.poll(shown).toBeLessThan(2);
+});
+
+test("ra giang hồ ngay khi vừa vào hay đợi một lúc đều thấy bản đồ, ở nhà thì không lẫn nhãn bản đồ", async ({ join }) => {
+  const player = await join("Lâm Phong", "duong_mon");
+  const places = player.page.locator(".w3-label.building.on");
+  const outside = player.page.locator(".w3-label.place");
+
+  // Game dựng sẵn bản đồ sau 1,5 giây. Tải lại trang rồi bấm trước lúc đó.
+  await player.page.reload();
+  await player.click("toggle-scene");
+  await expect(player.tid("minimap")).toBeVisible();
+  await expect(outside.filter({ hasText: "Lâm Phong" })).toBeVisible();
+  await expectDrawn(player.page);
+
+  // Lần này ở nhà cho bản đồ dựng xong: nhà vẫn là nhà, nhãn còn nguyên.
+  await player.page.reload();
+  await expect(places).not.toHaveCount(0);
+  await player.page.waitForTimeout(3_000);
+  await expect(places).toHaveCount(BUILDINGS.length);
+  await expect(outside.filter({ visible: true })).toHaveCount(0);
+  await expectDrawn(player.page);
+  await player.click("toggle-scene");
+  await expect(outside.filter({ hasText: "Lâm Phong" })).toBeVisible();
+  await expect(places.filter({ visible: true })).toHaveCount(0);
+  await expectDrawn(player.page);
 });
 
 test("kéo bản đồ bằng chuột, bấm nút thì về nhà", PC, async ({ join, server }) => {

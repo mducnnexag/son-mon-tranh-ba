@@ -28,7 +28,8 @@ test("cất mã khôi phục, sang máy khác vào bằng mã, máy cũ nhườn
   await here.click("recovery-done");
   await expect(here.tid("status")).toHaveText("Trực tuyến");
 
-  const there = await seat(await (await browser.newContext(apartScreen)).newPage(), "máy mới");
+  const otherDevice = await browser.newContext(apartScreen);
+  const there = await seat(await otherDevice.newPage(), "máy mới");
   await there.page.goto(server.url);
   await there.click("toggle-recover");
   await there.tid("code").fill("AAAA-BBBB-CCCC-DDDD-EEEE");
@@ -47,6 +48,7 @@ test("cất mã khôi phục, sang máy khác vào bằng mã, máy cũ nhườn
   await expect(here.tid("gate-replaced")).toBeHidden();
   await expect(here.tid("status")).toHaveText("Trực tuyến");
   await expect(there.tid("gate-replaced")).toBeVisible();
+  await otherDevice.close();
 });
 
 test("mở tab thứ hai thì tab cũ dừng lại, đăng xuất thì về màn hình chào", PHONE, async ({ join, server, seat }) => {
@@ -59,4 +61,34 @@ test("mở tab thứ hai thì tab cũ dừng lại, đăng xuất thì về màn
   await second.click("confirm-yes");
   await expect(second.tid("sect-thieu_lam")).toBeVisible();
   expect((await (await second.page.request.get(`${server.url}/api/session`)).json()).player).toBeNull();
+});
+
+test("đang đánh dở thì mất kết nối, vào lại vẫn thấy trận tiếp tục tới khi có chiến báo", PC, async ({ join, server }) => {
+  const player = await join("Lâm Phong", "minh_giao", { profile: { level: 5, troops: { guard1: 400, ranged1: 500 }, heroLevel: 6 } });
+  const { id: foe } = await server.register("Đông Phương", "hoa_son");
+  server.shape(foe, { level: 5, troops: { guard1: 600 }, near: player.id });
+  await player.find("Đông Phương");
+  await player.click("act-attack");
+  await player.click("army-send");
+  await expect.poll(() => player.armies.length).toBe(1);
+  server.skipUntil(() => player.armies[0]!.state === "fight", { what: "quân tới nơi" });
+  server.skip(20);
+  const { id } = player.armies[0]!;
+  const left = () => Object.values(server.game.state.armies.get(id)!.troops).reduce((sum, n) => sum + n, 0);
+  const before = left();
+  expect(before).toBeLessThan(900);
+
+  await server.down();
+  await expect(player.tid("status")).toHaveText("Đang nối lại");
+  await server.up();
+  await expect(player.tid("status")).toHaveText("Trực tuyến", { timeout: 30_000 });
+  expect(player.armies[0]!.state).toBe("fight");
+  expect(left()).toBeLessThanOrEqual(before);
+  await player.click(`army-${id}`);
+  await expect(player.tid("selection")).toContainText("Đang giao chiến");
+  server.skipUntil(() => player.armies.length === 0, { what: "quân về nhà" });
+  const report = server.world.reports.list(player.id).find(({ kind }) => kind === "battle")!;
+  await player.open("reports");
+  await player.click(`report-${report.id}`);
+  await expect(player.tid("report-duel")).toBeVisible();
 });

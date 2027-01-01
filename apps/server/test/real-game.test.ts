@@ -1,4 +1,5 @@
-import type { ArmyView } from "@smtb/protocol";
+import { SECTS } from "@smtb/config";
+import type { ArmyView, CommandResults } from "@smtb/protocol";
 import { Game, newWorld, rankingRows } from "@smtb/sim";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { TestServer, type TestClient } from "./helpers.ts";
@@ -45,6 +46,41 @@ test("đem quân đi cướp: nạn nhân được báo, người ngoài không 
   await new Promise((done) => setTimeout(done, 2_200));
   for (const view of [seen, ...armiesSeen(victim), ...armiesSeen(witness)]) expect(view).not.toHaveProperty("own");
   for (const client of [victim, witness]) expect(JSON.stringify(client.messages)).not.toMatch(/"guard1":37|"swift1":41/);
+});
+
+test("đủ tám phái vào chung một thế giới, bảng xếp hạng ghi đúng phái từng người", async () => {
+  const clients = [];
+  for (const [i, sect] of SECTS.entries()) clients.push({ sect, client: await server.join(`Người ${i}`, sect) });
+  const { rows } = (await clients[0]!.client.command("ranking.get", { board: "power" })).d as CommandResults["ranking.get"];
+  expect(rows.map(({ id, sect }) => ({ id, sect })).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+    clients.map(({ client, sect }) => ({ id: client.id, sect })).sort((a, b) => a.id.localeCompare(b.id)),
+  );
+});
+
+test("bảng bang hội dựng chung cho cả bang vẫn đúng với từng người", async () => {
+  const { game } = server;
+  const [leader, mate, helper] = [await server.join("Lâm Phong"), await server.join("Bạch Vân"), await server.join("Ô Thạch")];
+  const members = [leader, mate, helper];
+  server.world.act(() => {
+    for (const { id } of members) {
+      const player = game.state.players.get(id)!;
+      player.buildings.main_hall = 5;
+      player.res.silver = 5_000;
+    }
+  });
+  expect(await leader.command("guild.create", { name: "Thanh Long", tag: "TLB" })).toMatchObject({ t: "ok" });
+  const guild = game.state.players.get(leader.id)!.guildId!;
+  for (const client of [mate, helper]) expect(await client.command("guild.join", { guild })).toMatchObject({ t: "ok" });
+  for (const client of [leader, mate]) expect(await client.command("build.start", { building: "farm" })).toMatchObject({ t: "ok" });
+  expect(await helper.command("guild.help", {})).toMatchObject({ t: "ok", d: { helped: 2 } });
+  const online = new Set(members.map(({ id }) => id));
+  server.world.onTick();
+  for (const client of members) {
+    await client.settle();
+    const view = client.messages.findLast((m) => m.t === "guild")!.d!;
+    expect(view.helps.map(({ mine, helped }) => [mine, helped])).toHaveLength(2);
+    expect(view).toEqual(game.guildView(guild, client.id, online));
+  }
 });
 
 test("mọi bảng xếp hạng đều trả lời được", async () => {

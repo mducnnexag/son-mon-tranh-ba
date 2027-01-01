@@ -1,4 +1,4 @@
-import { PCFShadowMap, type WebGLRenderer } from "three";
+import { Mesh, PCFShadowMap, type ShaderMaterial, type Texture, type WebGLRenderer } from "three";
 import type { LabelLayer } from "./common/labels.ts";
 import { shared } from "./common/materials.ts";
 import { QualityGovernor } from "./common/quality.ts";
@@ -68,6 +68,30 @@ export class Stage {
     this.#lastFrameAt = 0;
   }
 
+  /** Dịch shader và nạp ảnh của cảnh sắp mở khi người chơi còn ở cảnh khác, để lúc đổi cảnh không bị đứng hình. */
+  async warm(view: SceneView): Promise<void> {
+    // Mỗi việc nặng làm trong một khung hình riêng để cảnh đang hiện không khựng.
+    const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
+    view.resize(window.innerWidth, window.innerHeight);
+    view.setQuality(this.governor.quality);
+    await view.rehearse?.(breathe);
+    for (const part of [...view.scene.children]) {
+      await breathe();
+      this.renderer.compile(part, view.camera, view.scene);
+    }
+    const textures = new Set<Texture>();
+    view.scene.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      for (const material of [object.material].flat() as ShaderMaterial[]) {
+        for (const { value } of Object.values(material.uniforms ?? {})) if ((value as Texture | null)?.isTexture) textures.add(value);
+      }
+    });
+    for (const texture of textures) {
+      await breathe();
+      this.renderer.initTexture(texture);
+    }
+  }
+
   /** Chạy một lần sau khung hình kế tiếp của cảnh đang hiện. */
   afterFrame(callback: () => void): void {
     this.#onFrame = callback;
@@ -102,7 +126,7 @@ export class Stage {
     const elapsed = now - this.#lastFrameAt;
     const dt = this.#lastFrameAt === 0 ? 0 : Math.min(elapsed, 250) / 1000;
     this.#lastFrameAt = now;
-    shared.uTime.value = (now / 1000) % TIME_WRAP;
+    shared.uTime.value = (shared.uTime.value + dt * (view.timeScale ?? 1)) % TIME_WRAP;
     this.renderer.info.reset();
     view.update(now, dt);
     this.renderer.render(view.scene, view.camera);

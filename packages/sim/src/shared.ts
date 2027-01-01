@@ -4,7 +4,9 @@ export { canPlaceStronghold, generateTerrain, Ground, heightAt, isWalkable, type
 /** Phép tính hành quân và quân số, để ước tính trong trình duyệt khớp với máy chủ. */
 export { armyPower, branchShares, carryCapacity, countTroops, takeTroops } from "./troops.ts";
 export { heroModifiers, type EquippedHero } from "./modifiers.ts";
-export { findPath, terrainSpeed, travelSpeed } from "./path.ts";
+export { findPath, terrainSpeed, travelSpeed, type Trip } from "./path.ts";
+/** Chữa, xây và số bẫy, tháp có tính hiệp khách đang rảnh. */
+export { bestOf, buildMs, healMs, structureLimit } from "./household.ts";
 
 export type Moving = { path: readonly (readonly [number, number])[]; start: number; speed: number };
 

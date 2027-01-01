@@ -1,7 +1,7 @@
 /** Ước tính chuyến đi bằng đúng hàm tìm đường và tốc độ của máy chủ. */
-import { army, map, type Modifiers, type Resources, type ResourceId, type Troops } from "@smtb/config";
+import { army, map, sectRules, structures, type Modifiers, type Resources, type ResourceId, type SectId, type Troops } from "@smtb/config";
 import type { ArmyMode, ArmyState, Target } from "@smtb/protocol";
-import { findPath, pathLength, terrainSpeed, travelSpeed, type Terrain } from "@smtb/sim/shared";
+import { branchShares, findPath, pathLength, terrainSpeed, travelSpeed, type Terrain } from "@smtb/sim/shared";
 
 type Cell = { x: number; y: number };
 
@@ -25,12 +25,20 @@ export const scoutSeconds = (from: Cell, to: Cell): number => distance(from, to)
 /** Trữ lượng lúc đầy của mỏ, để vẽ thanh còn lại. */
 export const nodeCapacity = (resource: ResourceId, level: number): number => map.nodeBase * level * map.nodeShare[resource];
 
-/** Thu thập: mang được bao nhiêu và mất bao lâu. */
-export function gatherPlan(left: number, carry: number, resource: ResourceId, modifiers: Modifiers = {}): { amount: number; seconds: number } {
+/** Thu thập: mang được bao nhiêu và mất bao lâu. Chưa tính người cùng bang ở gần giúp thêm. */
+export function gatherPlan(left: number, carry: number, resource: ResourceId, modifiers: Modifiers = {}, sect?: SectId): { amount: number; seconds: number } {
   const amount = Math.min(left, carry);
-  const speed = army.gatherPerHour * (1 + (resource === "iron" ? (modifiers.gatherIron ?? 0) : 0));
-  return { amount, seconds: (amount / speed) * 3600 };
+  const bonus =
+    (sect === "cai_bang" ? sectRules.cai_bang.gatherSpeed : 0) +
+    (modifiers.gatherSpeed ?? 0) +
+    (resource === "food" ? (modifiers.gatherFood ?? 0) : 0) +
+    (resource === "iron" ? (modifiers.gatherIron ?? 0) : 0);
+  return { amount, seconds: (amount / (army.gatherPerHour * (1 + bonus))) * 3600 };
 }
+
+/** Số giây phá một tháp canh: càng nhiều Cơ Quan càng nhanh. */
+export const demolishSeconds = (troops: Troops, modifiers: Modifiers = {}): number =>
+  structures.tower.demolishSec / (1 + branchShares(troops).siege * army.siegeWallBreak * (1 + (modifiers.wallBreak ?? 0)));
 
 export const total = (res: Partial<Resources>): number => Object.values(res).reduce((sum, n) => sum + n, 0);
 

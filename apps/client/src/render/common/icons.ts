@@ -24,6 +24,10 @@ const ICONS = [
   "flame",
   "fight",
   "glow",
+  "trap",
+  "tower",
+  "ambush",
+  "hourglass",
 ] as const;
 export type IconId = (typeof ICONS)[number];
 
@@ -190,6 +194,39 @@ const DRAW: Record<IconId, (pen: Pen) => void> = {
       stamp(pen, poly([-6, -46], [0, -54], [6, -46], [6, 22], [16, 22], [16, 31], [5, 31], [5, 46], [-5, 46], [-5, 31], [-16, 31], [-16, 22], [-6, 22]), "#e9e4da");
       pen.restore();
     }
+  },
+  // Hàm kẹp răng cưa há miệng.
+  trap: (pen) => {
+    const jaw = (flip: number): Path2D => poly([-42, 4 * flip], [-30, -24 * flip], [-20, -6 * flip], [-10, -30 * flip], [0, -8 * flip], [10, -30 * flip], [20, -6 * flip], [30, -24 * flip], [42, 4 * flip]);
+    stamp(pen, jaw(1), "#8b8f96");
+    pen.save();
+    pen.translate(0, 14);
+    stamp(pen, poly([-42, 0], [42, 0], [34, 20], [-34, 20]), "#5d4632");
+    pen.restore();
+  },
+  // Tháp canh bốn chân có mái.
+  tower: (pen) => {
+    stamp(pen, poly([-34, -20], [0, -48], [34, -20], [22, -20], [22, 2], [30, 44], [14, 44], [9, 14], [-9, 14], [-14, 44], [-30, 44], [-22, 2], [-22, -20]), "#a5673f");
+    pen.fillStyle = PAPER;
+    pen.fillRect(-13, -14, 26, 11);
+  },
+  // Con mắt sau kẽ lá.
+  ambush: (pen) => {
+    stamp(pen, poly([-46, 6], [-30, -30], [-12, -18], [0, -46], [12, -18], [30, -30], [46, 6], [26, 34], [-26, 34]), "#4f7a45");
+    pen.fillStyle = PAPER;
+    pen.beginPath();
+    pen.ellipse(0, 7, 25, 14, 0, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = INK;
+    pen.beginPath();
+    pen.arc(0, 7, 9, 0, Math.PI * 2);
+    pen.fill();
+  },
+  hourglass: (pen) => {
+    stamp(pen, poly([-26, -44], [26, -44], [26, -34], [7, 0], [26, 34], [26, 44], [-26, 44], [-26, 34], [-7, 0], [-26, -34]), GOLD);
+    pen.fillStyle = PAPER;
+    pen.fill(poly([-15, -28], [15, -28], [2, -6], [-2, -6]));
+    pen.fill(poly([-15, 32], [0, 14], [15, 32]));
   },
   glow: (pen) => {
     const light = pen.createRadialGradient(0, 0, 0, 0, 0, 62);

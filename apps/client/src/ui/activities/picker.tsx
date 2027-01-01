@@ -37,7 +37,7 @@ export function useForce(options: { virtual?: boolean; foe?: Side | null; extra?
     const h = player.heroes.find((x) => x.id === id);
     return h ? [{ id, level: h.level, techniques: Object.values(h.slots) }] : [];
   });
-  const power = options.foe ? ratio({ troops: value.troops, heroes: equipped, ...(options.extra && { extra: options.extra }) }, options.foe) : null;
+  const power = options.foe ? ratio({ troops: value.troops, heroes: equipped, sect: player.sect, ...(options.extra && { extra: options.extra }) }, options.foe) : null;
   return { value, setValue, max, available, count, fill, free, all: player.heroes, virtual: !!options.virtual, foeBranch, power, ready: value.heroes.length > 0 && count > 0 };
 }
 export type ForceState = ReturnType<typeof useForce>;

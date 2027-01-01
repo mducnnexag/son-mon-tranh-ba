@@ -306,9 +306,9 @@ test("giao tranh và hiệu ứng lọc theo vùng nhìn", async () => {
   const { out } = server.game;
   c.post(view(0, 0, 31, 31));
   await c.settle();
-  out.fights.push({ unit: ["gần", 500, 10], x: 5, y: 5 }, { unit: ["xa", 500, 10], x: 200, y: 200 }, { unit: [c.id, 900, 1], x: 200, y: 200 });
+  out.fights.push({ unit: ["gần", 500, 10, 3, 0, 1], x: 5, y: 5 }, { unit: ["xa", 500, 10, 3, 0, 0], x: 200, y: 200 }, { unit: [c.id, 900, 1, 0, 2, 0], x: 200, y: 200 });
   out.effects.push({ effect: { kind: "battle_start", x: 5, y: 5 }, x: 5, y: 5 }, { effect: { kind: "battle_start", x: 200, y: 200 }, x: 200, y: 200 });
-  expect((await c.next("fight")).d.units).toEqual([["gần", 500, 10], [c.id, 900, 1]]);
+  expect((await c.next("fight")).d.units).toEqual([["gần", 500, 10, 3, 0, 1], [c.id, 900, 1, 0, 2, 0]]);
   expect((await c.next("effects")).d.list).toEqual([{ kind: "battle_start", x: 5, y: 5 }]);
 });
 

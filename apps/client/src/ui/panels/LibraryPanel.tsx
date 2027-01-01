@@ -1,10 +1,11 @@
 import { useState } from "preact/hooks";
-import { fragment, heroes as heroSpecs, raid, SECTS, SLOTS, technique as rules, TECHNIQUES, techniques as specs, type SectId, type TechniqueId } from "@smtb/config";
+import { fragment, heroes as heroSpecs, raid, SECTS, technique as rules, TECHNIQUES, techniques as specs, type SectId, type TechniqueId } from "@smtb/config";
 import { heroes as heroText, sects, slotNames, techniques as techniqueText } from "@smtb/text";
 import { text } from "../../i18n.ts";
 import { me, resources } from "../../state/game.ts";
 import { panel, scene } from "../../state/ui.ts";
-import { Button, Crest, full, HeroPortrait, Icon, percent, run, Seal, Sheet } from "../kit/index.tsx";
+import { Button, Crest, Empty, full, HeroPortrait, Icon, percent, run, Seal, Sheet } from "../kit/index.tsx";
+import { artsOf, gathering } from "../logic/library.ts";
 import { slotIcons, slotTones } from "./HeroesPanel.tsx";
 
 const words = {
@@ -35,6 +36,12 @@ const words = {
   own: "Võ công phái mình",
   foreignShort: `khác phái, hưởng ${percent(rules.foreignShare)}`,
   foreign: `Học ké: hiệp khách phái khác hưởng ${percent(rules.foreignShare)}`,
+  browse: "Xem theo",
+  views: { sect: "Theo phái", near: "Sắp đủ mảnh", known: "Đã học" },
+  missingGroup: (n: number) => (n === 0 ? "Đủ mảnh, tham ngộ được ngay" : `Còn thiếu ${n} mảnh`),
+  noneNear: "Chưa có mảnh nào. Cướp sơn môn là cách kiếm mảnh nhanh nhất.",
+  showTracked: (name: string) => `Xem ${name}`,
+  mine: "phái mình",
   pieces: (have: number, need: number) => `${have} trên ${need} mảnh`,
 };
 
@@ -125,13 +132,28 @@ function Art({ id, open, onToggle }: { id: TechniqueId; open: boolean; onToggle:
   );
 }
 
+type View = keyof typeof words.views;
+
 export function LibraryPanel() {
   const player = me.value!;
   const { tracking } = player;
+  const near = gathering(player);
+  // Có thứ tham ngộ được ngay thì mở thẳng vào đó: chấm đỏ ở nút Võ công cũng vì nó.
+  const [view, setView] = useState<View>(near[0]?.missing === 0 ? "near" : "sect");
+  const [sect, setSect] = useState<SectId>(player.sect);
   const [open, setOpen] = useState<TechniqueId | null>(null);
   const [how, setHow] = useState(false);
+  // Phái mình đứng đầu, rồi mới tới bảy phái kia.
   const order: SectId[] = [player.sect, ...SECTS.filter((s) => s !== player.sect)];
+  const counts: Record<View, number | null> = { sect: null, near: near.reduce((sum, g) => sum + g.arts.length, 0), known: player.learned.length };
   const aim = tracking ? sects[specs[tracking].sect].name : "bạn cần";
+  const list = (arts: readonly TechniqueId[]) => (
+    <ul>
+      {arts.map((t) => (
+        <Art key={t} id={t} open={open === t} onToggle={() => setOpen(open === t ? null : t)} />
+      ))}
+    </ul>
+  );
   return (
     <Sheet
       title={words.title}
@@ -143,24 +165,34 @@ export function LibraryPanel() {
       }
       testid="library-panel"
     >
-      <section class="quarry" data-none={!tracking || undefined}>
-        {tracking ? (
-          <>
-            <Crest sect={specs[tracking].sect} size={44} />
-            <div>
-              <small>{words.tracking}</small>
-              <h3>{techniqueText[tracking].name}</h3>
-              <p>{words.missing(rules.fragmentsNeeded - (player.fragments[tracking] ?? 0))}</p>
-            </div>
-            <Pieces have={player.fragments[tracking] ?? 0} />
-          </>
-        ) : (
-          <div>
-            <h3>{words.noTracking}</h3>
-            <p>{words.noTrackingHint}</p>
-          </div>
-        )}
-      </section>
+      {tracking ? (
+        <button
+          type="button"
+          class="quarry"
+          aria-label={`${words.tracking}: ${words.showTracked(techniqueText[tracking].name)}`}
+          onClick={() => {
+            setView("sect");
+            setSect(specs[tracking].sect);
+            setOpen(tracking);
+          }}
+          data-testid="library-tracked"
+        >
+          <Crest sect={specs[tracking].sect} size={44} />
+          <span class="quarry-text">
+            <small>{words.tracking}</small>
+            <b>{techniqueText[tracking].name}</b>
+            <span>{words.missing(rules.fragmentsNeeded - (player.fragments[tracking] ?? 0))}</span>
+          </span>
+          <Pieces have={player.fragments[tracking] ?? 0} />
+        </button>
+      ) : (
+        <section class="quarry">
+          <span class="quarry-text">
+            <b>{words.noTracking}</b>
+            <span>{words.noTrackingHint}</span>
+          </span>
+        </section>
+      )}
       <div>
         <button type="button" class="link" aria-expanded={how} onClick={() => setHow(!how)} data-testid="fragment-help">
           {words.where}
@@ -172,31 +204,52 @@ export function LibraryPanel() {
             ))}
           </ol>
         )}
+        {how && tracking && specs[tracking].sect !== player.sect && (
+          <Button
+            icon="map"
+            onClick={() => {
+              panel.value = null;
+              scene.value = "map";
+            }}
+          >
+            {words.goRaid(aim)}
+          </Button>
+        )}
       </div>
-      {tracking && specs[tracking].sect !== player.sect && (
-        <Button
-          icon="map"
-          onClick={() => {
-            panel.value = null;
-            scene.value = "map";
-          }}
-        >
-          {words.goRaid(aim)}
-        </Button>
-      )}
-      {order.map((sect) => (
-        <section key={sect} class="shelf">
-          <h3 class="rule">
-            <Crest sect={sect} size={30} /> {sects[sect].name}
-          </h3>
-          <p class="muted">{sect === player.sect ? words.own : words.foreign}</p>
-          <ul>
-            {SLOTS.flatMap((slot) => TECHNIQUES.filter((t) => specs[t].sect === sect && specs[t].slot === slot)).map((t) => (
-              <Art key={t} id={t} open={open === t} onToggle={() => setOpen(open === t ? null : t)} />
+      <div class="segments" data-wide role="radiogroup" aria-label={words.browse}>
+        {(["sect", "near", "known"] as const).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} data-testid={`library-${v}`}>
+            {words.views[v]} {counts[v] !== null && <small class="num">{counts[v]}</small>}
+          </button>
+        ))}
+      </div>
+      {view === "sect" && (
+        <section class="shelf">
+          <div class="inn-picks" data-by="sect" role="radiogroup" aria-label={words.views.sect}>
+            {order.map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={s === sect} onClick={() => (setSect(s), setOpen(null))} data-testid={`library-sect-${s}`}>
+                <Crest sect={s} size={34} />
+                <span>{sects[s].name}</span>
+                {tracking && specs[tracking].sect === s && <i class="dot" aria-label={words.tracking} />}
+              </button>
             ))}
-          </ul>
+          </div>
+          <p class="muted">{sect === player.sect ? words.own : words.foreign}</p>
+          {list(artsOf(sect))}
         </section>
-      ))}
+      )}
+      {view === "near" &&
+        (near.length ? (
+          near.map((g) => (
+            <section key={g.missing} class="shelf">
+              <h3 class="rule">{words.missingGroup(g.missing)}</h3>
+              {list(g.arts)}
+            </section>
+          ))
+        ) : (
+          <Empty icon="book">{words.noneNear}</Empty>
+        ))}
+      {view === "known" && <section class="shelf">{list(order.flatMap(artsOf).filter((t) => player.learned.includes(t)))}</section>}
     </Sheet>
   );
 }

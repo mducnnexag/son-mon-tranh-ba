@@ -5,6 +5,7 @@ export * from "./world.ts";
 export * from "./economy.ts";
 export * from "./troops.ts";
 export * from "./heroes.ts";
+export * from "./sects.ts";
 export * from "./conflict.ts";
 export * from "./social.ts";
 export * from "./items.ts";

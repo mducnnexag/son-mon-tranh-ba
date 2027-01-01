@@ -19,11 +19,13 @@ import {
 import type { PlayerView } from "@smtb/protocol";
 import type { GameCore, Player } from "../contract.ts";
 import { dayEnd } from "./day.ts";
-import { type ActivityEvent, countAdded, currentReach, fail, type Handlers, hasGuildmates, pickWeighted, sample, scaledFor } from "./shared.ts";
+import { type ActivityEvent, canDo, countAdded, currentReach, fail, guestHeroes, type Handlers, hasGuildmates, pickWeighted, sample, scaledFor } from "./shared.ts";
 import type { ActivityState } from "./state.ts";
 
 type Progress = ActivityState["main"][number];
 type Bounty = ActivityState["bounties"]["board"][number];
+
+const SECT_BOUNTY_WEIGHT = 3;
 
 const questDefs = new Map(CHAPTERS.flatMap((chapter) => chapter.quests).map((quest) => [quest.id, quest]));
 const dailyDefs = new Map<string, DailyDef>(DAILIES.map((def) => [def.id, def]));
@@ -34,7 +36,9 @@ const bountyDefs = new Map<string, BountyDef>(BOUNTIES.map((def) => [def.id, def
 export function openChapter(game: GameCore, player: Player, index: number): Progress[] {
   return (CHAPTERS[index]?.quests ?? []).map(({ id, objective }) => {
     const goal = goalOf(objective);
-    return { id, progress: Math.min(goal, liveProgress(game, player, objective, 0)), goal, claimed: false };
+    // Tín Vật gom cả ngày mới đủ, nên ai đã mời trước khi chương mở thì tính luôn, không bắt mời thêm người nữa.
+    const start = objective.what === "recruit" ? guestHeroes(player) : liveProgress(game, player, objective, 0);
+    return { id, progress: Math.min(goal, start), goal, claimed: false };
   });
 }
 
@@ -120,11 +124,16 @@ export function addProgress(game: GameCore, player: Player, event: ActivityEvent
 
 const chapterReady = (act: ActivityState) => act.main.length > 0 && act.main.every((quest) => quest.claimed);
 
+/** Việc hợp cấp, hợp phái và người này làm được. */
+function suits(game: GameCore, player: Player, def: DailyDef | BountyDef): boolean {
+  return player.buildings.main_hall >= def.minMainHall && (!def.sect || def.sect === player.sect) && canDo(game, player, def.objective);
+}
+
 // ───────────── Nhiệm vụ ngày ─────────────
 
 export function rollDaily(game: GameCore, player: Player): ActivityState["daily"] {
   const level = player.buildings.main_hall;
-  const open = DAILIES.filter((def) => level >= def.minMainHall && (!def.guild || hasGuildmates(game, player)));
+  const open = DAILIES.filter((def) => suits(game, player, def) && (!def.guild || hasGuildmates(game, player)));
   const perTier = Math.floor(daily.count / 3);
   const quests = [20, 25, 30].flatMap((points) => sample(game, open.filter((def) => def.points === points), perTier));
   return {
@@ -159,11 +168,12 @@ export function tickBounties(game: GameCore, player: Player): void {
 }
 
 function pickBounty(game: GameCore, player: Player, avoid: string[]): BountyDef | null {
-  const open = BOUNTIES.filter((def) => player.buildings.main_hall >= def.minMainHall && !avoid.includes(def.id));
+  const open = BOUNTIES.filter((def) => suits(game, player, def) && !avoid.includes(def.id));
   if (open.length === 0) return null;
   const rarities = ([1, 2, 3] as const).filter((rarity) => open.some((def) => def.rarity === rarity));
   const rarity: BountyRarity = pickWeighted(game, rarities, (r) => BOUNTY_WEIGHTS[r]);
-  return sample(game, open.filter((def) => def.rarity === rarity), 1)[0]!;
+  // Việc riêng của phái dễ gặp hơn, để mỗi ngày thấy được chừng một lần.
+  return pickWeighted(game, open.filter((def) => def.rarity === rarity), (def) => (def.sect ? SECT_BOUNTY_WEIGHT : 1));
 }
 
 function openBounty(player: Player, slot: number, def: BountyDef): Bounty {

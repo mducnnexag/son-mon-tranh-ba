@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { text } from "../../i18n.ts";
 import { guild, me, reports, resources } from "../../state/game.ts";
-import { panel, pickingCell, scene, selection, type Panel } from "../../state/ui.ts";
+import { panel, pickingCell, placing, scene, selection, type Panel } from "../../state/ui.ts";
 import { Icon, type IconName } from "../kit/index.tsx";
 import { activityTasks, guildTasks, learnable, questTasks, unreadReports } from "../logic/tasks.ts";
 import { recovery } from "../prefs.ts";
@@ -92,6 +92,7 @@ export function Nav() {
           playSound("open");
           selection.value = null;
           pickingCell.value = false;
+          placing.value = null;
           panel.value = null;
           scene.value = toMap ? "map" : "home";
         }}

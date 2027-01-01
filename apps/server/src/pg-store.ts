@@ -3,6 +3,8 @@ import pg from "pg";
 import type { GameState, WorldState } from "@smtb/sim";
 import {
   fullBatch,
+  SAVE_VERSION,
+  SaveVersionError,
   type Account,
   type AdminAction,
   type NewAccount,
@@ -73,11 +75,17 @@ export class PgStore implements Store {
   }
 
   async load(): Promise<SavedWorld | null> {
+    // Khác phiên bản thì không được tăng `epoch`: máy chủ cũ có thể vẫn đang chạy tốt với bản lưu này.
     const { rows } = await this.pool.query<{ world_ms: string; epoch: number; data: WorldState }>(
-      "UPDATE world SET epoch = epoch + 1 RETURNING world_ms, epoch, data",
+      "UPDATE world SET epoch = epoch + 1 WHERE save_version = $1 RETURNING world_ms, epoch, data",
+      [SAVE_VERSION],
     );
     const row = rows[0];
-    if (!row) return null;
+    if (!row) {
+      const other = await this.pool.query<{ save_version: number }>("SELECT save_version FROM world");
+      if (other.rows[0]) throw new SaveVersionError(other.rows[0].save_version);
+      return null;
+    }
     this.#epoch = row.epoch;
     const list = async <T>(table: Table): Promise<T[]> =>
       (await this.pool.query<{ data: T }>(`SELECT data FROM ${table}`)).rows.map((r) => r.data);
@@ -99,7 +107,7 @@ export class PgStore implements Store {
   async create(state: GameState): Promise<void> {
     const batch = fullBatch(state);
     await this.#transaction(async (client) => {
-      await client.query("INSERT INTO world (world_ms, epoch, data) VALUES ($1, 1, $2)", [batch.worldMs, batch.world]);
+      await client.query("INSERT INTO world (world_ms, epoch, data, save_version) VALUES ($1, 1, $2, $3)", [batch.worldMs, batch.world, SAVE_VERSION]);
       await writeRows(client, batch);
     });
     this.#epoch = 1;

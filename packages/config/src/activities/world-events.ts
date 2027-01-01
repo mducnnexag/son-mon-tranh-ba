@@ -1,4 +1,4 @@
-import type { HeroId, StanceId, SectId } from "../ids.ts";
+import type { HeroId } from "../ids.ts";
 import type { Reward } from "./types.ts";
 
 // ───────────── Lôi Đài ─────────────
@@ -17,13 +17,14 @@ export const duel = {
 export const arenaReach = 0.6;
 export const arenaMinReach = 6;
 
-export const ARENA_REWARDS: { win: Reward; loss: Reward } = {
+export const ARENA_REWARDS: { win: Reward; loss: Reward; firstWin: Reward } = {
   win: { res: { silver: 70 }, xp: 130 },
   loss: { res: { silver: 20 }, xp: 60 },
+  /** Cộng thêm cho trận thắng đầu tiên trong ngày. */
+  firstWin: { items: { token: 1 } },
 };
 
-/** Thế quen tay của từng phái. Môn phái máy, và người chưa xếp đội hình, ra thế này nhiều hơn hai thế kia. */
-export const SECT_STANCE: Record<SectId, StanceId> = { thieu_lam: "defend", hoa_son: "attack", minh_giao: "break" };
+/** Môn phái máy, và người chưa xếp đội hình, ra thế quen tay của phái mình (`sects[...].stance`) nhiều hơn hai thế kia. */
 export const sectStanceChance = 0.55;
 
 /** Sức đánh một hiệp, trước khi xét thế. */
@@ -40,12 +41,12 @@ export function duelStrength(hero: { id: HeroId; level: number }, techniqueShare
 export const bossHp = { share: 0.5, secondTier: 2, min: 450, activeMs: 24 * 3_600_000 } as const;
 
 /** Ai đánh trúng cũng có phần. Không hạ được thì tài nguyên và kinh nghiệm còn một nửa, không có vật phẩm. */
-export const BOSS_REWARD: Reward = { res: { food: 250, wood: 250, iron: 250, silver: 120 }, xp: 300, items: { speed_5m: 2 } };
+export const BOSS_REWARD: Reward = { res: { food: 250, wood: 250, iron: 250, silver: 120 }, xp: 300, items: { speed_5m: 2, token: 1 } };
 export const bossEscapedShare = 0.5;
 
 /** Thưởng thêm theo hạng sát thương. `to` là hạng cuối của bậc. */
 export const BOSS_RANKS: { to: number; reward: Reward }[] = [
-  { to: 1, reward: { items: { fragment_any: 2, speed_1h: 1, xp_big: 1 } } },
+  { to: 1, reward: { items: { fragment_any: 2, speed_1h: 1, xp_big: 1, token: 1 } } },
   { to: 3, reward: { items: { fragment_any: 1, speed_1h: 1, xp_small: 4 } } },
   { to: 10, reward: { items: { speed_5m: 3, xp_small: 3 } } },
   { to: 30, reward: { items: { xp_small: 2 } } },
@@ -82,8 +83,8 @@ export const defense = {
 export const DEFENSE_REWARD: Reward = { res: { food: 900, wood: 900, iron: 900, silver: 400 }, xp: 700 };
 export const DEFENSE_MILESTONES: { points: number; reward: Reward }[] = [
   { points: 30, reward: { items: { speed_5m: 4 } } },
-  { points: 60, reward: { items: { speed_1h: 2, xp_small: 3 } } },
-  { points: 100, reward: { items: { fragment_any: 2, xp_big: 1 } } },
+  { points: 60, reward: { items: { speed_1h: 2, xp_small: 3, token: 1 } } },
+  { points: 100, reward: { items: { fragment_any: 2, xp_big: 1, token: 1 } } },
 ];
 
 // ───────────── Quần Hùng Bảng ─────────────
@@ -108,9 +109,9 @@ export const contestPoints = {
 
 /** Theo thứ tự của `contest.rewardRanks`: hạng 1, 2, 3, tới 10, tới 30. */
 export const CONTEST_REWARDS: Reward[] = [
-  { res: { silver: 900 }, items: { fragment_any: 2, speed_1h: 3, xp_big: 1 } },
-  { res: { silver: 700 }, items: { fragment_any: 1, speed_1h: 2, xp_big: 1 } },
-  { res: { silver: 550 }, items: { fragment_any: 1, speed_1h: 1, xp_small: 4 } },
-  { res: { silver: 350 }, items: { speed_1h: 1, xp_small: 3 } },
-  { res: { silver: 200 }, items: { speed_5m: 4, xp_small: 2 } },
+  { res: { silver: 900 }, items: { fragment_any: 2, speed_1h: 3, xp_big: 1, token: 4 } },
+  { res: { silver: 700 }, items: { fragment_any: 1, speed_1h: 2, xp_big: 1, token: 3 } },
+  { res: { silver: 550 }, items: { fragment_any: 1, speed_1h: 1, xp_small: 4, token: 2 } },
+  { res: { silver: 350 }, items: { speed_1h: 1, xp_small: 3, token: 1 } },
+  { res: { silver: 200 }, items: { speed_5m: 4, xp_small: 2, token: 1 } },
 ];

@@ -1,8 +1,8 @@
 import type { Signal } from "@preact/signals";
-import { BUILDINGS, type BuildingId, TROOPS, type SectId } from "@smtb/config";
+import { BUILDINGS, type BuildingId, SECT_HEROES, TROOPS, type SectId } from "@smtb/config";
 import { buildings as buildingText } from "@smtb/text";
 import { Color, Mesh, PerspectiveCamera, Scene, Vector3 } from "three";
-import { getModel, strongholdSlots } from "../../models/index.ts";
+import { getModel, type Lod, type ModelId, strongholdSlots } from "../../models/index.ts";
 import { effects, me, resources, worldNow } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { duration } from "../../ui/kit/format.ts";
@@ -19,11 +19,12 @@ import { PAPER, SHADOW } from "../common/palette.ts";
 import { Particles } from "../common/particles.ts";
 import type { Quality } from "../common/quality.ts";
 import { forcedHour, type Pace, type SceneView } from "../view.ts";
+import { Mist, Motes, SkyMood } from "./air.ts";
 import { Backdrop } from "./backdrop.ts";
 import { clampPose, farPitch, fitMountain, FOV, focusAt, pitchAt, type Pose, type Range } from "./orbit.ts";
 import { HomePeople } from "./people.ts";
 import { pickBuilding } from "./pick-building.ts";
-import { Sites } from "./sites.ts";
+import { buildingModel, Sites } from "./sites.ts";
 
 const FULL_AFTER_MS = 450;
 /** Không ai chạm vào lâu chừng này thì vẽ thưa lại cho đỡ tốn pin. */
@@ -31,15 +32,14 @@ const DROWSY_AFTER_MS = 60_000;
 const NEAREST = 11;
 const FOCUS_DISTANCE = 16;
 const LANTERN = new Color("#ffc56b");
-const SKY_TINT: Record<SectId, readonly Color[]> = {
-  thieu_lam: [new Color("#d98a35"), new Color("#c9642f"), new Color("#e6b04a")],
-  hoa_son: [new Color("#eef1ea"), new Color("#9fbb8b"), new Color("#d5e0d5")],
-  minh_giao: [new Color("#e9b3a6"), new Color("#f0c6b4"), new Color("#ef7a24")],
-};
 /** Đèn đá hai bên lối đi. */
 const LAMPS: readonly (readonly [number, number, number])[] = [
   [-0.85, 0.7, 6.3], [0.85, 0.7, 6.3], [-0.95, 0.7, 3.0], [-0.95, 3.1, -0.75], [0.95, 3.1, -0.95], [-0.95, 3.1, -2.7], [0.95, 3.1, -3.3], [-1.1, 5.8, -6.2], [0.95, 5.8, -6.25],
 ];
+/** Mỗi khung hình dành chừng này mili giây dựng model cho phái sắp hiện ra. */
+const BUILD_MS = 7;
+/** Phần lá hoa được vẽ ở từng mức chất lượng. */
+const MOTE_SHARE = [1, 0.8, 0.5, 0] as const;
 const TOTAL_LEVELS = Object.fromEntries(BUILDINGS.map((b) => [b, 9])) as Record<BuildingId, number>;
 
 /**
@@ -63,6 +63,11 @@ export class HomeView implements SceneView {
   #decals = new GroundDecals(this.scene, 80, 40);
   #icons = new Billboards(this.scene, 24);
   #particles = new Particles(this.scene, 320);
+  #motes = new Motes();
+  #mist = new Mist();
+  #mood = new SkyMood();
+  /** Model của phái đang chờ hiện, dựng dần trong lúc sương còn che. */
+  #queue: { sect: SectId; left: [ModelId, Lod][] } | null = null;
   #quality!: Quality;
   #sect: SectId | null = null;
   #active = false;
@@ -83,7 +88,6 @@ export class HomeView implements SceneView {
   #veil = 0;
   #openable = new Set<BuildingId>();
   #checkedAt = 0;
-  #leafAt = 0;
   #smokeAt = 0;
   #seen: unknown = null;
   #cleanups: (() => void)[] = [];
@@ -97,7 +101,7 @@ export class HomeView implements SceneView {
     this.#mountain.castShadow = this.#mountain.receiveShadow = true;
     // Vẽ núi trước để hình vẽ trên mặt đất đè lên được.
     this.#mountain.renderOrder = -4;
-    this.scene.add(this.#backdrop.group, this.#mountain, this.#sites.group, this.#people.pool.group, this.#lamps.group);
+    this.scene.add(this.#backdrop.group, this.#mountain, this.#sites.group, this.#people.pool.group, this.#people.figures.mesh, this.#lamps.group, this.#motes.mesh, this.#mist.mesh);
     this.#lamps.begin();
     for (const [x, y, z] of LAMPS) this.#lamps.add("lantern", x, y, z, 0, 0.72);
     this.#lamps.end();
@@ -160,6 +164,7 @@ export class HomeView implements SceneView {
     this.#quality = quality;
     this.#rig.shadows = quality.shadows;
     this.#seen = null;
+    if (this.#sect) this.#dress(this.#sect);
   }
 
   // ───────────── Điều khiển ─────────────
@@ -290,11 +295,16 @@ export class HomeView implements SceneView {
       const swap = wanted !== this.#sect;
       if (this.#sect === null) this.#veil = 1;
       this.#veil = clamp(this.#veil + (swap ? dt * 3.2 : -dt * 1.3), 0, 1);
-      if (!swap || this.#veil < 1) return;
+      if (!swap) {
+        this.#queue = null;
+        return;
+      }
+      if (!this.#prepare(wanted) || this.#veil < 1) return;
       const old = this.#sect;
       this.#setSect(wanted);
       this.#sites.set(wanted, TOTAL_LEVELS, []);
-      this.#people.set(wanted, undefined, 1_400, [], 3.7, this.#quality.troopsPerArmy);
+      // Ba hiệp khách đầu bảng của phái ra đón.
+      this.#people.set(wanted, undefined, 1_400, SECT_HEROES[wanted].slice(-3).reverse(), 3.7, this.#quality.troopsPerArmy);
       // Ba ngọn núi cùng nằm trong bộ nhớ đồ họa thì phí: bỏ ngọn vừa rời đi.
       if (old) getModel(`mountain:${old}`).dispose();
       return;
@@ -307,14 +317,35 @@ export class HomeView implements SceneView {
     const total = TROOPS.reduce((sum, troop) => sum + (player.troops[troop] ?? 0), 0);
     const home = player.heroes.filter((h) => h.armyId === null).map((h) => h.id);
     const yard = this.#sites.get("training");
-    const box = yard.mesh.geometry.boundingBox!;
+    const { box } = yard;
     this.#people.set(player.sect, player.troops, total, home, (box.max.x - box.min.x) * yard.scale * 0.95, this.#quality.troopsPerArmy);
+  }
+
+  /** Dựng dần model của phái sắp hiện, mỗi khung hình một ít để chữ và nút vẫn mượt. Trả về `true` khi đã đủ. */
+  #prepare(sect: SectId): boolean {
+    if (this.#queue?.sect !== sect) {
+      const left: [ModelId, Lod][] = [[`mountain:${sect}`, "near"]];
+      for (const building of BUILDINGS) for (const lod of ["near", "far"] as const) left.push([buildingModel(building, sect, TOTAL_LEVELS[building]), lod]);
+      for (const hero of SECT_HEROES[sect].slice(-3)) for (const lod of ["near", "far"] as const) left.push([`hero:${hero}`, lod]);
+      this.#queue = { sect, left };
+    }
+    const { left } = this.#queue;
+    const start = performance.now();
+    while (left.length > 0 && performance.now() - start < BUILD_MS) getModel(...left.pop()!);
+    return left.length === 0;
+  }
+
+  #dress(sect: SectId): void {
+    const share = MOTE_SHARE[this.#quality.level] ?? 0;
+    this.#motes.wear(sect, share);
+    this.#mist.wear(sect, share);
   }
 
   #setSect(sect: SectId): void {
     if (this.#sect === sect) return;
     this.#sect = sect;
     this.#mountain.geometry = getModel(`mountain:${sect}`);
+    this.#dress(sect);
   }
 
   update(now: number, dt: number): void {
@@ -322,12 +353,13 @@ export class HomeView implements SceneView {
     this.#moveCamera(now, dt);
     const time = shared.uTime.value;
     const day = daylightAt(forcedHour ?? (this.#intro ? 7.2 : hourOfDay(worldNow())), this.#day);
+    this.#mood.blend(this.#sect ?? "thieu_lam", day, dt);
     const eye = this.#eye;
     const near = this.#intro ? eye.distance - 6 : eye.distance + 8;
     const far = eye.distance + 44;
     const veil = smoothstep(0, 1, this.#veil);
     this.#rig.apply(this.scene, day, FOCUS, 15.5, lerp(near, -8, veil), lerp(far, eye.distance * 0.55, veil));
-    this.#backdrop.update(time, this.camera, day, this.#intro ? 0.13 : -eye.pitch + (this.#portrait ? 0.19 : 0.205));
+    this.#backdrop.update(time, this.camera, day, this.#intro ? 0.13 : -eye.pitch + (this.#portrait ? 0.19 : 0.205), this.#mood.high);
 
     const fake = !this.#quality.shadows;
     const { night } = day;
@@ -341,9 +373,9 @@ export class HomeView implements SceneView {
       busy.map((s) => ({ ...strongholdSlots[s.building], yaw: strongholdSlots[s.building].rotation, reach: 1.35 * s.scale })),
       `troop:${this.#sect ?? "thieu_lam"}:guard`, fake ? this.#decals : null,
     );
-    if (fake) for (const s of this.#sites.list) this.#decals.add(Decal.shadow, s.mesh.position.x - 0.3, s.mesh.position.y + 0.03, s.mesh.position.z + 0.1, 2.1, SHADOW, 0.3);
+    if (fake) for (const s of this.#sites.list) this.#decals.add(Decal.shadow, s.at.x - 0.3, s.at.y + 0.03, s.at.z + 0.1, 2.1, SHADOW, 0.3);
     if (night > 0.1) this.#light(time, night);
-    this.#air(now, time);
+    this.#smoke(now, time);
     this.#decals.end();
     this.#icons.end();
     this.#particles.flush();
@@ -362,19 +394,8 @@ export class HomeView implements SceneView {
     }
   }
 
-  /** Lá rơi, hoa bay, khói hương. */
-  #air(now: number, time: number): void {
-    const tints = SKY_TINT[this.#sect ?? "thieu_lam"];
-    if (now > this.#leafAt && this.#quality.level < 3) {
-      this.#leafAt = now + 260 + Math.random() * 320;
-      const level = [0.7, 3.1, 5.8][Math.floor(Math.random() * 3)]!;
-      const ember = this.#sect === "minh_giao" && Math.random() < 0.3;
-      this.#particles.bit({
-        x: Math.random() * 14 - 8, y: level + (ember ? 0.5 : 2.6) + Math.random() * 1.5, z: 9 - level * 2.6 - Math.random() * 4,
-        vx: 0.45 + Math.random() * 0.4, vy: ember ? 0.5 : -0.32, vz: 0.12, size: ember ? 0.035 : 0.055 + Math.random() * 0.03,
-        spin: 1.5 + Math.random() * 2.5, drag: 0.02, life: 6.5, tint: ember ? tints[2]! : tints[Math.floor(Math.random() * tints.length)]!,
-      });
-    }
+  /** Khói hương và khói sắc thuốc. */
+  #smoke(now: number, time: number): void {
     if (now > this.#smokeAt) {
       this.#smokeAt = now + 620;
       for (const [id, dx, dy, dz] of [["clinic", 0.8, 1, 0.45], ["main_hall", 0, 0.9, 1.35]] as const) {
@@ -406,14 +427,18 @@ export class HomeView implements SceneView {
       const job = player.builds.find((b) => b.building === building);
       const progress = job && { share: clamp((at - job.start) / Math.max(1, job.end - job.start), 0, 1), text: duration(Math.max(0, Math.ceil((job.end - at) / 1000))) };
       // Trên điện thoại, nhãn của hai nhà trên đỉnh treo dưới thềm để không chui vào dưới thanh hàng đợi.
-      const below = this.#portrait && SUMMIT.has(building);
+      // Trúc Lâm đứng ngay trước Khoáng Động nên lúc nào cũng treo dưới thềm, nếu không nhãn che mất nóc nhà sau.
+      const below = building === "lumber" || (this.#portrait && SUMMIT[building] !== undefined);
+      const aside = this.#portrait ? (SUMMIT[building] ?? 0) : 0;
+      // Dược Lư đứng ngay dưới Tàng Kinh Các. Nhà lên cấp thì cao thêm, không hạ nhãn xuống thì nó đẩy mất nhãn Tàng Kinh Các.
+      const height = this.#portrait && building === "clinic" ? Math.min(site.height, 1.2) : site.height;
       const focused = open?.kind === "building" && open.building === building;
       this.#labels.put(
         {
           id: building, kind: "building", badge: String(player.buildings[building]), text: buildingText[building].name,
-          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: below ? -30 : 4, ...(progress && { progress }),
+          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: building === "lumber" ? -30 : below ? -26 : 4, ...(progress && { progress }),
         },
-        slot.x, slot.y + (below ? 0 : site.height), slot.z + (below ? 1.5 * site.scale : 0),
+        slot.x + aside, slot.y + (below ? 0 : height), slot.z + (below ? 1.5 * site.scale : 0),
       );
     }
     this.#labels.end(now);
@@ -428,10 +453,13 @@ export class HomeView implements SceneView {
     this.#decals.dispose();
     this.#icons.dispose();
     this.#particles.dispose();
+    this.#motes.dispose();
+    this.#mist.dispose();
     this.#rig.dispose();
     this.scene.clear();
   }
 }
 
 const FOCUS = new Vector3(0, 3, -1.2);
-const SUMMIT: ReadonlySet<BuildingId> = new Set(["main_hall", "library"]);
+/** Hai nhà trên đỉnh, và độ dịch ngang của nhãn. Trên điện thoại hai nhãn này đè nhau, không dịch thì Tàng Kinh Các mất tên. */
+const SUMMIT: Partial<Record<BuildingId, number>> = { main_hall: -0.6, library: 0.8 };

@@ -12,6 +12,8 @@ export const ITEMS = [
   "relocate",
   /** Tàn quyển vô danh: đổi thành 1 mảnh của võ công đang truy tầm. */
   "fragment_any",
+  /** Tín Vật: dùng ở Khách Điếm để mời hiệp khách phái khác. */
+  "token",
 ] as const;
 export type ItemId = (typeof ITEMS)[number];
 

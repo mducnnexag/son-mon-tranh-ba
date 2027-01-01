@@ -68,13 +68,14 @@ class Sky {
   }
 
   /** `height`: mặt trời nằm trên hay dưới đường nhìn ngang, radian. */
-  update(camera: PerspectiveCamera, day: Daylight, height: number): void {
+  update(camera: PerspectiveCamera, day: Daylight, height: number, high: Color): void {
     const u = this.#uniforms;
     u.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     u.uLevel.value = height - 0.06;
     u.uHaze.value.copy(day.haze);
-    u.uHigh.value.copy(day.haze).lerp(day.sky, 0.55).multiplyScalar(0.94);
-    u.uLow.value.lerpColors(DEEP_DAY, DEEP_NIGHT, day.night).lerp(day.haze, 0.38);
+    const own = 1 - 0.8 * day.night;
+    u.uHigh.value.copy(day.haze).lerp(day.sky, 0.55).multiplyScalar(0.94).lerp(high, 0.6 * own);
+    u.uLow.value.lerpColors(DEEP_DAY, DEEP_NIGHT, day.night).lerp(high, 0.34 * own).lerp(day.haze, 0.38);
     // Chân mây tan vào đúng màu vực sâu này.
     shared.uHaze.value.copy(u.uLow.value);
     u.uDisc.value.set(Math.sin(DISC_SIDE) * Math.cos(height), Math.sin(height), -Math.cos(DISC_SIDE) * Math.cos(height));
@@ -131,8 +132,9 @@ export class Backdrop {
     this.#peaks.end();
   }
 
-  update(time: number, camera: PerspectiveCamera, day: Daylight, discHeight: number): void {
-    this.#sky.update(camera, day, discHeight);
+  /** `high`: màu đỉnh trời của phái. */
+  update(time: number, camera: PerspectiveCamera, day: Daylight, discHeight: number, high: Color): void {
+    this.#sky.update(camera, day, discHeight, high);
     this.#clouds.begin();
     for (const c of this.#sea) {
       const angle = c.angle + time * c.speed;

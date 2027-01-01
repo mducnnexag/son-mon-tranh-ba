@@ -3,11 +3,12 @@ import { useEffect, useState } from "preact/hooks";
 import type { ProfileView, Target } from "@smtb/protocol";
 import { heroes, sects } from "@smtb/text";
 import { CommandError, send } from "../../net/link.ts";
-import { guild, me, worldNow } from "../../state/game.ts";
+import { guild, me, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { flyTo } from "../activities/go.ts";
 import { Button, Crest, Empty, full, HeroPortrait, run, Sheet, toast } from "../kit/index.tsx";
 import { chatText, common, profileText as text, reportText } from "../text-b.ts";
+import { FoeTrait } from "./reports.tsx";
 
 export function ProfilePanel({ player: id }: { player: string }) {
   const [found, setFound] = useState<{ id: string; view: ProfileView | null } | null>(null);
@@ -33,6 +34,7 @@ export function ProfilePanel({ player: id }: { player: string }) {
 }
 
 function Profile({ view }: { view: ProfileView }) {
+  void worldSeconds.value;
   const player = me.value;
   if (!player) return null;
   const self = view.id === player.id;
@@ -89,6 +91,7 @@ function Profile({ view }: { view: ProfileView }) {
           </ul>
         </>
       )}
+      {!self && !ally && <FoeTrait sect={view.sect} />}
       <div class="b-actions">
         {!self && !ally && (
           <>

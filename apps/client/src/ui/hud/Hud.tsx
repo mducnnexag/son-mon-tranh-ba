@@ -5,8 +5,9 @@ import { signal } from "@preact/signals";
 import { economy } from "@smtb/config";
 import { countTroops } from "@smtb/sim/shared";
 import { me } from "../../state/game.ts";
-import { debugLine, pickingCell, scene, selection } from "../../state/ui.ts";
+import { debugLine, pickingCell, placing, scene, selection } from "../../state/ui.ts";
 import { myArmies } from "../land.ts";
+import { Craft } from "../Placing.tsx";
 import { Alerts } from "./Alerts.tsx";
 import { Armies } from "./Armies.tsx";
 import { Minimap } from "./Minimap.tsx";
@@ -38,12 +39,13 @@ export function Hud() {
   const onMap = scene.value === "map";
   const withArmies = !onMap || short.value;
   return (
-    <div class="hud" data-scene={scene.value} data-selected={(onMap && selection.value !== null) || pickingCell.value || undefined}>
+    <div class="hud" data-scene={scene.value} data-selected={(onMap && selection.value !== null) || pickingCell.value || placing.value !== null || undefined} data-placing={placing.value !== null || undefined}>
       <TopBar />
       <Alerts />
       <div class="hud-left">
         <States />
         <QuestTracker />
+        {onMap && <Craft />}
       </div>
       <Work withArmies={withArmies} />
       {onMap && <Minimap />}

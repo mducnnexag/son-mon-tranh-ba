@@ -43,10 +43,18 @@ const paths = {
   fragment: '<path d="M6 3h12l-2 5 2 4-3 4 1 5H6l2-6-2-4 2-3Z"/><path d="M10 8h4M10 12h4"/>',
   troops: '<circle cx="8" cy="8" r="3"/><circle cx="16.500" cy="9" r="2.500"/><path d="M2 20c0-4 2.500-7 6-7s6 3 6 7M15 13c3.500 0 6 2.500 6 6"/>',
   wounded: '<path d="M4 9h16v7H4ZM12 6v13M8 12.500h8"/>',
-  // Nhánh đệ tử: khiên, kiếm, phi tiêu. Ba hình khác hẳn nhau để người mù màu phân biệt được.
+  // Nhánh đệ tử: khiên, kiếm, phi tiêu, máy bắn đá. Bốn hình khác hẳn nhau để người mù màu phân biệt được.
   guard: '<path d="M12 3 5 5.500V12c0 4.500 3 7 7 9 4-2 7-4.500 7-9V5.500Z"/><path d="M12 3v18M5 11h14"/>',
   swift: '<path d="M20 3 9 14M20 3l-1 5L10 17l-3-3 9-9ZM6 15l3 3M7.500 16.500 4 20"/>',
   ranged: '<path d="m12 2 2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500Z"/><circle cx="12" cy="12" r="1.500"/>',
+  siege: '<circle cx="6.500" cy="18.500" r="3"/><circle cx="17.500" cy="18.500" r="3"/><path d="M3 15h18M7 15 17.500 4.500M11.500 10.500 15 15M14.500 2.500l5 5"/>',
+  // Trên bản đồ: bẫy, tháp canh, lá che quân mai phục, búa phá tháp
+  trap: '<path d="M3 20h18M4 20l2.500-7L9 20l3-9 3 9 2.500-7L20 20"/><path d="M4 7c4-4 12-4 16 0"/>',
+  tower: '<path d="M4.500 7.500c3.500-.3 6-2 7.500-5 1.500 3 4 4.700 7.500 5M7.500 8v5h9V8M8.500 13 6 21.500M15.500 13l2.500 8.500M7.500 17.500h9"/>',
+  ambush: '<path d="M4 20C3 10 9 4 21 3.500 20.500 15 14 20.500 6.500 18.500M3 21.500 14 10.500"/>',
+  sword: '<path d="M12 2 14.200 5.500V14.500H9.800V5.500Z"/><path d="M7 14.500h10v2.500H7ZM11 17h2v4.500h-2Z"/>',
+  fist: '<path d="M7.500 15h9.500l-.7 7H8.200Z"/><path d="M4 8.300C3.900 4.900 7.200 4.200 8.200 5.500 9 3.700 11.700 3.700 12.300 5.300 13.300 3.800 16 4 16.300 5.700 17.700 4.700 20.200 5.600 20.200 8.400V14.300C18.700 17 5.700 17 4.500 14.300Z"/><path d="M8.200 5.500V9M12.300 5.300V9.200M16.300 5.700V9.500M4 10.300C8.500 9.500 13 9.700 14.300 11.200 14.700 13 12.800 13.600 10.500 13.300H4.300"/>',
+  hammer: '<path d="M4 5h11v6H4ZM15 6.500l4.500 1.500L15 9.500M9.500 11v10.500"/>',
   incense: '<path d="M5 15h14l-2 6H7ZM9 15V7M12 15V4M15 15V8"/><path d="M12 4c-2-1 1-2 0-3"/>',
   resin: '<path d="M4 15h16l-2 6H6ZM7 15c0-4 2-6 5-6s5 2 5 6M12 9V6c-2-1 2-3 0-5"/>',
   pill: '<circle cx="12" cy="14" r="6.500"/><path d="M9 12c.5-1.500 1.500-2 3-2M9 4.500 12 7l3-2.500"/>',
@@ -54,6 +62,10 @@ const paths = {
   chest: '<path d="M3 11c0-4 2-6 5-6h8c3 0 5 2 5 6v9H3ZM3 11h18M10 11v4h4v-4"/>',
   tablet: '<path d="M6 21V8l6-5 6 5v13ZM9.500 11h5M12 11v6M9.500 17h5"/>',
   token: '<path d="M8 6h8l2 4-2 11H8L6 10ZM12 6V2M10 2h4M10 12l2-2 2 2M12 10v7"/>',
+  // Tín Vật: ngọc bội có tua. Khách Điếm: đèn lồng trước quán.
+  jade: '<path d="M12 1.500V4"/><circle cx="12" cy="9.500" r="5.500"/><circle cx="12" cy="9.500" r="1.800"/><path d="M12 15v2.500M9.500 22.500l1-5h3l1 5M12 18.500v4"/>',
+  inn: '<path d="M12 1.500V5M8 5h8M7.500 5.500c-3.500 2.500-3.500 8 0 10.500h9c3.500-2.500 3.500-8 0-10.500M8 16h8M12 16v6M10 6c-1.300 3-1.300 7 0 10M14 6c1.300 3 1.300 7 0 10"/>',
+  bond: '<circle cx="8.500" cy="12" r="5.500"/><circle cx="15.500" cy="12" r="5.500"/>',
   blank: '<path d="M6 3h12l-2 5 2 4-3 4 1 5H6l2-6-2-4 2-3Z"/><path d="M10.500 9.500c0-2 3.500-2 3.500 0 0 1.500-2 1.500-2 3M12 15.500v.1"/>',
   // Công trình
   hall: '<path d="M12 2v2M3 11c4-.5 7-2.500 9-7 2 4.500 5 6.500 9 7M5.500 11v9h13v-9M9.500 20v-5h5v5"/>',
@@ -84,6 +96,7 @@ export const itemIcons: Record<ItemId, IconName> = {
   shield_8h: "tablet",
   relocate: "token",
   fragment_any: "blank",
+  token: "jade",
 };
 
 export const buildingIcons: Record<BuildingId, IconName> = {

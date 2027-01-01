@@ -1,4 +1,4 @@
-import { HEROES, BUILDINGS, ITEMS, SLOTS, STANCES, TECHNIQUES, TROOPS, chat, guild } from "@smtb/config";
+import { HEROES, BUILDINGS, ITEMS, SECTS, SLOTS, STANCES, STRUCTURES, TECHNIQUES, TROOPS, chat, guild } from "@smtb/config";
 import { z } from "zod";
 
 /**
@@ -13,6 +13,8 @@ const troop = z.enum(TROOPS);
 const heroId = z.enum(HEROES);
 const techniqueId = z.enum(TECHNIQUES);
 const stance = z.enum(STANCES);
+/** Thế tỷ võ đầu trận. Bỏ trống là thế quen tay của phái, `null` là từ chối tỷ võ. */
+const openingStance = stance.nullable().optional();
 const troops = z.partialRecord(troop, z.number().int().min(0).max(1_000_000));
 /** Chủ tướng, rồi phó tướng nếu có. */
 const leaders = z.array(heroId).min(1).max(2);
@@ -25,6 +27,8 @@ const target = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("bandit"), id }),
   z.strictObject({ kind: z.literal("boss"), id }),
   z.strictObject({ kind: z.literal("post"), id }),
+  /** Tháp của địch: tới nơi thì phá. */
+  z.strictObject({ kind: z.literal("structure"), id }),
   z.strictObject({ kind: z.literal("cell"), x: cell, y: cell }),
 ]);
 
@@ -40,7 +44,7 @@ export const commandSchemas = {
   "train.start": z.strictObject({ troop, count }),
   "train.cancel": none,
   "heal.start": z.strictObject({ troops }),
-  "garrison.set": z.strictObject({ hero: heroId.nullable() }),
+  "garrison.set": z.strictObject({ hero: heroId.nullable(), stance: openingStance }),
   relocate: z.strictObject({ x: cell, y: cell }),
   "item.use": z.strictObject({
     item: z.enum(ITEMS),
@@ -60,11 +64,18 @@ export const commandSchemas = {
     heroes: leaders,
     troops,
     target,
-    mode: z.enum(["attack", "gather", "reinforce"]),
+    /** `ambush`: nấp ở một ô rừng hoặc đèo, chỉ Đường Môn. */
+    mode: z.enum(["attack", "gather", "reinforce", "ambush"]),
+    stance: openingStance,
   }),
-  "army.redirect": z.strictObject({ army: id, target, mode: z.enum(["attack", "gather", "reinforce"]) }),
+  "army.redirect": z.strictObject({ army: id, target, mode: z.enum(["attack", "gather", "reinforce", "ambush"]) }),
   "army.recall": z.strictObject({ army: id }),
   "scout.send": z.strictObject({ target }),
+  // Cơ quan trên bản đồ
+  "structure.build": z.strictObject({ kind: z.enum(STRUCTURES), x: cell, y: cell }),
+  "structure.remove": z.strictObject({ structure: id }),
+  // Khách Điếm
+  "hero.recruit": z.strictObject({ hero: heroId }),
   // Võ công
   "technique.track": z.strictObject({ technique: techniqueId.nullable() }),
   "technique.learn": z.strictObject({ technique: techniqueId }),
@@ -77,7 +88,9 @@ export const commandSchemas = {
   "guild.role": z.strictObject({ player: id, role: z.enum(["leader", "deputy", "member"]) }),
   /** Giúp mọi người đang cần. */
   "guild.help": none,
-  "rally.create": z.strictObject({ target, heroes: leaders, troops, waitSec: z.union([z.literal(120), z.literal(300)]) }),
+  /** Nga Mi chữa giúp quân bị thương của một người cùng bang. */
+  "guild.aid": z.strictObject({ player: id }),
+  "rally.create": z.strictObject({ target, heroes: leaders, troops, waitSec: z.union([z.literal(120), z.literal(300)]), stance: openingStance }),
   "rally.join": z.strictObject({ rally: id, heroes: leaders, troops }),
   "rally.cancel": z.strictObject({ rally: id }),
   "defense.start": none,
@@ -157,7 +170,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 export const registerSchema = z.strictObject({
   invite: z.string().trim().max(40),
   name: text(2, 16).regex(/^[\p{L}\p{N} ]+$/u),
-  sect: z.enum(["thieu_lam", "hoa_son", "minh_giao"]),
+  sect: z.enum(SECTS),
 });
 /** POST /api/recover: vào lại bằng mã khôi phục. */
 export const recoverSchema = z.strictObject({ code: z.string().trim().min(8).max(64) });

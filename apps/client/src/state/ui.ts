@@ -1,7 +1,8 @@
 /** Trạng thái của giao diện: đang xem cảnh nào, chọn gì, mở bảng nào. Cảnh 3D và HTML nói chuyện với nhau qua đây. */
 import { signal } from "@preact/signals";
-import type { BuildingId } from "@smtb/config";
+import type { BuildingId, HeroId } from "@smtb/config";
 import type { Target } from "@smtb/protocol";
+import type { PlacingKind, PlacingProblem } from "../render/map/placing.ts";
 
 /** `map`: bản đồ giang hồ. `home`: sơn môn của mình. */
 export const scene = signal<"map" | "home">("home");
@@ -11,8 +12,9 @@ export const selection = signal<Target | null>(null);
 
 export type Panel =
   | { kind: "building"; building: BuildingId }
-  | { kind: "army"; target: Target; mode: "attack" | "gather" | "reinforce" | "rally" | "escort" }
-  | { kind: "heroes" }
+  | { kind: "army"; target: Target; mode: "attack" | "gather" | "reinforce" | "rally" | "escort" | "ambush" }
+  /** Không có `tab` thì mở danh sách hiệp khách của mình. `inn` là Khách Điếm. `hero` mở thẳng trang một người. */
+  | { kind: "heroes"; tab?: "inn"; hero?: HeroId }
   | { kind: "library" }
   | { kind: "bag" }
   | { kind: "quests" }
@@ -32,8 +34,20 @@ export const cameraTo = signal<{ x: number; y: number; zoom?: "near" | "mid" } |
 export const cameraAt = signal<{ x: number; y: number; width: number; height: number }>({ x: 0, y: 0, width: 0, height: 0 });
 /** Bật khi người chơi đang chọn chỗ dời sơn môn: chạm vào đất sẽ chọn ô thay vì bỏ chọn. */
 export const pickingCell = signal(false);
+/**
+ * Đang chọn chỗ đặt bẫy, tháp hoặc chỗ nấp. Giao diện bật và tắt. Lúc này cảnh 3D vẽ bóng mờ đi theo con trỏ,
+ * chạm hoặc kéo bóng mờ thì đổi ô; không chọn vật nào khác.
+ */
+export const placing = signal<PlacingKind | null>(null);
+/** Ô đang nhắm và lý do không đặt được ở đó (`null` là đặt được). Cảnh 3D cập nhật; rời chế độ đặt thì về `null`. */
+export const placingAt = signal<{ x: number; y: number; problem: PlacingProblem | null } | null>(null);
 
-export const settings = signal({ sound: true, quality: "auto" as "auto" | "low" | "high" });
+export const settings = signal({
+  sound: true,
+  quality: "auto" as "auto" | "low" | "high",
+  /** Giảm chuyển động: bớt rung, dừng hình và chớp sáng. Hệ điều hành xin giảm thì cũng coi như bật. */
+  calm: false,
+});
 export const webglFailed = signal(false);
 /** Chỉ số đo đạc, hiện khi mở trang với `?debug`. */
 export const debugLine = signal("");

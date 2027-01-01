@@ -88,5 +88,11 @@ test("tốc độ đạo theo phần Khinh Công, võ công, và lúc về", () 
   expect(travelSpeed({ swift1: 10, swift2: 5 })).toBeCloseTo(army.baseSpeed * (1 + army.swiftSpeedBonus));
   expect(travelSpeed({ swift1: 10, guard1: 10 })).toBeCloseTo(army.baseSpeed * (1 + army.swiftSpeedBonus / 2));
   expect(travelSpeed({ guard1: 1 }, { marchSpeed: 0.1, returnSpeed: 0.15 })).toBeCloseTo(army.baseSpeed * 1.1);
-  expect(travelSpeed({ guard1: 1 }, { marchSpeed: 0.1, returnSpeed: 0.15 }, true)).toBeCloseTo(army.baseSpeed * 1.25);
+  expect(travelSpeed({ guard1: 1 }, { marchSpeed: 0.1, returnSpeed: 0.15 }, { returning: true })).toBeCloseTo(army.baseSpeed * 1.25);
+  const helpers = { ladenSpeed: 0.2, reinforceSpeed: 0.3 };
+  expect(travelSpeed({ guard1: 1 }, helpers, { returning: true })).toBe(army.baseSpeed);
+  expect(travelSpeed({ guard1: 1 }, helpers, { returning: true, laden: true })).toBeCloseTo(army.baseSpeed * 1.2);
+  expect(travelSpeed({ guard1: 1 }, helpers, { reinforcing: true })).toBeCloseTo(army.baseSpeed * 1.3);
+  expect(travelSpeed({ siege1: 1 })).toBeCloseTo(army.baseSpeed * (1 - army.siegeSlow));
+  expect(travelSpeed({ siege1: 1, guard1: 1 }, { siegeHaste: 0.5 })).toBeCloseTo(army.baseSpeed * (1 - army.siegeSlow / 4));
 });

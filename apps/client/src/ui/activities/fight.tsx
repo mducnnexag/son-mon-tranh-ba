@@ -1,21 +1,30 @@
 /** Màn diễn lại trận đánh và kết quả. Dùng chung cho vượt ải, bí cảnh và xem lại chiến báo. */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { BRANCHES, type BranchId, type Resources, type Reward, type SectId, type TechniqueId } from "@smtb/config";
-import type { BattleLog, SideReport } from "@smtb/protocol";
-import { branchShares } from "@smtb/sim/shared";
-import { heroes as heroText, techniques } from "@smtb/text";
+import type { Resources, Reward, TechniqueId } from "@smtb/config";
+import type { BattleLog, ReportBody, SideReport } from "@smtb/protocol";
+import { heroes as heroText, stances, techniques } from "@smtb/text";
 import { Button, Crest, duration, full, HeroPortrait, useLayer } from "../kit/index.tsx";
 import { fight, reportText } from "../text-b.ts";
 import { Battlefield, Rays, Stamp, Stars, type SceneryKind } from "./art.tsx";
 import { celebrate, lootOf, LootGrid, type Loot } from "./celebrate.tsx";
+import { duelBonus, Stance } from "./stance.tsx";
+import { scriptOf, type Beat } from "./stage/script.ts";
+import { castSound, duelSound, strikeSound } from "./stage/sound.ts";
+import { forceOf, type Scene } from "./stage/stage.ts";
+import { START, Theater, type Moment } from "./stage/theater.tsx";
 import { play } from "../../audio/index.ts";
 
+type Opening = NonNullable<Extract<ReportBody, { kind: "battle" }>["duel"]>;
 export type BattleShow = {
   outcome: "win" | "loss" | "draw";
   me: SideReport;
   foe: SideReport;
   log: BattleLog;
+  /** Tỷ võ đầu trận. */
+  duel?: Opening | undefined;
+  /** Bên đánh úp. */
+  ambusher?: "mine" | "foe" | undefined;
   scene?: SceneryKind;
   title?: string;
   stars?: number;
@@ -25,78 +34,66 @@ export type BattleShow = {
   note?: string;
 };
 
-/** Phần quân còn lại của hai bên tại giây `t`, nội suy giữa các mốc. */
-export function shareAt(log: BattleLog, t: number): [number, number] {
-  const { points } = log;
-  const last = points.at(-1);
-  if (!last) return [1, 1];
-  if (t >= last[0]) return [last[1] / 1000, last[2] / 1000];
-  const at = points.findIndex((p) => p[0] > t);
-  if (at <= 0) return [points[0]![1] / 1000, points[0]![2] / 1000];
-  const [a, b] = [points[at - 1]!, points[at]!];
-  const k = (t - a[0]) / Math.max(0.001, b[0] - a[0]);
-  return [(a[1] + (b[1] - a[1]) * k) / 1000, (a[2] + (b[2] - a[2]) * k) / 1000];
+const percent = (share: number): string => `+${Math.round(share * 100)}%`;
+function sceneOf({ me, foe, log, duel, ambusher, outcome }: BattleShow): Scene {
+  const script = scriptOf(log, { mine: me, foe }, !!duel);
+  const winner = duel && duel.result !== "tie" ? (duel.result === "win" ? "mine" : "foe") : null;
+  return {
+    script,
+    mine: forceOf(me, script.beats, "mine"),
+    foe: forceOf(foe, script.beats, "foe"),
+    duel: duel ? { winner, ...(winner && { boost: percent(duelBonus((winner === "mine" ? me : foe).sect)) }) } : null,
+    winner: outcome === "win" ? "mine" : outcome === "loss" ? "foe" : null,
+    ambusher: ambusher ?? null,
+  };
 }
 
-const MAX_FIGURES = 18;
-const sectColor: Record<SectId, string> = { thieu_lam: "hoe", hoa_son: "cham", minh_giao: "son" };
-
-/** Đệ tử giấy gấp: áo hai mặt sáng tối, vũ khí theo nhánh. Luôn nhìn sang phải, bên địch được lật lại bằng CSS. */
-function Figure({ branch, color, down, n }: { branch: BranchId; color: string; down: boolean; n: number }) {
-  return (
-    <svg class="b-figure" viewBox="0 0 24 30" data-down={down || undefined} style={{ "--n": n }} aria-hidden="true">
-      <polygon points="12,9 4,28 12,28" style={{ fill: `var(--${color})` }} />
-      <polygon points="12,9 20,28 12,28" style={{ fill: `color-mix(in srgb, var(--${color}) 72%, var(--ink))` }} />
-      <circle cx="12" cy="7" r="4.5" style={{ fill: "color-mix(in srgb, var(--hoe) 26%, var(--paper))", stroke: "var(--ink)", strokeWidth: 1 }} />
-      {branch === "guard" && <polygon points="15,13 23,15 22,23 18,27 14,22" style={{ fill: "var(--hoe-dark)", stroke: "var(--ink)", strokeWidth: 1 }} />}
-      {branch === "swift" && <polygon points="15,19 23,3 24,6 17,20" style={{ fill: "var(--paper)", stroke: "var(--ink)", strokeWidth: 1 }} />}
-      {branch === "ranged" && <polygon points="19,11 20.500,15 24,16.500 20.500,18 19,22 17.500,18 14,16.500 17.500,15" style={{ fill: "var(--paper-3)", stroke: "var(--ink)", strokeWidth: 1 }} />}
-    </svg>
-  );
-}
-
-function figuresOf(side: SideReport, count: number): BranchId[] {
-  const shares = branchShares(side.troops);
-  // Hộ Pháp đứng trước, Ám Khí đứng sau.
-  const list = BRANCHES.flatMap((b) => Array.from({ length: Math.round(shares[b] * count) }, () => b));
-  while (list.length < count) list.push(list.at(-1) ?? "guard");
-  return list.slice(0, count);
-}
-
-function Half({ side, share, mine, hit, cheer }: { side: SideReport; share: number; mine: boolean; hit: boolean; cheer: boolean }) {
-  const biggest = side.initial;
-  const count = Math.max(4, Math.min(MAX_FIGURES, Math.round(4 + Math.log2(1 + biggest / 60) * 3)));
-  const figures = figuresOf(side, count);
-  const fallen = Math.round((1 - share) * count);
-  const color = side.sect ? sectColor[side.sect] : "neutral";
-  return (
-    <div class="b-half" data-mine={mine || undefined} data-hit={hit || undefined} data-cheer={cheer || undefined}>
-      {figures.map((branch, i) => (
-        // Ngã rải rác trong đội hình chứ không theo hàng.
-        <Figure key={i} branch={branch} color={color} n={i} down={(i * 7 + 3) % count < fallen} />
-      ))}
-    </div>
-  );
-}
-
-function SideHead({ side, share, mine }: { side: SideReport; share: number; mine: boolean }) {
+function SideHead({ side, left, mine, struck }: { side: SideReport; left: number; mine: boolean; /** Đổi giá trị thì con số nảy lên. */ struck: number }) {
   const lead = side.heroes[0];
+  const width = `${side.initial > 0 ? (left / side.initial) * 100 : 0}%`;
   return (
     <div class="b-battle-side" data-mine={mine || undefined}>
       <div class="b-battle-who">
-        {lead ? <HeroPortrait hero={lead.id} size={52} alt={heroText[lead.id]?.name ?? ""} /> : <Crest sect={side.sect} size={52} />}
+        <span class="b-battle-face">
+          {lead ? <HeroPortrait hero={lead.id} size={52} /> : <Crest sect={side.sect} size={52} />}
+          {lead && <em class="num">{lead.level}</em>}
+        </span>
         <span>
           <b>{side.name}</b>
-          <small>{lead ? `${heroText[lead.id]?.name ?? ""} · ${lead.level}` : mine ? fight.you : fight.foe}</small>
+          <small>{(lead && heroText[lead.id]?.name) || (mine ? fight.you : fight.foe)}</small>
         </span>
       </div>
       <div class="b-battle-bar">
-        <i style={{ width: `${share * 100}%` }} />
+        <i class="b-battle-lag" style={{ width }} />
+        <i style={{ width }} />
       </div>
-      <b class="num b-battle-count">{full(Math.round(side.initial * share))}</b>
+      <b class="num b-battle-count" key={struck}>
+        {full(left)}
+      </b>
     </div>
   );
 }
+
+/** Hai thế lật ra, rồi một câu nói rõ ai khắc ai và được gì. */
+function Faceoff({ duel, me, foe, phase }: { duel: Opening; me: SideReport; foe: SideReport; phase: Moment["duel"] }) {
+  const won = duel.result === "win";
+  const [up, down] = won ? [duel.mine, duel.theirs] : [duel.theirs, duel.mine];
+  return (
+    <div class="b-faceoff" data-testid="battle-duel">
+      <div class="b-faceoff-cards">
+        {([[duel.mine, duel.result === "win"], [duel.theirs, duel.result === "loss"]] as const).map(([id, wins], i) => (
+          <span key={i} class="b-flip" data-open={phase !== "wait" || undefined} data-won={(phase === "hit" && wins) || undefined}>
+            {phase === "wait" ? "?" : <Stance id={id} />}
+          </span>
+        ))}
+      </div>
+      <p>{phase !== "hit" ? fight.duel : duel.result === "tie" ? fight.duelTie : fight.duelWon(stances[up].name, stances[down].name, won, percent(duelBonus((won ? me : foe).sect)))}</p>
+    </div>
+  );
+}
+
+/** Người chơi đã bấm "Nhanh hơn" thì các trận sau cũng chạy nhanh, tới khi tải lại trang. */
+let hurried = false;
 
 function Losses({ side, mine }: { side: SideReport; mine: boolean }) {
   return (
@@ -115,43 +112,42 @@ function Losses({ side, mine }: { side: SideReport; mine: boolean }) {
 }
 
 export function BattleStage({ show, onDone, children }: { show: BattleShow; onDone: () => void; children?: ComponentChildren }) {
+  const scene = useMemo(() => sceneOf(show), [show]);
+  const { beats } = scene.script;
   const end = show.log.points.at(-1)?.[0] ?? 0;
-  const [t, setT] = useState(end ? 0 : end);
-  const [over, setOver] = useState(!end);
-  const speed = useRef(1);
+  const [over, setOver] = useState(!beats.length);
+  const [moment, setMoment] = useState<Moment>(START);
+  const [fast, setFast] = useState(hurried);
+  const speed = fast ? 2 : 1;
   const root = useRef<HTMLDivElement>(null);
   useLayer(root, over ? onDone : () => setOver(true), true);
-
   useEffect(() => {
-    if (over) {
-      play(show.outcome === "win" ? "win" : "loss");
-      return;
-    }
-    play("clash");
-    // Trận dài mấy cũng diễn gọn trong 6 tới 9 giây.
-    const rate = end / Math.min(9, Math.max(6, end / 15));
-    let frame = 0;
-    let last = performance.now();
-    let now = 0;
-    const step = (at: number) => {
-      now += (Math.min(100, at - last) / 1000) * rate * speed.current;
-      last = at;
-      setT(Math.min(end, now));
-      if (now >= end) setTimeout(() => setOver(true), 500);
-      else frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    if (over) play(show.outcome === "win" ? "win" : "loss");
   }, [over]);
 
-  const [mine, foe] = over ? shareAt(show.log, end) : shareAt(show.log, t);
-  const window_ = Math.max(3, end / 7);
-  const signature = over ? undefined : show.log.signatures.findLast((s) => t >= s.at && t < s.at + window_);
-  const signatureKey = signature ? `${signature.at}-${signature.mine}` : "";
   useEffect(() => {
-    if (signatureKey) play("signature");
-  }, [signatureKey]);
+    if (!over && show.ambusher) play("ambush");
+  }, []);
 
+  const onMoment = (next: Moment, before: Moment) => {
+    setMoment(next);
+    if (over) return;
+    if (next.duel === "reveal" && before.duel === "wait") {
+      const [sound, delay] = duelSound(speed);
+      play(sound, 1, delay);
+    }
+    // Diễn gọn hoặc tua nhanh thì không đủ chỗ cho tiếng lấy đà, chỉ còn cú nện.
+    const quick = (beat: Beat) => fast || beat.cast!.brief;
+    const casting = next.casting !== before.casting ? beats[next.casting] : undefined;
+    if (casting && !quick(casting)) play(castSound(casting.cast!.hero));
+    const landed = next.landed > before.landed ? beats[next.landed - 1]! : null;
+    if (landed && !landed.cast) play(strikeSound(show[landed.leads === "mine" ? "me" : "foe"].troops));
+    else if (landed && quick(landed)) play("hit_heavy");
+  };
+
+  const last = moment.landed ? beats[moment.landed - 1] : undefined;
+  const left = over ? { mine: show.me.left, foe: show.foe.left } : (last?.left ?? { mine: show.me.initial, foe: show.foe.initial });
+  const cast = over ? null : beats[moment.casting]?.cast;
   const loot: Loot[] = [...lootOf(show.reward ?? {}), ...lootOf({ res: show.loot ?? {} })];
   if (show.fragment) loot.push({ key: "fragment", icon: "fragment", tone: "var(--paper-3)", amount: "×1", name: techniques[show.fragment]?.name ?? "Tàn quyển" });
   const won = show.outcome === "win";
@@ -163,24 +159,25 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
       </div>
       {show.title && <h2 class="b-battle-title">{show.title}</h2>}
       <div class="b-battle-heads">
-        <SideHead side={show.me} share={mine} mine />
-        <span class="b-battle-time num">{duration(over ? end : t)}</span>
-        <SideHead side={show.foe} share={foe} mine={false} />
+        <SideHead side={show.me} left={left.mine} mine struck={moment.landed} />
+        <span class="b-battle-time num">{duration(over ? end : (last?.to ?? 0))}</span>
+        <SideHead side={show.foe} left={left.foe} mine={false} struck={moment.landed} />
       </div>
       <div class="b-battle-field">
-        <Half side={show.me} share={mine} mine hit={!!signature && !signature.mine} cheer={over && won} />
-        {!over && t > 0 && <i class="b-clash" aria-hidden="true" />}
-        <Half side={show.foe} share={foe} mine={false} hit={!!signature?.mine} cheer={over && show.outcome === "loss"} />
+        <Theater scene={scene} speed={speed} over={over} onMoment={onMoment} onEnd={() => setOver(true)} />
+        {!over && show.ambusher && moment.landed === 0 && moment.duel === "done" && (
+          <div class="b-ambush">
+            <Stamp text={fight.ambush} tone={show.ambusher === "mine" ? "var(--dong-dark)" : "var(--son)"} />
+          </div>
+        )}
+        {!over && show.duel && moment.duel !== "done" && <Faceoff duel={show.duel} me={show.me} foe={show.foe} phase={moment.duel} />}
+        {cast && (
+          <div class="b-signature" key={moment.casting} data-mine={cast.mine || undefined} data-testid="battle-signature">
+            <small>{heroText[cast.hero]?.name}</small>
+            <b>{heroText[cast.hero]?.skill}</b>
+          </div>
+        )}
       </div>
-      {signature && (
-        <div class="b-signature" key={signatureKey} data-mine={signature.mine || undefined}>
-          <HeroPortrait hero={signature.hero} size={84} />
-          <span>
-            <small>{heroText[signature.hero]?.name}</small>
-            <b>{heroText[signature.hero]?.skill}</b>
-          </span>
-        </div>
-      )}
       {over ? (
         <div class="b-battle-result" data-testid="battle-result" data-outcome={show.outcome}>
           <div class="b-battle-verdict">
@@ -202,7 +199,9 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
         </div>
       ) : (
         <div class="b-battle-controls">
-          <Button onClick={() => void (speed.current *= 2)}>{fight.faster}</Button>
+          <Button onClick={() => setFast((hurried = !fast))} testid="battle-speed">
+            {fast ? fight.normal : fight.faster}
+          </Button>
           <Button onClick={() => setOver(true)} testid="battle-skip">
             {fight.skip}
           </Button>

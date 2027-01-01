@@ -3,6 +3,7 @@ import { ActivityPanels, NoticeListener } from "./activities/index.tsx";
 import { Gate, Loading } from "./Gate.tsx";
 import { Hud } from "./hud/Hud.tsx";
 import { OverlayHost, ToastHost } from "./kit/index.tsx";
+import { Placing } from "./Placing.tsx";
 import { Panels } from "./panels/index.tsx";
 import { Relocate } from "./Relocate.tsx";
 import { SelectionCard } from "./SelectionCard.tsx";
@@ -21,6 +22,7 @@ export function App() {
           <Hud />
           <SelectionCard />
           <Relocate />
+          <Placing />
           <Panels />
           <SocialPanels />
           <ActivityPanels />

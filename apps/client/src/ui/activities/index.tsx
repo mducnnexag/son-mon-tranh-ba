@@ -1,10 +1,11 @@
 /** Nhiệm vụ và hoạt động. Mỗi thành phần tự đọc `panel` nên chỉ cần đặt một lần ở gốc giao diện. */
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { HEROES, type HeroId, type TechniqueId } from "@smtb/config";
 import type { Notice } from "@smtb/protocol";
 import { me, notices } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
-import { toast } from "../kit/index.tsx";
+import { run, toast } from "../kit/index.tsx";
+import { notice as text } from "../text-b.ts";
 import "./activities.css";
 import { heroJoined, RewardFlash, StageHost, techniqueLearned } from "./celebrate.tsx";
 import { ActivitiesPanel } from "./hub.tsx";
@@ -17,12 +18,32 @@ import { GuideRing } from "./tracker.tsx";
 export { hotActivities } from "./hub.tsx";
 export { claimable } from "./objective.ts";
 export { QuestTracker } from "./tracker.tsx";
+export { TokenGuide } from "./token-guide.tsx";
 
 export function ActivityPanels() {
   const open = panel.value;
   if (open?.kind === "quests") return <QuestsPanel />;
   if (open?.kind === "activities") return <ActivitiesPanel tab={open.tab} />;
   return null;
+}
+
+/** Cảm ơn người vừa chữa giúp bằng một chạm, qua kênh bang. */
+function Thank({ name }: { name: string }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <button
+      type="button"
+      class="b-thank"
+      disabled={sent}
+      onClick={async () => {
+        setSent(true);
+        if ((await run("chat.send", { channel: "guild", text: text.thanks(name) })) === undefined) setSent(false);
+      }}
+      data-testid="notice-thank"
+    >
+      {sent ? text.thanked : text.thank}
+    </button>
+  );
 }
 
 let queue: readonly Waiting[] = [];
@@ -34,13 +55,13 @@ function showNext(): void {
   timer = undefined;
   if (!next) return;
   const ms = showFor(next, rest.length > 0);
-  toast(next.view.text, { icon: next.view.icon, tone: next.view.tone, ms });
+  toast(next.view.text, { icon: next.view.icon, tone: next.view.tone, ms, ...(next.thank && { body: <Thank name={next.thank} /> }) });
   timer = setTimeout(showNext, ms);
 }
 
 function announce(notice: Notice): void {
   const hero = notice.params?.hero;
-  if (notice.code === "hero_joined" && HEROES.includes(hero as HeroId)) return heroJoined(hero as HeroId);
+  if ((notice.code === "hero_joined" || notice.code === "hero_recruited") && HEROES.includes(hero as HeroId)) return heroJoined(hero as HeroId, notice.code === "hero_recruited");
   const view = noticeView(notice);
   if (!view) return;
   play(view.sound);

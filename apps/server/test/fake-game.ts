@@ -109,18 +109,29 @@ export class FakeGame implements GameApi {
   /** Cố ý luôn kèm `own`: máy chủ phải tự gỡ ra dù lõi có sót. */
   armyView(id: string): ArmyView {
     const { owner, mode, state, path, start, speed, troops, target } = this.state.armies.get(id)!;
-    const own = { heroes: [], troops, initial: 0, target, cargo: { food: 0, wood: 0, iron: 0, silver: 0 }, gatherEndsAt: null, arriveAt: 1 };
-    return { id, owner, ownerName: "", sect: null, guild: null, hero: null, mode, state, path, start, speed, size: 1, own };
+    const own = { heroes: [], troops, initial: 0, target, cargo: { food: 0, wood: 0, iron: 0, silver: 0 }, gatherEndsAt: null, arriveAt: 1, stance: null };
+    return { id, owner, ownerName: "", sect: null, guild: null, hero: null, mode, state, path, start, speed, size: 1, branch: "mixed", ...(state === "ambush" && { hidden: true }), own };
+  }
+  /** Đúng luật trong hợp đồng: quân đang nấp và bẫy chỉ chủ, đồng bang và ai nhận ra mới thấy. */
+  canSee(viewer: string, id: string): boolean {
+    const army = this.state.armies.get(id);
+    const object = this.state.objects.get(id);
+    const secret = army?.state === "ambush" ? army : object?.kind === "trap" ? object : null;
+    if (!secret || secret.owner === viewer) return true;
+    const guild = this.state.players.get(viewer)?.guildId ?? null;
+    if (guild !== null && this.state.players.get(secret.owner!)?.guildId === guild) return true;
+    return secret.seenBy?.some((key) => key === viewer || key === guild) ?? false;
   }
   objectView(id: string) {
-    return this.state.objects.get(id) as never;
+    const { seenBy: _, ...view } = this.state.objects.get(id) as WorldObject & { seenBy?: string[] };
+    return view as never;
   }
   guildSummary(id: string) {
     const { name, tag, members } = this.state.guilds.get(id) as Guild;
     return { id, name, tag, members: members.length, power: 0, leader: "" };
   }
   guildView(id: string, _viewer: string, online: ReadonlySet<string>) {
-    return { ...this.guildSummary(id), roster: this.state.guilds.get(id)!.members.map((m) => ({ id: m.id, online: online.has(m.id) })) } as never;
+    return { ...this.guildSummary(id), roster: this.state.guilds.get(id)!.members.map((m) => ({ id: m.id, online: online.has(m.id) })), helps: [] } as never;
   }
   activityView() {
     return { boss: null, nextBossAt: 0, contest: { board: "gather" as const, endsAt: 0 } };

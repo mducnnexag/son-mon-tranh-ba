@@ -1,7 +1,7 @@
 /** Cộng, trừ, đếm quân. Mọi hàm trả về đối tượng mới, trừ hàm có ghi "sửa tại chỗ". */
 import {
-  army,
   type BranchId,
+  BRANCHES,
   hero as heroConfig,
   type Modifiers,
   technique as techniqueConfig,
@@ -99,13 +99,19 @@ export function splitTroops(total: Troops, parts: readonly Troops[]): Troops[] {
   return out;
 }
 
-/** Phần quân của mỗi nhánh, tổng bằng 1. Không có quân thì cả ba bằng 0. */
+/** Phần quân của mỗi nhánh, tổng bằng 1. Không có quân thì mọi nhánh bằng 0. */
 export function branchShares(troops: Troops): Record<BranchId, number> {
-  const shares: Record<BranchId, number> = { guard: 0, swift: 0, ranged: 0 };
+  const shares: Record<BranchId, number> = { guard: 0, swift: 0, ranged: 0, siege: 0 };
   const total = countTroops(troops);
   if (total <= 0) return shares;
   for (const id of TROOPS) shares[specs[id].branch] += (troops[id] ?? 0) / total;
   return shares;
+}
+
+/** Nhánh chiếm từ nửa đạo trở lên, không có thì là quân trộn. */
+export function mainBranch(troops: Troops): BranchId | "mixed" {
+  const shares = branchShares(troops);
+  return BRANCHES.find((branch) => shares[branch] >= 0.5) ?? "mixed";
 }
 
 /** Quân của một nhánh và bậc, ví dụ `troopId("guard", 2)` là `guard2`. */
@@ -116,5 +122,7 @@ export function troopId(branch: BranchId, tier: 1 | 2): TroopId {
 /** Sức mang của cả đạo. `raiding` thì tính thêm phần chỉ có khi cướp. */
 export function carryCapacity(troops: Troops, modifiers: Modifiers = {}, raiding = false): number {
   const bonus = (modifiers.load ?? 0) + (raiding ? (modifiers.raidLoad ?? 0) : 0);
-  return Math.floor(countTroops(troops) * army.loadPerTroop * (1 + bonus));
+  let load = 0;
+  for (const id of TROOPS) load += (troops[id] ?? 0) * specs[id].load;
+  return Math.floor(load * (1 + bonus));
 }

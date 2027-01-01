@@ -1,6 +1,10 @@
 /** Chọn quân cho một đạo. Chỉ tính toán, không đọc trạng thái. */
-import { BRANCHES, COUNTERS, type BranchId, type TroopId, type Troops } from "@smtb/config";
+import { army, COUNTERS, type BranchId, type TroopId, type Troops } from "@smtb/config";
 import { branchShares, countTroops, takeTroops } from "@smtb/sim/shared";
+
+/** Ba nhánh trong vòng khắc chế. Cơ Quan đứng ngoài: không khắc ai, không ai khắc, và yếu khi giao chiến. */
+export const FIGHTERS = ["guard", "swift", "ranged"] as const satisfies readonly BranchId[];
+export type Fighter = (typeof FIGHTERS)[number];
 
 /** Lấy từ trên xuống theo thứ tự cho tới khi đủ `cap`. */
 function fill(available: Troops, cap: number, order: readonly TroopId[]): Troops {
@@ -15,11 +19,15 @@ function fill(available: Troops, cap: number, order: readonly TroopId[]): Troops
 }
 
 const only = (available: Troops, ids: readonly TroopId[]): Troops => Object.fromEntries(ids.flatMap((id) => (available[id] ? [[id, available[id]]] : [])));
+const SIEGE = ["siege2", "siege1"] as const satisfies readonly TroopId[];
 
-/** Đông nhất có thể: bậc Nội Môn trước, trong một bậc thì giữ tỷ lệ các nhánh. */
+/** Chỗ còn trống sau khi đã lấy hết quân biết đánh thì mới tới Cơ Quan. */
+const topUp = (picked: Troops, available: Troops, cap: number): Troops => ({ ...picked, ...fill(available, cap - countTroops(picked), SIEGE) });
+
+/** Mạnh nhất có thể: bậc Nội Môn trước, trong một bậc thì giữ tỷ lệ các nhánh, Cơ Quan sau cùng. */
 export function mostTroops(available: Troops, cap: number): Troops {
   const elite = takeTroops(only(available, ["guard2", "swift2", "ranged2"]), cap);
-  return { ...elite, ...takeTroops(only(available, ["guard1", "swift1", "ranged1"]), cap - countTroops(elite)) };
+  return topUp({ ...elite, ...takeTroops(only(available, ["guard1", "swift1", "ranged1"]), cap - countTroops(elite)) }, available, cap);
 }
 
 /** Ba nhánh bằng nhau. Nhánh nào thiếu thì hai nhánh kia bù. */
@@ -27,30 +35,52 @@ export function balancedTroops(available: Troops, cap: number): Troops {
   const have = (b: BranchId) => (available[`${b}1`] ?? 0) + (available[`${b}2`] ?? 0);
   const picked: Troops = {};
   let room = Math.max(0, cap);
-  [...BRANCHES]
+  [...FIGHTERS]
     .sort((a, b) => have(a) - have(b))
     .forEach((branch, i) => {
-      const share = fill(available, Math.floor(room / (BRANCHES.length - i)), [`${branch}2`, `${branch}1`]);
+      const share = fill(available, Math.floor(room / (FIGHTERS.length - i)), [`${branch}2`, `${branch}1`]);
       Object.assign(picked, share);
       room -= countTroops(share);
     });
-  return picked;
+  return topUp(picked, available, cap);
 }
 
-/** Nhánh đông nhất của địch, hoặc `null` nếu địch trộn đều, không nhánh nào vượt 40%. */
-export function mainBranch(foe: Troops): BranchId | null {
+/** Nhánh đông nhất của địch trong vòng khắc chế, hoặc `null` nếu địch trộn đều, không nhánh nào vượt 40%. */
+export function mainBranch(foe: Troops): Fighter | null {
   const shares = branchShares(foe);
-  const top = BRANCHES.reduce((best, b) => (shares[b] > shares[best] ? b : best));
+  const top = FIGHTERS.reduce<Fighter>((best, b) => (shares[b] > shares[best] ? b : best), "guard");
   return shares[top] > 0.4 ? top : null;
 }
 
 /** Nhánh khắc được `foe`. */
-export const counterOf = (foe: BranchId): BranchId => BRANCHES.find((b) => COUNTERS[b] === foe)!;
+export const counterOf = (foe: Fighter): Fighter => FIGHTERS.find((b) => COUNTERS[b] === foe)!;
 
-/** Ưu tiên nhánh khắc địch, rồi nhánh ngang với địch, cuối cùng mới tới nhánh bị địch khắc. */
-export function counterTroops(available: Troops, cap: number, foe: BranchId): Troops {
-  const order = [counterOf(foe), foe, COUNTERS[foe]];
-  return fill(available, cap, order.flatMap((b): TroopId[] => [`${b}2`, `${b}1`]));
+/** Ưu tiên nhánh khắc địch, rồi nhánh ngang với địch, sau nữa mới tới nhánh bị địch khắc. */
+export function counterTroops(available: Troops, cap: number, foe: Fighter): Troops {
+  const last = FIGHTERS.find((b) => COUNTERS[foe] === b)!;
+  return topUp(fill(available, cap, [counterOf(foe), foe, last].flatMap((b): TroopId[] => [`${b}2`, `${b}1`])), available, cap);
+}
+
+/** Phần Cơ Quan nên mang khi đánh sơn môn: vừa đủ làm tường mất tác dụng thì thôi, nhiều hơn nữa chỉ làm đạo quân yếu đi. */
+const SIEGE_SHARE = Math.min(0.25, 1 / army.siegeWallBreak);
+/** Đội hình cướp sơn môn: một phần tư là Cơ Quan, còn lại là quân khắc địch nếu đã biết địch có gì. */
+export function raidTroops(available: Troops, cap: number, foe: Fighter | null): Troops {
+  const siege = Math.min((available.siege1 ?? 0) + (available.siege2 ?? 0), Math.floor(Math.min(cap, countTroops(available)) * SIEGE_SHARE));
+  const fighters = { ...available, siege1: 0, siege2: 0 };
+  return topUp(foe ? counterTroops(fighters, cap - siege, foe) : mostTroops(fighters, cap - siege), available, cap);
+}
+
+/** Chở được nhiều nhất: Cơ Quan trước, chỗ còn lại là quân biết đánh để giữ hàng. */
+export function haulTroops(available: Troops, cap: number): Troops {
+  const siege = fill(available, cap, SIEGE);
+  return { ...siege, ...mostTroops({ ...available, siege1: 0, siege2: 0 }, cap - countTroops(siege)) };
+}
+
+/** Phần sức tường Sơn Môn mà đạo này bỏ qua được, 0 tới 1. */
+export function wallIgnored(troops: Troops, wallBreak = 0): number {
+  const total = countTroops(troops);
+  const siege = (troops.siege1 ?? 0) + (troops.siege2 ?? 0);
+  return total > 0 ? Math.min(1, (siege / total) * army.siegeWallBreak * (1 + wallBreak)) : 0;
 }
 
 /** Đội hình lần trước, cắt bớt cho vừa số quân đang có và cỡ đạo hiện tại. */

@@ -1,7 +1,8 @@
+import type { BranchId } from "@smtb/config";
 import { describe, expect, it } from "vitest";
 import { along, ERRANDS, pathLength, route, SPOTS } from "../src/render/home/paths.ts";
 import { crowdOf, drillSlots } from "../src/render/home/people.ts";
-import { branchesOf, escortSlots, fightSlots, marchSlots, ringSlots, type Slot, troopCount } from "../src/render/map/formation.ts";
+import { branchesOf, escortSlots, fightSlots, hideSlots, marchSlots, mixOf, ringSlots, type Slot, STAND, troopCount } from "../src/render/map/formation.ts";
 import { type Fighter, pairFoes } from "../src/render/map/fights.ts";
 
 const closest = (slots: readonly Slot[]) => Math.min(...slots.flatMap((a, i) => slots.slice(i + 1).map((b) => Math.hypot(a.ahead - b.ahead, a.side - b.side))));
@@ -15,17 +16,35 @@ describe("đội hình đạo quân", () => {
     expect(troopCount(99, 24)).toBe(24);
   });
 
-  it.each([5, 9, 14, 19, 24])("%i người: không ai đứng đè lên ai", (count) => {
-    for (const slots of [marchSlots(count), fightSlots(count), ringSlots(count, 0.95), escortSlots(count)]) {
-      expect(slots).toHaveLength(count);
-      expect(closest(slots)).toBeGreaterThan(0.15);
+  it.each([5, 9, 14, 19, 24])("%i người đủ kiểu nhánh: không ai đứng đè lên ai, mỗi người một chỗ", (count) => {
+    for (const main of ["mixed", "guard", "swift", "ranged", "siege"] as const) {
+      const branches = branchesOf(count, undefined, 0.4, main);
+      const mix = mixOf(branches);
+      for (const slots of [marchSlots(mix), fightSlots(mix), ringSlots(branches.length, 0.95), escortSlots(branches.length), hideSlots(branches.length)]) {
+        expect(slots).toHaveLength(branches.length);
+        if (slots.length > 1) expect(closest(slots)).toBeGreaterThan(0.15);
+      }
     }
   });
 
-  it("hành quân thì mọi người đi sau chủ tướng, giao chiến thì chừa chỗ giữa hàng đầu cho chủ tướng", () => {
-    expect(Math.max(...marchSlots(24).map((s) => s.ahead))).toBeLessThan(-0.3);
-    const front = fightSlots(24).slice(0, 4);
-    expect(Math.min(...front.map((s) => Math.abs(s.side)))).toBeGreaterThan(0.2);
+  it("hành quân thì mọi người đi sau chủ tướng, giao chiến thì chừa trống đầu tuyến cho chủ tướng", () => {
+    const mix = mixOf(branchesOf(24, undefined, 0.4));
+    expect(Math.max(...marchSlots(mix).map((s) => s.ahead))).toBeLessThan(-0.3);
+    const fight = fightSlots(mix);
+    expect(Math.min(...fight.map((s) => Math.hypot(s.ahead, s.side - STAND)))).toBeGreaterThan(0.5);
+  });
+
+  it("Cơ Quan đứng sau cùng và thưa nhất, Ám Khí đứng sau người cận chiến", () => {
+    const branches = branchesOf(24, { guard1: 400, swift1: 200, ranged1: 300, siege1: 400 }, 0);
+    for (const slots of [marchSlots(mixOf(branches)), fightSlots(mixOf(branches))]) {
+      const of = (branch: BranchId) => slots.filter((_, i) => branches[i] === branch);
+      const most = (list: readonly Slot[]) => Math.max(...list.map((s) => s.ahead));
+      const least = (list: readonly Slot[]) => Math.min(...list.map((s) => s.ahead));
+      expect(most(of("siege"))).toBeLessThan(least(of("ranged")));
+      // Mỗi người lệch hàng một chút cho tự nhiên.
+      expect(most(of("ranged"))).toBeLessThan(least([...of("guard"), ...of("swift")]) + 0.1);
+      expect(closest(of("siege"))).toBeGreaterThan(0.6);
+    }
   });
 
   it("tỷ lệ nhánh giống quân số thật", () => {
@@ -33,6 +52,10 @@ describe("đội hình đạo quân", () => {
     expect(list.filter((b) => b === "guard")).toHaveLength(15);
     expect(list.filter((b) => b === "ranged")).toHaveLength(5);
     expect(branchesOf(12, undefined, 0.5)).toHaveLength(12);
+    // Cỗ máy chiếm chỗ của nhiều người nên đạo nhiều máy có ít bóng người hơn, nhưng không bao giờ trống.
+    const machines = branchesOf(24, { siege1: 900 }, 0);
+    expect(machines.length).toBeGreaterThan(0);
+    expect(new Set(machines)).toEqual(new Set(["siege"]));
   });
 });
 

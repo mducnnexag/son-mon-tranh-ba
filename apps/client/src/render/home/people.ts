@@ -1,18 +1,22 @@
-import { type HeroId, type SectId, type Troops } from "@smtb/config";
+import { type HeroId, type SectId, TROOPS, type Troops } from "@smtb/config";
 import type { GroundDecals } from "../common/decals.ts";
 import { Decal } from "../common/decals.ts";
-import { ModelPool } from "../common/batches.ts";
+import { packStrike, packStyle, packWalk, type Style } from "../common/act.ts";
+import { MixedPool, ModelPool } from "../common/batches.ts";
 import { paper } from "../common/materials.ts";
 import { clamp, hash2, smoothstep } from "../common/noise.ts";
 import { SHADOW } from "../common/palette.ts";
+import { personShade } from "../common/simple-shapes.ts";
 import { strongholdSlots } from "../../models/index.ts";
 import { branchesOf } from "../map/formation.ts";
+import { heroStyle } from "../map/hero-style.ts";
+import { swing } from "../map/tempo.ts";
 import { along, ERRANDS, pathLength, route, type SpotId } from "./paths.ts";
 
 const SCALE = 1.02;
 const WALK_SPEED = 0.55;
 
-type Walker = { model: string; phase: number; side: number; speed: number; at: SpotId; path: SpotId[]; length: number; gone: number; wait: number; x: number; y: number; z: number; yaw: number };
+type Walker = { model: string; style: Style; phase: number; side: number; speed: number; at: SpotId; path: SpotId[]; length: number; gone: number; wait: number; x: number; y: number; z: number; yaw: number };
 
 /** Số người hiện trong sơn môn theo quân số đang ở nhà. */
 export function crowdOf(troops: number): { drill: number; stroll: number } {
@@ -33,10 +37,11 @@ export function drillSlots(count: number, width: number): { x: number; z: number
 
 /** Đệ tử luyện võ, đệ tử đi lại giữa các công trình, thợ xây và hiệp khách ở nhà. */
 export class HomePeople {
-  readonly pool = new ModelPool(paper("march"), { extra: true });
+  readonly pool = new ModelPool(paper("march"), { extra: true, shade: personShade });
+  readonly figures = new MixedPool(paper("march"), { room: 8 });
   #walkers: Walker[] = [];
-  #drill: { model: string; x: number; y: number; z: number; yaw: number; phase: number }[] = [];
-  #heroes: { model: string; x: number; y: number; z: number; yaw: number; phase: number; strike: number }[] = [];
+  #drill: { model: string; style: Style; x: number; y: number; z: number; yaw: number; phase: number }[] = [];
+  #heroes: { model: string; style: Style; x: number; y: number; z: number; yaw: number; phase: number; strike: number }[] = [];
   #key = "";
 
   /** `trainingScale`: bề rộng sân Diễn Võ Trường lúc này. */
@@ -49,8 +54,13 @@ export class HomePeople {
     const slot = strongholdSlots.training;
     const [c, s] = [Math.cos(slot.rotation), Math.sin(slot.rotation)];
     const place = (x: number, z: number) => ({ x: slot.x + c * x + s * z, y: slot.y + 0.16, z: slot.z - s * x + c * z, yaw: slot.rotation });
-    const branches = branchesOf(shown.drill, troops, 0.5);
-    this.#drill = drillSlots(shown.drill, yardWidth).map((at, i) => ({ model: `troop:${sect}:${branches[i]!}`, ...place(at.x, at.z), phase: hash2(i, 3) * 0.035 }));
+    // Người tập xếp hàng; có Cơ Quan ở nhà thì một cỗ máy đỗ góc sau sân.
+    const branches = branchesOf(shown.drill, troops, 0.5).filter((branch) => branch !== "siege");
+    this.#drill = drillSlots(branches.length, yardWidth).map((at, i) => ({ model: `troop:${sect}:${branches[i] ?? "guard"}`, style: branches[i] ?? "guard", ...place(at.x, at.z), phase: hash2(i, 3) * 0.035 }));
+
+    if (troops && TROOPS.some((troop) => troop.startsWith("siege") && (troops[troop] ?? 0) > 0)) {
+      this.#drill.push({ model: `troop:${sect}:siege`, style: "siege", ...place(yardWidth * 0.3, -yardWidth * 0.36), phase: 0.4 });
+    }
 
     this.#heroes = heroes.slice(0, 3).map((hero, i) => {
       const spot =
@@ -59,13 +69,14 @@ export class HomePeople {
           : i === 1
             ? { ...place(-yardWidth * 0.27, -yardWidth * 0.16), strike: 0.8 }
             : { x: 1.75, y: 5.86, z: -6.5, yaw: -0.3, strike: 0 };
-      return { model: `hero:${hero}`, phase: hash2(i, 4), ...spot };
+      return { model: `hero:${hero}`, style: heroStyle(hero), phase: hash2(i, 4), ...spot };
     });
 
-    const kinds = branchesOf(shown.stroll, troops, 0.3);
+    // Cỗ máy không leo cầu thang: người đi lại chỉ lấy ba nhánh kia.
+    const kinds = branchesOf(shown.stroll, troops, 0.3).filter((branch) => branch !== "siege");
     this.#walkers = Array.from({ length: shown.stroll }, (_, i) => {
       const at = ERRANDS[Math.floor(hash2(i, 11) * ERRANDS.length)]!;
-      const walker: Walker = { model: `troop:${sect}:${kinds[i]!}`, phase: hash2(i, 12), side: 0.16 + hash2(i, 13) * 0.22, speed: WALK_SPEED * (0.85 + hash2(i, 14) * 0.35), at, path: [at], length: 0, gone: 0, wait: 0, x: 0, y: 0, z: 0, yaw: 0 };
+      const walker: Walker = { model: `troop:${sect}:${kinds[i] ?? "guard"}`, style: kinds[i] ?? "guard", phase: hash2(i, 12), side: 0.16 + hash2(i, 13) * 0.22, speed: WALK_SPEED * (0.85 + hash2(i, 14) * 0.35), at, path: [at], length: 0, gone: 0, wait: 0, x: 0, y: 0, z: 0, yaw: 0 };
       this.#send(walker);
       // Lúc mở cảnh mọi người đã ở dọc đường chứ không cùng xuất phát.
       walker.gone = walker.length * hash2(i, 15);
@@ -85,19 +96,21 @@ export class HomePeople {
 
   /** `sites`: công trình đang xây, mỗi nơi có vài người thợ. `busy`: đang luyện quân thật. */
   update(time: number, dt: number, night: number, busy: boolean, sites: readonly { x: number; y: number; z: number; yaw: number; reach: number }[], worker: string, decals: GroundDecals | null): void {
-    const { pool } = this;
+    const { pool, figures } = this;
     const shade = (x: number, y: number, z: number, size: number) => decals?.add(Decal.shadow, x, y + 0.03, z, size, SHADOW, 0.34);
     pool.begin();
+    figures.begin();
     // Tập một bài chừng mười giây rồi nghỉ; đang luyện quân thì tập liền.
     const beat = busy ? 1 : smoothstep(-0.55, -0.25, Math.sin(time * 0.5));
+    const blow = (phase: number) => packStrike(beat, swing((time * 0.9 + phase) % 1));
     const awake = night > 0.7 && !busy ? Math.ceil(this.#drill.length * 0.35) : this.#drill.length;
     for (let i = 0; i < awake; i++) {
       const p = this.#drill[i]!;
-      pool.add(p.model, p.x, p.y, p.z, p.yaw, SCALE, p.phase, 0, beat);
+      pool.add(p.model, p.x, p.y, p.z, p.yaw, SCALE, packStyle(p.style, p.phase), 0, blow(p.phase));
       shade(p.x, p.y, p.z, 0.2);
     }
     for (const h of this.#heroes) {
-      pool.add(h.model, h.x, h.y, h.z, h.yaw, SCALE, h.phase, 0, h.strike * beat);
+      figures.add(h.model, "near", h.x, h.y, h.z, h.yaw, SCALE, packStyle(h.style, h.phase, true), 0, h.strike > 0 ? blow(0) : 0, 0);
       shade(h.x, h.y, h.z, 0.26);
     }
     const out = Math.ceil(this.#walkers.length * (1 - 0.55 * night));
@@ -110,7 +123,7 @@ export class HomePeople {
         if (w.wait <= 0) this.#send(w);
       }
       along(w.path, w.gone, w.side, w);
-      pool.add(w.model, w.x, w.y, w.z, w.yaw, SCALE, w.phase, resting ? 0 : 0.8, 0);
+      pool.add(w.model, w.x, w.y, w.z, w.yaw, SCALE, packStyle(w.style, w.phase), packWalk(resting ? 0 : 0.8, 0), 0);
       shade(w.x, w.y, w.z, 0.2);
     }
     for (const site of sites) {
@@ -120,14 +133,16 @@ export class HomePeople {
         const [c, s] = [Math.cos(site.yaw), Math.sin(site.yaw)];
         const x = site.x + c * side + s * z;
         const wz = site.z - s * side + c * z;
-        pool.add(worker, x, site.y + 0.02, wz, site.yaw + Math.PI + (i - 1) * 0.35, SCALE, i * 0.31, 0, 1);
+        pool.add(worker, x, site.y + 0.02, wz, site.yaw + Math.PI + (i - 1) * 0.35, SCALE, packStyle("guard", i * 0.31), 0, packStrike(0.8, swing((time * 0.8 + i * 0.37) % 1)));
         shade(x, site.y, wz, 0.2);
       }
     }
     pool.end();
+    figures.end();
   }
 
   dispose(): void {
     this.pool.dispose();
+    this.figures.dispose();
   }
 }

@@ -2,7 +2,7 @@
 import { arena, campaign, daily, dungeon, escort } from "@smtb/config";
 import type { CommandArgs, CommandName, CommandResults, RankingBoard, RankingRow } from "@smtb/protocol";
 import type { ActivityModule, GameCore, GameEvent, Player } from "../contract.ts";
-import { arenaCommands, arenaRank, arenaRows, seatNpcs } from "./arena.ts";
+import { arenaCommands, arenaRows, arenaView, seatNpcs } from "./arena.ts";
 import { bossRows, finishBoss, recordDamage, tickBoss } from "./boss.ts";
 import { addContestScore, contestRows, scoreOf, tickContest } from "./contest.ts";
 import { contestBoardOf, dayEnd, dayOf, nextBossTime } from "./day.ts";
@@ -34,6 +34,7 @@ function rollDay(game: GameCore, player: Player): void {
   act.daily = rollDaily(game, player);
   act.encounters.today = 0;
   act.arena.attempts = arena.attemptsPerDay;
+  act.arena.won = false;
   act.campaign.sweeps = campaign.sweepsPerDay;
   act.dungeon.runs = dungeon.runsPerDay;
   act.escort.left = escort.perDay;
@@ -126,7 +127,7 @@ export const activities: ActivityModule = {
     return {
       ...questViews(game, player),
       encounters: act.encounters.pending,
-      arena: { rank: arenaRank(game, player.id), ...act.arena },
+      arena: arenaView(game, player),
       campaign: act.campaign,
       dungeon: { ...act.dungeon, run: dungeonView(act.dungeon.run) },
       escort: act.escort,

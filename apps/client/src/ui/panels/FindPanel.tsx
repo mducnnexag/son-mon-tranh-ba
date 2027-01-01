@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { SECTS, techniques as specs, type SectId } from "@smtb/config";
 import { sects, techniques } from "@smtb/text";
 import { guild, me, reports, strongholds, strongholdsRev, worldNow, worldSeconds } from "../../state/game.ts";
+import { foeTraits } from "../text-b.ts";
 import { flyTo } from "../activities/go.ts";
 import { rankFoes, travelMinutes } from "../activities/objective.ts";
 import { compact, Crest, Empty, Icon, Sheet } from "../kit/index.tsx";
@@ -15,7 +16,7 @@ const words = {
   about: "Sơn môn gần, vừa sức và đang không có khiên",
   any: "Mọi phái",
   level: (n: number) => `Cấp ${n}`,
-  road: (cells: number, minutes: number) => `${cells} dặm · khoảng ${minutes} phút`,
+  road: (cells: number, minutes: number) => `${cells} dặm · ~${minutes} phút`,
   tracked: (name: string) => `Có thể rơi mảnh ${name}`,
   fragment: "Có thể rơi tàn quyển",
   strong: "Lực chiến cao hơn bạn, nên rủ bang",
@@ -46,10 +47,16 @@ export function FindPanel() {
       <div class="find-sects" role="radiogroup" aria-label={words.title}>
         {[null, ...SECTS].map((id) => (
           <button key={id ?? "any"} type="button" role="radio" aria-checked={id === sect} onClick={() => setSect(id)} data-testid={`find-${id ?? "any"}`}>
-            {id && <Crest sect={id} size={22} />} {id ? sects[id].name : words.any}
+            {id ? <Crest sect={id} size={24} /> : <Icon name="map" />} {id ? sects[id].name : words.any}
           </button>
         ))}
       </div>
+      {sect && (
+        <p class="intel" data-testid="find-advice">
+          <Icon name="scout" />
+          <span>{foeTraits[sect].advice}</span>
+        </p>
+      )}
       {found.length === 0 ? (
         <Empty icon="shield">
           <b>{words.none}.</b> {words.noneHint}
@@ -64,6 +71,9 @@ export function FindPanel() {
                   <b class="clip">{foe.name}</b>
                   <small class="num">
                     {words.level(foe.level)} · <Icon name="power" label="Lực chiến" /> {compact(foe.power)} · {words.road(Math.round(far), travelMinutes(far))}
+                  </small>
+                  <small>
+                    {sects[foe.sect].name}: {foeTraits[foe.sect].short.toLowerCase()}
                   </small>
                   <small data-tone={strong ? "bad" : "good"}>
                     {strong ? words.strong : tracking && specs[tracking].sect === foe.sect ? words.tracked(techniques[tracking].name) : words.fragment}

@@ -6,7 +6,7 @@ import { goTo, myArmies, placeOf, type MyArmy } from "../land.ts";
 import { playSound } from "../sound.ts";
 import type { ArmyState } from "@smtb/protocol";
 
-const stateIcons: Record<ArmyState, IconName> = { march: "arrow", gather: "gather", fight: "attack", station: "guild", return: "back" };
+const stateIcons: Record<ArmyState, IconName> = { march: "arrow", gather: "gather", fight: "attack", station: "guild", return: "back", ambush: "ambush", demolish: "hammer" };
 const words = { list: "Đạo quân đang ở ngoài", count: (n: number, max: number) => `${n}/${max} đạo` };
 
 /** Lúc đạo quân xong việc đang làm, nếu biết trước. */

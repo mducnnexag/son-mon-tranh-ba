@@ -1,4 +1,4 @@
-import { type Objective, type Reward, scaledReward, techniques, type Troops, TROOPS, troops as troopSpecs } from "@smtb/config";
+import { BUILDINGS, type HeroId, heroes, MAX_BUILDING_LEVEL, type Objective, raid, recruit, type Reward, scaledReward, sects, techniques, type Troops, TROOPS, troops as troopSpecs, unlocks } from "@smtb/config";
 import type { CommandArgs, CommandErrorCode, CommandName, CommandResults, RankingRow } from "@smtb/protocol";
 import { type GameCore, GameError, type GameEvent, type Player } from "../contract.ts";
 
@@ -73,6 +73,39 @@ export function hasGuildmates(game: GameCore, player: Player): boolean {
   return player.guildId !== null && (game.state.guilds.get(player.guildId)?.members.length ?? 0) >= 2;
 }
 
+/** Hiệp khách mời từ phái khác. */
+export function guestHeroes(player: Player): number {
+  return (Object.keys(player.heroes) as HeroId[]).filter((id) => heroes[id].sect !== player.sect).length;
+}
+
+/** Việc chỉ vài người làm được thì chỉ giao cho họ. */
+export function canDo(game: GameCore, player: Player, objective: Objective): boolean {
+  if (objective.kind !== "count") return true;
+  switch (objective.what) {
+    case "ambush":
+      return player.sect === "duong_mon";
+    case "trap":
+      return player.sect === "mac_gia" || (Object.keys(player.heroes) as HeroId[]).some((id) => heroes[id].passive?.extraTraps);
+    case "build":
+      return BUILDINGS.some((id) => player.buildings[id] < MAX_BUILDING_LEVEL);
+    case "train":
+      return objective.branch !== "siege" || player.buildings.training >= unlocks.siege;
+    case "recruit":
+      return canInvite(game, player);
+    default:
+      return true;
+  }
+}
+
+/** Đang đủ Tín Vật để mời ngay một người nào đó. Người chính phái không tới nhà kẻ bị truy nã. */
+function canInvite(game: GameCore, player: Player): boolean {
+  const wanted = game.infamyOf(player.id) >= raid.wantedAt;
+  const open = (Object.keys(heroes) as HeroId[]).filter(
+    (id) => heroes[id].sect !== player.sect && !player.heroes[id] && !(wanted && sects[heroes[id].sect].alignment === "right"),
+  );
+  return player.buildings.main_hall >= recruit.minMainHall && open.some((id) => recruit.cost[heroes[id].rank] <= (player.items.token ?? 0));
+}
+
 /** Tiến độ của điều kiện loại "đạt tới", đọc thẳng từ trạng thái. */
 export function currentReach(game: GameCore, player: Player, objective: Objective & { kind: "reach" }): number {
   switch (objective.what) {
@@ -88,6 +121,8 @@ export function currentReach(game: GameCore, player: Player, objective: Objectiv
       return player.learned.filter((id) => techniques[id].sect !== player.sect).length;
     case "hero_level":
       return Math.max(...Object.values(player.heroes).map((hero) => hero.level));
+    case "heroes":
+      return Object.keys(player.heroes).length;
     case "guild":
       return player.guildId === null ? 0 : 1;
     case "campaign":
@@ -124,6 +159,8 @@ export function countAdded(objective: Objective, event: ActivityEvent): number {
       return event.type === "gather" && (!objective.resource || event.resource === objective.resource) ? Math.round(event.amount) : 0;
     case "bandit":
       return event.type === "bandit" && event.level >= (objective.minLevel ?? 1) ? 1 : 0;
+    case "duel":
+      return event.type === "duel" && event.won ? 1 : 0;
     case "escort":
       return event.type === "escort_done" ? 1 : 0;
     case "boss":

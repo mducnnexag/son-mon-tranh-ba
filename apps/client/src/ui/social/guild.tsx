@@ -1,6 +1,6 @@
 /** Bang hội: tìm và lập bang, đại sảnh, người trong bang, tập kết, viện trợ. */
 import { useState } from "preact/hooks";
-import { guild as rules, unlocks } from "@smtb/config";
+import { guild as rules, sectRules, unlocks } from "@smtb/config";
 import type { GuildRole, GuildView, PlayerView, RallyView } from "@smtb/protocol";
 import { buildings, heroes } from "@smtb/text";
 import { guild, guilds, guildsRev, me, strongholds, strongholdsRev, worldNow, worldSeconds } from "../../state/game.ts";
@@ -210,6 +210,7 @@ const hostOf = (id: string) => {
 const nameOf = (guild: GuildView, id: string): string => guild.roster.find((m) => m.id === id)?.name ?? hostOf(id)?.name ?? "?";
 
 function Home({ guild: g, player, onJoin }: { guild: GuildView; player: PlayerView; onJoin: (id: string) => void }) {
+  void worldSeconds.value;
   const others = g.helps.filter((h) => !h.mine && !h.helped);
   const mine = g.helps.filter((h) => h.mine);
   const help = async () => {
@@ -241,6 +242,8 @@ function Home({ guild: g, player, onJoin }: { guild: GuildView; player: PlayerVi
         </p>
       ))}
 
+      <HealHelp guild={g} player={player} />
+
       <h3 class="rule">{text.rallies}</h3>
       {g.rallies.length === 0 ? (
         <Empty icon="rally">
@@ -271,6 +274,60 @@ function Home({ guild: g, player, onJoin }: { guild: GuildView; player: PlayerVi
         <Icon name="arrow" />
       </button>
     </>
+  );
+}
+
+/** Nga Mi chữa giúp: ai bị thương nhiều nhất đứng trước. Phái khác không thấy khối này. */
+function HealHelp({ guild: g, player }: { guild: GuildView; player: PlayerView }) {
+  // Bảng cha vẽ lại mỗi giây nhưng props không đổi thì phần này được bỏ qua, nên phải tự nghe đồng hồ.
+  void worldSeconds.value;
+  if (player.sect !== "nga_mi") return null;
+  const rule = sectRules.nga_mi;
+  const most = rule.aidPerClinic * player.buildings.clinic;
+  const hurt = g.roster.filter((m) => m.id !== player.id && m.wounded > 0).sort((a, b) => b.wounded - a.wounded);
+  const resting = player.aidReadyAt > worldNow();
+  const heal = async (id: string, name: string, count: number) => {
+    const result = await run("guild.aid", { player: id });
+    if (result !== undefined) toast(text.healed(name, result?.healed ?? count), { icon: "wounded", tone: "good" });
+  };
+  return (
+    <section class="b-heal" data-testid="guild-heal">
+      <h3 class="rule">{text.healTitle}</h3>
+      <p class="muted">
+        {text.healAbout(most)}{" "}
+        {resting && (
+          <>
+            {text.healWait} <Countdown until={player.aidReadyAt} />.
+          </>
+        )}
+      </p>
+      {hurt.length === 0 ? (
+        <p>{text.healNone}</p>
+      ) : (
+        <ul class="b-people">
+          {hurt.slice(0, 4).map((m) => {
+            const count = Math.min(m.wounded, most);
+            const cost = { silver: count * rule.aidSilverPerTroop };
+            const busy = !!hostOf(m.id)?.underAttack;
+            return (
+              <li key={m.id}>
+                <Crest sect={m.sect} size={40} />
+                <span class="grow">
+                  <b class="clip">{m.name}</b>
+                  <small class="b-danger">{busy ? text.healBusy : text.wounded(m.wounded)}</small>
+                </span>
+                <span class="b-heal-go">
+                  <Button kind="good" icon="wounded" disabled={resting || busy || !canAfford(cost)} onClick={() => heal(m.id, m.name, count)} testid={`heal-${m.id}`}>
+                    {text.heal(count)}
+                  </Button>
+                  <Cost cost={cost} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -385,14 +442,14 @@ function Members({ guild: g, player }: { guild: GuildView; player: PlayerView })
             <li key={m.id} data-open={open === m.id || undefined}>
               <button type="button" class="b-person" aria-expanded={open === m.id} disabled={self} onClick={() => setOpen(open === m.id ? null : m.id)} data-testid={`member-${m.id}`}>
                 <span class="b-presence" data-online={m.online || undefined}>
-                  <Crest sect={host?.sect ?? null} size={40} />
+                  <Crest sect={m.sect} size={40} />
                 </span>
                 <span class="grow">
                   <b class="clip">
                     {m.name}
                     {self && <span class="muted"> · {common.you}</span>}
                   </b>
-                  <small class="muted">{host?.underAttack ? <span class="b-danger">{text.underAttack}</span> : m.online ? text.online : text.offline}</small>
+                  <small class="muted">{host?.underAttack ? <span class="b-danger">{text.underAttack}</span> : m.online ? text.online : text.offline}{m.wounded > 0 && <span class="num"> · {text.wounded(m.wounded)}</span>}</small>
                 </span>
                 <span class="b-person-side">
                   {m.role !== "member" && <span class="tag">{roles[m.role]}</span>}

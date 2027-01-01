@@ -13,7 +13,7 @@ test("vùng nhìn nới thêm một mảnh mỗi phía", () => {
 });
 
 const army = (path: [number, number][], speed = 0.25): ArmyView => ({
-  id: "a", owner: "p", ownerName: "", sect: null, guild: null, hero: null, mode: "attack", state: "march", path, start: 0, speed, size: 1,
+  id: "a", owner: "p", ownerName: "", sect: null, guild: null, hero: null, mode: "attack", state: "march", path, start: 0, speed, size: 1, branch: "mixed",
 });
 
 test("đường đi bị cắt ở chỗ đạo quân tới sau một phút, vị trí trước đó không đổi", () => {

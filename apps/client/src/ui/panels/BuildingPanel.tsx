@@ -3,13 +3,14 @@ import { useState } from "preact/hooks";
 import {
   army,
   buildCost,
-  buildSeconds,
   clinicPerLevel,
   economy,
   healCost,
-  healSeconds,
   MAX_BUILDING_LEVEL,
   RESOURCES,
+  SECT_HEROES,
+  sectRules,
+  sects as sectSpecs,
   trainCost,
   trainSeconds,
   TROOPS,
@@ -19,8 +20,8 @@ import {
   type TroopId,
   type Troops,
 } from "@smtb/config";
-import { countTroops, takeTroops } from "@smtb/sim/shared";
-import { branches, buildings as buildingText, heroes as heroText, tierNames } from "@smtb/text";
+import { buildMs, countTroops, healMs, takeTroops } from "@smtb/sim/shared";
+import { branches, buildings as buildingText, heroes as heroText, tierNames, troopName } from "@smtb/text";
 import { text } from "../../i18n.ts";
 import { me, resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, pickingCell, scene, selection } from "../../state/ui.ts";
@@ -45,8 +46,9 @@ import {
   toast,
   TroopIcon,
 } from "../kit/index.tsx";
-import { buildingStats, hallUnlocks, upgradeBlock } from "../logic/buildings.ts";
+import { buildingStats, hallUnlocks, helperOf, idleHeroes, joinLevel, trainLevel, upgradeBlock } from "../logic/buildings.ts";
 import { SpeedUp } from "./SpeedUp.tsx";
+import { StancePicker } from "./StancePicker.tsx";
 
 const words = {
   upgrade: "Nâng cấp",
@@ -69,11 +71,18 @@ const words = {
   nextUnlock: "Cấp sau mở gì",
   nothingNext: "Cấp sau không mở thêm gì mới, nhưng quân đông hơn và nhà khác được lên cao hơn.",
   path: "Chặng đường phía trước",
+  joins: "Ai sẽ tới phò tá",
+  here: "Đã tới",
+  helps: (name: string, share: number) => `${name} đang rảnh, giúp nhanh hơn ${percent(share)}.`,
+  emei: (share: number) => `Phái Nga Mi chữa nhanh hơn ${percent(share)}.`,
   move: (n: number) => (n > 0 ? `Dời nhà (còn ${n} lần)` : "Dời nhà"),
   train: "Luyện đệ tử",
   trainNow: (n: number) => `Luyện ${full(n)} người`,
   training: (n: number, name: string) => `${full(n)} ${name}`,
   lockedTier: `Bậc Nội Môn mở khi Diễn Võ Trường đạt cấp ${unlocks.secondTier}.`,
+  lockedSiege: `Cơ Quan mở khi Diễn Võ Trường đạt cấp ${unlocks.siege}. Có Cơ Quan thì cướp sơn môn mới dễ phá cổng.`,
+  opensAt: (level: number) => `Mở ở cấp ${level}`,
+  eliteOnly: "Đệ tử riêng của phái bạn, mạnh hơn hẳn người thường.",
   howMany: "Số người",
   heal: "Chữa thương",
   healAll: (n: number) => `Chữa ${full(n)} người`,
@@ -91,6 +100,16 @@ const words = {
   dismiss: "Cho nghỉ",
   toLibrary: "Mở Tàng Kinh Các",
 };
+
+/** Người đang rảnh giúp được việc này, nếu có. */
+function Helper({ job }: { job: "healSpeed" | "buildSpeed" }) {
+  const best = helperOf(me.value!, job);
+  return best ? (
+    <p class="row" data-testid={`helper-${job}`}>
+      <HeroPortrait hero={best.hero} size={36} /> <span class="grow">{words.helps(heroText[best.hero].name, best.share)}</span>
+    </p>
+  ) : null;
+}
 
 function Upgrade({ building }: { building: BuildingId }) {
   void worldSeconds.value;
@@ -159,9 +178,10 @@ function Upgrade({ building }: { building: BuildingId }) {
             </div>
             <div>
               <dt>{words.takes}</dt>
-              <dd data-testid="build-time">{duration(buildSeconds(building, next))}</dd>
+              <dd data-testid="build-time">{duration(buildMs(idleHeroes(player), building, next) / 1000)}</dd>
             </div>
           </dl>
+          <Helper job="buildSpeed" />
           {block === "main_hall" && (
             <div class="card row" data-tone="alert">
               <span class="grow">{words.needHall(next)}</span>
@@ -207,12 +227,39 @@ function upgradeFooter(building: BuildingId): ComponentChildren {
   );
 }
 
+/** Năm người của phái, ai tới ở cấp nào. */
+function Joins() {
+  const player = me.value!;
+  const level = player.buildings.main_hall;
+  return (
+    <section class="stack">
+      <h3 class="rule">{words.joins}</h3>
+      <ol class="joins">
+        {SECT_HEROES[player.sect].map((hero) => {
+          const at = joinLevel(player.sect, hero)!;
+          const here = player.heroes.some((h) => h.id === hero);
+          return (
+            <li key={hero} data-next={(!here && at === level + 1) || undefined}>
+              <button type="button" onClick={() => (panel.value = { kind: "heroes", hero })} data-testid={`joins-${hero}`}>
+                <HeroPortrait hero={hero} size={52} dim={!here} />
+                <b>{heroText[hero].name}</b>
+                <small>{here ? words.here : text.level(at)}</small>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function HallExtras() {
   const player = me.value!;
   const next = player.buildings.main_hall + 1;
   const list = hallUnlocks(player.sect);
   const soon = list.filter((u) => u.level === next);
-  const later = list.filter((u) => u.level > next);
+  // Người gia nhập đã có dải riêng bên dưới, danh sách chỉ kể những thứ còn lại.
+  const later = list.filter((u) => u.level > next && !u.hero);
   return (
     <>
       {next <= MAX_BUILDING_LEVEL && (
@@ -227,15 +274,19 @@ function HallExtras() {
           ) : (
             <p class="muted">{words.nothingNext}</p>
           )}
-          {later.length > 0 && (
-            <ul class="unlocks" aria-label={words.path}>
-              {later.map((u) => (
-                <li key={u.text}>
-                  <small>{text.level(u.level)}</small> {u.text}
-                </li>
-              ))}
-            </ul>
-          )}
+        </section>
+      )}
+      <Joins />
+      {later.length > 0 && (
+        <section class="stack">
+          <h3 class="rule">{words.path}</h3>
+          <ul class="unlocks">
+            {later.map((u) => (
+              <li key={u.text}>
+                <small>{text.level(u.level)}</small> {u.text}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       <Button
@@ -274,6 +325,7 @@ function Train({ form }: { form: ReturnType<typeof useTraining> }) {
   const player = me.value!;
   const { training } = player;
   const { troop, setTroop, max, count, setWanted, level } = form;
+  const { elite } = sectSpecs[player.sect];
   if (training) {
     const { branch, tier } = specs[training.troop];
     return (
@@ -281,8 +333,8 @@ function Train({ form }: { form: ReturnType<typeof useTraining> }) {
         <div class="row">
           <TroopIcon troop={training.troop} size={44} />
           <div class="grow">
-            <h3>{words.training(training.count, branches[branch].name)}</h3>
-            <p class="muted">{tierNames[tier]}</p>
+            <h3>{words.training(training.count, elite === training.troop ? troopName(training.troop, player.sect) : branches[branch].name)}</h3>
+            <p class="muted">{elite === training.troop ? branches[branch].name : tierNames[tier]}</p>
           </div>
         </div>
         <Progress start={training.start} end={training.end} />
@@ -301,22 +353,27 @@ function Train({ form }: { form: ReturnType<typeof useTraining> }) {
     );
   }
   const second = level >= unlocks.secondTier;
-  const ids = (second ? (["guard2", "swift2", "ranged2", "guard1", "swift1", "ranged1"] as const) : (["guard1", "swift1", "ranged1"] as const)) satisfies readonly TroopId[];
+  // Bậc cao lên trước. Nhánh chưa mở vẫn hiện, để biết còn gì đang chờ.
+  const ids = TROOPS.filter((t) => second || specs[t].tier === 1).sort((a, b) => specs[b].tier - specs[a].tier);
   const { branch } = specs[troop];
   return (
     <>
       <div class="choices" role="radiogroup" aria-label={words.train}>
         {ids.map((id) => (
-          <button key={id} type="button" role="radio" aria-checked={troop === id} onClick={() => setTroop(id)} data-testid={`train-${id}`}>
-            <TroopIcon troop={id} size={38} />
-            <b>{branches[specs[id].branch].name}</b>
+          <button key={id} type="button" role="radio" aria-checked={troop === id} disabled={trainLevel(id) > level} onClick={() => setTroop(id)} data-testid={`train-${id}`}>
+            <TroopIcon troop={id} size={36} />
+            <b>{id === elite ? troopName(id, player.sect) : branches[specs[id].branch].name}</b>
             <small class="num">
-              {second && `${tierNames[specs[id].tier]} · `}có {full(player.troops[id] ?? 0)}
+              {second && <>{tierNames[specs[id].tier]}<br /></>}
+              {trainLevel(id) > level ? words.opensAt(trainLevel(id)) : `có ${full(player.troops[id] ?? 0)}`}
             </small>
           </button>
         ))}
       </div>
-      <p class="muted">{branches[branch].about}</p>
+      <p class="muted">
+        {branches[branch].about} {troop === elite && words.eliteOnly}
+      </p>
+      {level < unlocks.siege && <p class="muted">{words.lockedSiege}</p>}
       {!second && <p class="muted">{words.lockedTier}</p>}
       <div>
         <b>{words.howMany}</b>
@@ -353,7 +410,8 @@ function healable(): Troops {
 }
 
 function Heal() {
-  const { wounded, healing, buildings } = me.value!;
+  const player = me.value!;
+  const { wounded, healing, buildings } = player;
   const hurt = countTroops(wounded);
   const now = healable();
   const inBed = hurt + countTroops(healing?.troops ?? {});
@@ -381,7 +439,7 @@ function Heal() {
           <ul class="ward">
             {TROOPS.filter((t) => wounded[t]).map((t) => (
               <li key={t}>
-                <TroopIcon troop={t} size={28} /> {branches[specs[t].branch].name} {tierNames[specs[t].tier]} <b class="num">{full(wounded[t]!)}</b>
+                <TroopIcon troop={t} size={28} /> {troopName(t, player.sect)} <b class="num">{full(wounded[t]!)}</b>
               </li>
             ))}
           </ul>
@@ -397,19 +455,21 @@ function Heal() {
               </div>
               <div>
                 <dt>{words.takes}</dt>
-                <dd>{duration(healSeconds(countTroops(now) ? now : wounded, buildings.training))}</dd>
+                <dd>{duration(healMs(player.sect, idleHeroes(player), countTroops(now) ? now : wounded, buildings.training) / 1000)}</dd>
               </div>
             </dl>
           )}
         </>
       )}
+      {player.sect === "nga_mi" && <p>{words.emei(sectRules.nga_mi.healSpeed)}</p>}
+      <Helper job="healSpeed" />
       <p class="muted">{words.bedsNote}</p>
     </>
   );
 }
 
 function Guard() {
-  const { heroes, garrisonHero } = me.value!;
+  const { heroes, garrisonHero, garrisonStance, sect } = me.value!;
   return (
     <>
       <p class="muted">{words.guardAbout}</p>
@@ -430,7 +490,7 @@ function Guard() {
                 kind={on ? "quiet" : "plain"}
                 disabled={!on && !!h.armyId}
                 onClick={async () => {
-                  if ((await run("garrison.set", { hero: on ? null : h.id })) !== undefined && !on) toast(words.guardSet(heroText[h.id].name), { icon: "shield", tone: "good" });
+                  if ((await run("garrison.set", { hero: on ? null : h.id, stance: garrisonStance })) !== undefined && !on) toast(words.guardSet(heroText[h.id].name), { icon: "shield", tone: "good" });
                 }}
                 testid={`garrison-${h.id}`}
               >
@@ -440,6 +500,7 @@ function Guard() {
           );
         })}
       </ul>
+      {garrisonHero && <StancePicker value={garrisonStance} sect={sect} onChange={(stance) => void run("garrison.set", { hero: garrisonHero, stance })} />}
     </>
   );
 }

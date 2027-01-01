@@ -4,8 +4,13 @@ import { arena, type ContestBoard, contestPoints, type SectId, troops } from "@s
 /** Mẹo đoán thế khi lên đài: môn phái máy và người chưa tự xếp đội hình ra thế quen tay hơn một nửa số lần. */
 export const arenaHabits: Record<SectId, string> = {
   thieu_lam: "Người Thiếu Lâm quen thế Thủ.",
+  vo_dang: "Người Võ Đang quen thế Thủ, và quen cả việc đợi.",
+  nga_mi: "Người Nga Mi quen thế Công.",
   hoa_son: "Người Hoa Sơn quen thế Công.",
+  cai_bang: "Người Cái Bang quen thế Phá, nhất là lúc say.",
+  duong_mon: "Người Đường Môn quen thế Công, thường trước khi bạn kịp chào.",
   minh_giao: "Người Minh Giáo quen thế Phá.",
+  mac_gia: "Người Mặc Gia quen thế Thủ.",
 };
 export const arenaAbout =
   `Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn một thế. Khắc được thế đối phương thì mạnh thêm ${arena.stanceBonus * 100}%, bị khắc thì yếu đi ${arena.stanceBonus * 100}%, còn lại do cấp và võ công quyết định. Thắng người hạng trên thì đổi hạng với họ.`;

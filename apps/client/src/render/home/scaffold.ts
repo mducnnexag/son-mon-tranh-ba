@@ -1,4 +1,4 @@
-import { Color } from "three";
+import { type BufferGeometry, Color } from "three";
 import { Faces } from "../common/simple-shapes.ts";
 
 const POLE = new Color("#a9924c");
@@ -6,8 +6,11 @@ const POLE_DARK = new Color("#8a7a3e");
 const PLANK = new Color("#c39a63");
 const CLOTH = new Color("#d8c59c");
 
-/** Giàn giáo tre trong khối 1 × 1 × 1, cảnh kéo giãn cho vừa công trình. Gốc ở giữa mặt đáy. */
-export function scaffoldGeometry() {
+let built: BufferGeometry | null = null;
+/** Giàn giáo tre trong khối 1 × 1 × 1, cảnh kéo giãn cho vừa công trình. Gốc ở giữa mặt đáy. Dùng chung nên không hủy. */
+export const scaffold = (): BufferGeometry => (built ??= build());
+
+function build(): BufferGeometry {
   const faces = new Faces();
   const p = 0.013;
   const at = [-0.5, 0, 0.5];

@@ -19,7 +19,7 @@ export function Panels() {
     case "find":
       return <FindPanel />;
     case "heroes":
-      return <HeroesPanel />;
+      return <HeroesPanel key={`${open.tab}:${open.hero}`} tab={open.tab} hero={open.hero} />;
     case "library":
       return <LibraryPanel />;
     case "bag":

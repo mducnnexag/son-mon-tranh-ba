@@ -1,4 +1,4 @@
-import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { type BrowserContext, expect, test as base, type Locator, type Page } from "@playwright/test";
 import type { BuildingId, SectId } from "@smtb/config";
 import { buildings } from "@smtb/text";
 import { GameServer, type Profile } from "./server.ts";
@@ -9,6 +9,7 @@ export { expect, GameServer };
 export const PC = { tag: "@máy-tính" };
 export const PHONE = { tag: "@điện-thoại" };
 
+type Cell = { x: number; y: number };
 type Panel = "quests" | "activities" | "heroes" | "guild" | "bag" | "library" | "reports" | "ranking" | "settings";
 const inDrawer = new Set<Panel>(["bag", "library", "reports", "ranking", "settings"]);
 
@@ -19,6 +20,8 @@ export class Seat {
   readonly server: GameServer;
   /** Lỗi trình duyệt ghi ra. Bài nào xong cũng phải rỗng. */
   readonly errors: string[] = [];
+  /** Mọi tin máy chủ đã gửi cho trình duyệt này, để biết chắc nó có bị lộ điều gì không. */
+  readonly #heard: string[] = [];
   id = "";
   recoveryCode = "";
 
@@ -27,6 +30,7 @@ export class Seat {
     this.server = server;
     this.name = name;
     page.on("pageerror", (error) => this.errors.push(`${name}: ${error.stack ?? error.message}`));
+    page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => void this.#heard.push(payload.toString())));
     page.on("console", (message) => {
       // Lúc máy chủ tắt, trình duyệt tự ghi lỗi mỗi lần nối hụt.
       if (message.type() === "error" && !/WebSocket connection to .* failed/.test(message.text())) this.errors.push(`${name}: ${message.text()}`);
@@ -40,6 +44,16 @@ export class Seat {
 
   get armies() {
     return [...this.server.game.state.armies.values()].filter((army) => army.owner === this.id);
+  }
+
+  /** Máy chủ đã từng nhắc tới mã này, hay gửi tin có dạng này, cho trình duyệt này chưa. */
+  heard(what: string | RegExp): boolean {
+    return this.#heard.some((payload) => (typeof what === "string" ? payload.includes(`"${what}"`) : what.test(payload)));
+  }
+
+  /** Quên những gì đã nghe, để chỉ xét từ lúc này. */
+  forget(): void {
+    this.#heard.length = 0;
   }
 
   tid(id: string): Locator {
@@ -86,6 +100,11 @@ export class Seat {
     await expect(this.tid(`activity-${tab}`)).toBeVisible();
   }
 
+  /** Khép màn chào người mới gia nhập. */
+  async welcome(): Promise<void> {
+    await this.tid("hero-joined").getByRole("button", { name: "Đóng" }).click();
+  }
+
   /** Ra giang hồ tìm một người qua Bảng Phong Vân và hồ sơ, tới khi thẻ của họ hiện trên bản đồ. */
   async find(name: string): Promise<void> {
     await this.open("ranking");
@@ -94,26 +113,103 @@ export class Seat {
     await expect(this.tid("selection")).toContainText(name);
   }
 
-  /** Đưa camera tới ô này bằng bản đồ nhỏ rồi chạm vào vật đứng ở đó, tới khi thẻ của nó có nút cần tìm. */
-  async tap({ x, y }: { x: number; y: number }, action: string): Promise<void> {
-    await this.page.goto(`${this.server.url}/?debug`);
-    await this.click("toggle-scene");
+  /** Ra giang hồ, đưa camera tới ô này bằng bản đồ nhỏ và đợi tới nơi. */
+  async lookAt({ x, y }: Cell): Promise<void> {
+    // Dòng `?debug` cho biết camera đang ở ô nào.
+    if (!this.page.url().includes("?debug")) await this.page.goto(`${this.server.url}/?debug`);
+    if (!(await this.tid("minimap").isVisible())) await this.click("toggle-scene");
     const map = (await this.tid("minimap").boundingBox())!;
     const { mapSize } = this.server.game.state.world;
     await this.page.mouse.click(map.x + ((x + 0.5) / mapSize) * map.width, map.y + ((y + 0.5) / mapSize) * map.height);
-    // Chạm vào đất lúc camera đang bay thì nó dừng lại, nên đợi tới nơi. Một điểm trên bản đồ nhỏ rộng hơn một ô.
-    await expect.poll(async () => Math.hypot((await center(this.page)).x - x, (await center(this.page)).y - y)).toBeLessThan(3);
+    // Chạm vào đất lúc camera đang bay thì nó dừng lại, nên đợi tới nơi và đứng hẳn. Một điểm trên bản đồ nhỏ rộng hơn một ô.
+    let last: Cell | undefined;
+    await expect(async () => {
+      const at = await center(this.page);
+      const still = at.x === last?.x && at.y === last.y;
+      last = at;
+      expect(still && Math.hypot(at.x - x, at.y - y) < 3).toBe(true);
+    }).toPass({ intervals: [1_100] });
+  }
+
+  /** Cạnh một ô trên màn hình ở mức phóng ban đầu. Nhìn nghiêng nên ô thấp hơn bề ngang. */
+  get #cell() {
+    const width = this.page.viewportSize()!.height / 22;
+    return { width, height: width * 0.7 };
+  }
+
+  /** Ô này đang nằm đâu trên màn hình. */
+  async spot({ x, y }: Cell): Promise<Cell> {
     const at = await center(this.page);
     const { width, height } = this.page.viewportSize()!;
-    const cell = height / 22;
+    return { x: width / 2 + (x + 0.5 - at.x) * this.#cell.width, y: height / 2 + (y + 0.5 - at.y) * this.#cell.height };
+  }
+
+  /** Tới ô này rồi chạm vào vật đứng ở đó, tới khi thẻ của nó có nút cần tìm. */
+  async tap(cell: Cell, action: string): Promise<void> {
+    await this.lookAt(cell);
+    const spot = await this.spot(cell);
     await expect(async () => {
       // Đất cao thì vật hiện cao hơn ô của nó.
       for (const up of [0.7, 1.4, 0, 2]) {
-        await this.page.mouse.click(width / 2 + (x + 0.5 - at.x) * cell, height / 2 + ((y + 0.5 - at.y) * 0.7 - up) * cell);
+        await this.page.mouse.click(spot.x, spot.y - up * this.#cell.width);
         if (await this.tid(action).waitFor({ timeout: 700 }).then(() => true, () => false)) return;
       }
-      throw new Error(`chạm vào ô ${x}, ${y} mà không thấy nút ${action}`);
+      throw new Error(`chạm vào ô ${cell.x}, ${cell.y} mà không thấy nút ${action}`);
     }).toPass();
+  }
+
+  /** Chạm lên mặt đất tới khi bảng này ghi đúng ô cần chọn. Trả về chỗ đã chạm trên màn hình. */
+  async pick(cell: Cell, panel: string): Promise<Cell> {
+    const start = await this.spot(cell);
+    let spot = start;
+    await expect(async () => {
+      const before = await this.cellIn(panel);
+      const top = await this.page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, spot);
+      expect(top, `chỗ cần chạm (${Math.round(spot.x)}, ${Math.round(spot.y)}) bị giao diện che`).toBe("world");
+      await this.page.mouse.click(spot.x, spot.y);
+      // Cảnh 3D báo ô mới sau vài khung hình. Đọc vội thì gặp số cũ, bù theo đó sẽ trôi đi chỗ khác.
+      const moved = async () => JSON.stringify(await this.cellIn(panel)) !== JSON.stringify(before);
+      await expect.poll(moved, { timeout: 1_500 }).toBe(true).catch(() => {});
+      const got = await this.cellIn(panel);
+      // Đất cao thấp làm điểm chạm lệch đi, lần sau bù lại. Lệch quá ba ô là đã đọc nhầm, làm lại từ đầu.
+      const next = { x: spot.x + (cell.x - got.x) * this.#cell.width, y: spot.y + (cell.y - got.y) * this.#cell.height };
+      if (got.x !== cell.x || got.y !== cell.y) spot = Math.hypot(next.x - start.x, next.y - start.y) < 3 * this.#cell.width ? next : start;
+      expect(got).toEqual(cell);
+    }).toPass();
+    return spot;
+  }
+
+  /** Ô đang ghi trên một bảng. */
+  async cellIn(panel: string): Promise<Cell> {
+    const [, x, y] = /Ô (\d+), (\d+)/.exec(await this.tid(panel).innerText()) ?? [];
+    return { x: Number(x), y: Number(y) };
+  }
+
+  /** Giữ rồi kéo trên khung cảnh một quãng tính bằng ô: bằng ngón tay trên điện thoại, bằng chuột trên máy tính. */
+  async drag(from: Cell, dx: number, dy: number): Promise<void> {
+    const steps = [0.25, 0.5, 0.75, 1].map((t) => ({ x: from.x + dx * this.#cell.width * t, y: from.y + dy * this.#cell.height * t }));
+    if (!(await this.page.evaluate(() => navigator.maxTouchPoints > 0))) {
+      const { mouse } = this.page;
+      await mouse.move(from.x, from.y);
+      await mouse.down();
+      for (const at of steps) await mouse.move(at.x, at.y);
+      return mouse.up();
+    }
+    const cdp = await this.page.context().newCDPSession(this.page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: Cell[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await touch("touchStart", from);
+    for (const at of steps) await touch("touchMove", at);
+    await touch("touchEnd");
+  }
+
+  /**
+   * Bật chế độ đặt rồi chọn đúng ô này. Bảng đặt che nửa dưới màn hình, nên nhìn lệch xuống một chút cho ô nằm trên
+   * nó. Lệch nhiều quá thì trên điện thoại ô lại chui xuống dưới nút "Tìm".
+   */
+  async aim(kind: "trap" | "tower" | "ambush", cell: Cell): Promise<Cell> {
+    await this.lookAt({ x: cell.x, y: cell.y + 2 });
+    await this.click(`place-${kind}`);
+    return this.pick(cell, "placing-panel");
   }
 
   /** Bỏ qua màn diễn trận rồi đóng bảng kết quả. Trả về kết quả hiện trên đó. */
@@ -158,10 +254,16 @@ export const test = base.extend<{ server: GameServer; join: (name: string, sect:
 
   /** Người đã có sơn môn: đăng ký qua HTTP, dựng tình huống rồi mở game bằng cookie của họ. */
   join: async ({ server, seat, page, browser }, use) => {
+    const extra: BrowserContext[] = [];
     await use(async (name, sect, { profile, apart } = {}) => {
       const { id, cookie, recoveryCode } = await server.register(name, sect);
       if (profile) server.shape(id, profile);
-      const tab = apart ? await (await browser.newContext(apartScreen)).newPage() : page;
+      let tab = page;
+      if (apart) {
+        const context = await browser.newContext(apartScreen);
+        extra.push(context);
+        tab = await context.newPage();
+      }
       const player = await seat(tab, name);
       player.id = id;
       player.recoveryCode = recoveryCode;
@@ -169,6 +271,8 @@ export const test = base.extend<{ server: GameServer; join: (name: string, sect:
       await player.enter();
       return player;
     });
+    // Để lại thì nó cứ vẽ và nối lại suốt các bài sau, làm máy chậm dần.
+    for (const context of extra) await context.close();
   },
 });
 

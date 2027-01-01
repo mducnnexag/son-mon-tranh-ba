@@ -73,4 +73,9 @@ export const boons: Record<BoonId, { name: string; about: string }> = {
   sesame_rice: { name: "Cơm Nắm Muối Vừng", about: "Hồi ngay 25% số quân đã mất. Sát thương tăng 5%." },
   deep_sleep: { name: "Ngủ Một Giấc Dài", about: "Hồi ngay 65% số quân đã mất, nhưng sát thương giảm 4%." },
   healer_ghost: { name: "Bóng Thầy Thuốc", about: "Thắng mỗi trận, 15% quân bị thương trở lại đội ngũ." },
+  mirror_water: { name: "Mặt Nước Soi Gương", about: "Dội lại 12% mọi sát thương nhận vào." },
+  last_stand: { name: "Còn Một Người Cũng Đánh", about: "Mất càng nhiều quân đánh càng mạnh, tối đa 35%." },
+  soft_reed: { name: "Cây Sậy Trong Gió", about: "Nhận ít hơn 5% sát thương. Địch càng đông càng giảm thêm, tối đa 25%." },
+  cotton_plugs: { name: "Bông Nhét Tai", about: "Nhận ít hơn 40% sát thương từ tuyệt kỹ." },
+  final_stroke: { name: "Nét Bút Cuối", about: "Thêm 30% sát thương lên đạo đã mất quá nửa quân." },
 };

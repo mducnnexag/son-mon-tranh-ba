@@ -41,13 +41,17 @@ export const strongholds = new Map<string, StrongholdView>();
 export const strongholdsRev = signal(0);
 export const guilds = new Map<string, GuildSummary>();
 export const guildsRev = signal(0);
-/** Mỏ, sơn tặc, ma đầu, trạm tiêu cục trong vùng nhìn. */
+/** Mỏ, sơn tặc, ma đầu, trạm tiêu cục, bẫy và tháp trong vùng nhìn. */
 export const objects = new Map<string, MapObject>();
 export const objectsRev = signal(0);
 export const armies = new Map<string, ArmyView>();
 export const armiesRev = signal(0);
-/** Các bên đang giao chiến: phần quân còn lại 0–1000 và nộ 0–100. Khóa là mã đạo quân, sơn môn, sơn tặc hoặc ma đầu. */
-export const units = new Map<string, { left: number; rage: number; at: number }>();
+/**
+ * Các bên đang giao chiến: phần quân còn lại 0–1000, nộ 0–100, quân vừa mất và vừa hồi trong giây qua, các bit `STATUS`.
+ * Khóa là mã đạo quân, sơn môn, sơn tặc hoặc ma đầu. `at` là giờ thế giới lúc nhận.
+ */
+export type UnitState = { left: number; rage: number; at: number; lost: number; healed: number; status: number };
+export const units = new Map<string, UnitState>();
 
 // ───────────── Giờ thế giới ─────────────
 
@@ -153,7 +157,7 @@ export function apply(message: ServerMessage): void {
       break;
     case "fight": {
       const at = worldNow();
-      for (const [id, left, rage] of message.d.units) units.set(id, { left, rage, at });
+      for (const [id, left, rage, lost, healed, status] of message.d.units) units.set(id, { left, rage, at, lost, healed, status });
       break;
     }
     case "effects":

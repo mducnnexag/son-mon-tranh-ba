@@ -42,7 +42,7 @@ describe("ánh sáng theo giờ giang hồ", () => {
 
   it("mọi màu tự sáng của model đều được vật liệu nhận ra", () => {
     const folder = new URL("../src/models/", import.meta.url);
-    const used = new Set(readdirSync(folder).flatMap((file) => [...readFileSync(new URL(file, folder), "utf8").matchAll(/"!(#[0-9a-f]{6})"/g)].map((m) => m[1]!)));
+    const used = new Set(readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts")).flatMap((file) => [...readFileSync(new URL(file, folder), "utf8").matchAll(/"!(#[0-9a-f]{6})"/g)].map((m) => m[1]!)));
     expect([...used].filter((hex) => !SELF_LIT.includes(hex))).toEqual([]);
   });
 });

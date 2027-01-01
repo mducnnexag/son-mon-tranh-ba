@@ -1,10 +1,10 @@
 /** Chiến báo: danh sách và chi tiết từng loại tin. */
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { RESOURCES, type Resources, technique as rules, type Troops, TROOPS } from "@smtb/config";
+import { combat, RESOURCES, type Resources, type SectId, technique as rules, type Troops, TROOPS } from "@smtb/config";
 import type { ReportBody, ReportPlace, ReportView, SideReport, Target } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
-import { contests, foeName, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
+import { contests, foeName, heroes, resourceNames, stances, techniques, troopName } from "@smtb/text";
 import { send } from "../../net/link.ts";
 import { me, objects, objectsRev, reports, strongholds, strongholdsRev, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
@@ -12,8 +12,9 @@ import { BranchBar } from "../activities/branches.tsx";
 import { LootGrid, lootOf } from "../activities/celebrate.tsx";
 import { showBattle } from "../activities/fight.tsx";
 import { flyTo } from "../activities/go.ts";
+import { answerTo, duelBonus, Stance } from "../activities/stance.tsx";
 import { ago, Button, Crest, Empty, full, HeroPortrait, Icon, Sheet, Tabs, TroopIcon, type IconName } from "../kit/index.tsx";
-import { common, reportText as text } from "../text-b.ts";
+import { common, foeTraits, reportText as text } from "../text-b.ts";
 import { Scenery, Stamp, type SceneryKind } from "../activities/art.tsx";
 import { BattleChart } from "./battle-chart.tsx";
 import { explainBattle, type Battle } from "./report-explain.ts";
@@ -268,6 +269,49 @@ function SideCard({ side, mine, fallback }: { side: SideReport; mine?: boolean; 
   );
 }
 
+/** Tỷ võ đầu trận: hai người, hai thế, thế nào thắng, và được thêm bao nhiêu. */
+function DuelBlock({ report: r, foeTitle }: { report: Battle; foeTitle: string }) {
+  const { duel } = r;
+  if (!duel) return null;
+  const won = duel.result === "win";
+  const [up, down] = won ? [duel.mine, duel.theirs] : [duel.theirs, duel.mine];
+  const bonus = Math.round(duelBonus((won ? r.me : r.foe).sect) * 100);
+  const sides = [
+    { side: r.me, name: common.you, stance: duel.mine, won },
+    { side: r.foe, name: foeTitle, stance: duel.theirs, won: duel.result === "loss" },
+  ];
+  return (
+    <section class="b-opening" data-result={duel.result} data-testid="report-duel">
+      <h3>{text.duel}</h3>
+      <div class="b-opening-row">
+        {sides.map((s, i) => (
+          <div key={i} data-won={s.won || undefined}>
+            {s.side.heroes[0] ? <HeroPortrait hero={s.side.heroes[0].id} size={56} alt={heroes[s.side.heroes[0].id].name} /> : <Crest sect={s.side.sect} size={56} />}
+            <span>
+              <b class="b-clamp">{s.side.heroes[0] ? heroes[s.side.heroes[0].id].name : s.name}</b>
+              <Stance id={s.stance} />
+            </span>
+          </div>
+        ))}
+      </div>
+      <p>
+        {duel.result !== "tie" && <b>{text.beats(stances[up].name, stances[down].name)}. </b>}
+        {duel.result === "tie" ? text.duelTie : won ? text.duelWon(bonus) : text.duelLost(bonus)}.
+      </p>
+    </section>
+  );
+}
+
+/** Một câu về phái của đối thủ, đủ để biết nên chuẩn bị gì. */
+export const FoeTrait = ({ sect }: { sect: SectId }) => (
+  <p class="b-foe-trait" data-testid="foe-trait">
+    <Crest sect={sect} size={30} />
+    <span>
+      <b>{foeTraits[sect].short}.</b> {foeTraits[sect].advice}
+    </span>
+  </p>
+);
+
 const some = (res: Partial<Resources>): boolean => RESOURCES.some((id) => (res[id] ?? 0) > 0);
 
 function BattleReport({ report: r }: { report: Battle }) {
@@ -276,6 +320,7 @@ function BattleReport({ report: r }: { report: Battle }) {
   void objectsRev.value;
   const home = r.role === "defend" && r.place.kind === "stronghold";
   const won = r.outcome === "win";
+  const ambusher = r.ambush ? (r.role === "attack" ? "mine" : "foe") : undefined;
   const why = explainBattle(r);
   const foeTitle = foeName(r.foe.name) || placeName(r.place);
   const foe = [...strongholds.values()].find((s) => s.name === r.foe.name && s.id !== me.value?.id);
@@ -291,10 +336,15 @@ function BattleReport({ report: r }: { report: Battle }) {
     <>
       <div class="b-verdict" data-outcome={r.outcome}>
         <Stamp text={text.outcome[r.outcome]} tone={won ? "var(--son)" : "var(--ink)"} />
-        <Button icon="time" onClick={() => void showBattle({ outcome: r.outcome, me: r.me, foe: { ...r.foe, name: foeTitle }, log: r.log, loot: won ? r.loot : {}, fragment: won ? r.fragment : null })} testid="report-replay">
+        <Button icon="time" onClick={() => void showBattle({ outcome: r.outcome, me: r.me, foe: { ...r.foe, name: foeTitle }, log: r.log, duel: r.duel, ambusher, loot: won ? r.loot : {}, fragment: won ? r.fragment : null })} testid="report-replay">
           {text.replay}
         </Button>
       </div>
+      {ambusher && (
+        <p class="b-surprise" data-mine={ambusher === "mine" || undefined} data-testid="report-ambush">
+          <Icon name="warning" /> {ambusher === "mine" ? text.ambushMine(combat.backstabSec) : text.ambushFoe(combat.backstabSec)}
+        </p>
+      )}
       {(gains.length > 0 || r.fragment) && won && (
         <section class="stack" data-testid="report-gains">
           <h3 class="rule">{text.gains}</h3>
@@ -311,6 +361,7 @@ function BattleReport({ report: r }: { report: Battle }) {
         <SideCard side={r.me} mine fallback="" />
         <SideCard side={r.foe} fallback={foeTitle} />
       </div>
+      <DuelBlock report={r} foeTitle={foeTitle} />
 
       <section class="b-why" data-testid="report-why">
         <h3>{text.why[r.outcome]}</h3>
@@ -366,13 +417,13 @@ function revenge(foe: { id: string; x: number; y: number }): void {
 
 // ───────────── Do thám ─────────────
 
-export function TroopList({ troops }: { troops: Troops }) {
+export function TroopList({ troops, sect }: { troops: Troops; sect: SectId | null }) {
   return (
     <ul class="b-troops">
       {TROOPS.filter((t) => troops[t]).map((t) => (
         <li key={t}>
           <TroopIcon troop={t} size={30} />
-          <span class="grow">{troopNames[t]}</span>
+          <span class="grow">{troopName(t, sect)}</span>
           <b class="num">{full(troops[t] ?? 0)}</b>
         </li>
       ))}
@@ -399,7 +450,7 @@ function ScoutReport({ report: r }: { report: Extract<ReportBody, { kind: "scout
       {total > 0 ? (
         <>
           <BranchBar troops={r.troops} />
-          <TroopList troops={r.troops} />
+          <TroopList troops={r.troops} sect={r.sect} />
         </>
       ) : (
         <p>{text.noTroops}</p>
@@ -419,6 +470,24 @@ function ScoutReport({ report: r }: { report: Extract<ReportBody, { kind: "scout
               </span>
             ))}
           </div>
+        </>
+      )}
+      {r.stance && (
+        <section class="b-answer" data-testid="scout-stance">
+          <h3>{text.stance}</h3>
+          <div class="row wrap">
+            <Stance id={r.stance} />
+            <Icon name="arrow" />
+            <Stance id={answerTo(r.stance)} />
+            <b>{text.stanceAnswer(stances[answerTo(r.stance)].name)}</b>
+          </div>
+          <p class="muted">{text.stanceBonus(Math.round(duelBonus(me.value?.sect ?? null) * 100))}</p>
+        </section>
+      )}
+      {r.sect && (
+        <>
+          <h3 class="rule">{text.foeTrait}</h3>
+          <FoeTrait sect={r.sect} />
         </>
       )}
       <h3 class="rule">{text.resources}</h3>

@@ -9,12 +9,13 @@ import {
   type CommandMessage,
   type CommandName,
   type ConnectionErrorCode,
+  type Effect,
+  type GuildView,
   type PlayerView,
   type ServerMessage,
-  type UnitTick,
 } from "@smtb/protocol";
 import { parseClientMessage } from "@smtb/protocol/schema";
-import { GameError, positionAt, type Army } from "@smtb/sim";
+import { GameError, type Army } from "@smtb/sim";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { SessionPlayer } from "./accounts.ts";
 import { canSee } from "./chat.ts";
@@ -22,7 +23,8 @@ import { isPhone, isSameOrigin } from "./http.ts";
 import type { Rankings } from "./ranking.ts";
 import { RateLimit } from "./rate-limit.ts";
 import type { StoredChat } from "./store.ts";
-import { covers, hideDestination, toRange, type Range } from "./sight.ts";
+import { Scene, type Spot } from "./scene.ts";
+import { chunkOf, coversChunk, sameRange, toRange, type Range } from "./sight.ts";
 import { emptyChange, type Change, type GameWorld, type Log } from "./world.ts";
 
 export const WS_PATH = "/ws";
@@ -35,6 +37,8 @@ const READ_ONLY = new Set<CommandName>(["ranking.get", "profile.get", "arena.opp
 const RETRYABLE = new Set<CommandErrorCode>(["paused", "rate_limited", "unknown"]);
 /** Đường truyền tắc tới mức này thì ngắt. Trình duyệt sẽ nối lại và nhận trạng thái mới. */
 const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** Phần của một người chơi sống qua các lần nối lại. */
 type Seat = { results: Map<string, string>; limit: RateLimit };
@@ -52,27 +56,40 @@ type Connection = {
   limit: RateLimit;
   strikes: number;
   helloTimer: NodeJS.Timeout;
-  /** Đã gửi tới đâu trong `#changes`. */
+  /** Đã gửi tới đâu trong `#updates`. */
   cursor: number;
   range: Range | null;
   guildId: string | null;
   /** Các đạo đang nhắm vào người này mà họ đã được báo. */
-  incoming: Set<string>;
+  incoming: ReadonlySet<string>;
+  /** `incoming` ở lần gửi bản đồ gần nhất. */
+  toldIncoming: ReadonlySet<string>;
   /** Trình duyệt đang biết gì: JSON của lần gửi gần nhất. */
   sent: {
     me: Map<string, string>;
     guild: string;
     strongholds: Map<string, string>;
     guilds: Map<string, string>;
-    objects: Map<string, string>;
-    armies: Map<string, string>;
+    /** Quân và vật trên bản đồ. */
+    map: Map<string, string>;
   };
 };
 
-/** Một đạo quân cùng chỗ đứng và bang của nó, tính một lần cho mọi người xem. */
-type Spot = { id: string; army: Army; x: number; y: number; guildId: string | null };
-
-type ForeignArmy = { full: string; json: string; refreshAt: number | null };
+/** Một thay đổi đã dọn sẵn để gửi: phần nào dùng chung được thì chỉ dựng một lần cho mọi người. */
+type Update = {
+  change: Change;
+  /** Thứ trên bản đồ mà người ngoài thấy khác đi, hoặc vừa biến mất. */
+  seen: Spot[];
+  /** Quân vừa đổi, xếp theo mã người có quân trong đó và mã bang: chỉ người nhà mới biết là có đổi. */
+  family: Map<string, Spot[]>;
+  fights: { id: string; cx: number; cy: number; json: string }[];
+  effects: { caster: string | null; cx: number; cy: number; json: string }[];
+  /** Chiến báo và thông báo của từng người. */
+  mail: Map<string, string[]>;
+  /** Thông báo cho mọi người. */
+  toAll: string[];
+  chat: { message: StoredChat; json: string }[];
+};
 
 export class Gateway {
   #world: GameWorld;
@@ -87,16 +104,12 @@ export class Gateway {
   #heartbeat: NodeJS.Timeout;
 
   /** Thay đổi trong nhịp này, theo thứ tự. Mỗi kết nối nhớ mình đã nhận tới đâu. */
-  #changes: Change[] = [];
-  /** Gộp `#changes` từ một vị trí tới cuối. Nhiều kết nối dùng chung. */
-  #merged = new Map<number, Change>();
+  #updates: Update[] = [];
+  readonly #scene: Scene;
   /** JSON dùng chung cho mọi người xem, bỏ đi khi thứ đó đổi. */
-  #json = { strongholds: new Map<string, string>(), guilds: new Map<string, string>(), objects: new Map<string, string>() };
-  #allyArmies = new Map<string, string>();
-  #foreignArmies = new Map<string, ForeignArmy>();
-  #staleArmies = new Set<string>();
-  /** Mọi đạo quân trên bản đồ, tính lại mỗi nhịp và khi có đạo nào đổi. */
-  #spots: Spot[] | null = null;
+  #json = { strongholds: new Map<string, string>(), guilds: new Map<string, string>(), activity: null as string | null };
+  /** Bảng bang hội dựng một lần cho cả bang, chừa phần `helps` vì mỗi người một khác. Bỏ đi mỗi khi thế giới đổi. */
+  #guildViews = new Map<string, { open: string; helps: GuildView["helps"] }>();
 
   constructor(
     server: Server,
@@ -106,6 +119,7 @@ export class Gateway {
     authenticate: (request: IncomingMessage) => Promise<SessionPlayer | null>,
   ) {
     this.#world = world;
+    this.#scene = new Scene(world.game, log);
     this.#rankings = rankings;
     this.#log = log;
     this.#authenticate = authenticate;
@@ -179,14 +193,14 @@ export class Gateway {
       cursor: 0,
       range: null,
       guildId: null,
-      incoming: new Set(),
+      incoming: NONE,
+      toldIncoming: NONE,
       sent: {
         me: new Map(),
         guild: "null",
         strongholds: new Map(),
         guilds: new Map(),
-        objects: new Map(),
-        armies: new Map(),
+        map: new Map(),
       },
     };
     this.#connections.add(connection);
@@ -265,8 +279,7 @@ export class Gateway {
         this.#send(connection, { t: "pong", d: { sentAt: message.d.sentAt, clock: this.#world.clock } });
         break;
       case "view.set":
-        connection.range = toRange(message.d);
-        this.#flush(connection, true);
+        this.#flush(connection, toRange(message.d));
         break;
       default:
         this.#run(connection, connection.player, message);
@@ -294,7 +307,7 @@ export class Gateway {
     connection.limit = seat.limit;
 
     // Mọi thứ dưới đây đã là mới nhất, nên bỏ qua phần đang chờ gửi.
-    connection.cursor = this.#changes.length;
+    connection.cursor = this.#updates.length;
     const me = game.playerView(player.id);
     for (const [key, value] of Object.entries(me)) connection.sent.me.set(key, JSON.stringify(value));
     connection.incoming = new Set(me.incoming.map((i) => i.army));
@@ -314,7 +327,7 @@ export class Gateway {
         chat: chat.history(player).map(toChatMessage),
       } satisfies Partial<Extract<ServerMessage, { t: "welcome" }>["d"]>).slice(0, -1)},"strongholds":[${strongholds.join()}],"guilds":[${guilds.join()}],"guild":${connection.sent.guild}}}`,
     );
-    this.#see(connection, null, true);
+    this.#see(connection, [], null);
     this.#world.track(player.id, "session_start", { phone: connection.phone });
     this.#touchGuildOf(player.id);
   }
@@ -371,55 +384,71 @@ export class Gateway {
   // ───────────── Gửi thay đổi ─────────────
 
   #record(change: Change): void {
-    this.#changes.push(change);
-    this.#merged.clear();
+    this.#guildViews.clear();
     for (const id of change.strongholds) this.#json.strongholds.delete(id);
     for (const id of change.guilds) this.#json.guilds.delete(id);
-    for (const id of change.objects) this.#json.objects.delete(id);
-    for (const id of change.armies) {
-      this.#staleArmies.add(id);
-      this.#allyArmies.delete(id);
-      this.#spots = null;
-    }
-  }
+    if (change.activity) this.#json.activity = null;
 
-  /** Mọi thay đổi từ vị trí `from` tới nay, gộp làm một. */
-  #since(from: number): Change {
-    const known = this.#merged.get(from);
-    if (known) return known;
-    const all = emptyChange();
-    for (const change of this.#changes.slice(from)) {
-      for (const [id, keys] of change.players) {
-        all.players.set(id, new Set([...(all.players.get(id) ?? []), ...keys]));
-      }
-      for (const kind of ["strongholds", "armies", "objects", "guilds"] as const) {
-        for (const id of change[kind]) all[kind].add(id);
-      }
-      all.activity ||= change.activity;
-      for (const kind of ["fights", "effects", "notices", "reports", "chat"] as const) {
-        (all[kind] as unknown[]).push(...change[kind]);
+    const seen: Spot[] = [];
+    const family: Update["family"] = new Map();
+    let hid = false;
+    const review = (id: string) => {
+      const wasSecret = this.#scene.isSecret(id);
+      const { spot, seen: changed } = this.#scene.refresh(id);
+      if (!spot) return;
+      if (changed) seen.push(spot);
+      hid ||= spot.secret && !wasSecret;
+      if (!spot.army || spot.gone) return;
+      for (const key of spot.guildId === null ? spot.players : [...spot.players, spot.guildId]) push(family, key, spot);
+    };
+    for (const id of change.objects) review(id);
+    for (const id of change.armies) review(id);
+
+    const mail: Update["mail"] = new Map();
+    const toAll: string[] = [];
+    for (const { player, view } of change.reports) push(mail, player, JSON.stringify({ t: "report", d: view } satisfies ServerMessage));
+    for (const { player, notice } of change.notices) {
+      const raw = JSON.stringify({ t: "notice", d: notice } satisfies ServerMessage);
+      if (player === "all") toAll.push(raw);
+      else push(mail, player, raw);
+    }
+    const isHidden = (id: string) => this.#scene.isSecret(id);
+    this.#updates.push({
+      change,
+      seen,
+      family,
+      fights: change.fights.filter(({ unit }) => !isHidden(unit[0])).map(({ unit, x, y }) => ({ id: unit[0], cx: chunkOf(x), cy: chunkOf(y), json: JSON.stringify(unit) })),
+      effects: change.effects.flatMap(({ effect, x, y }) => {
+        const shown = withoutHidden(effect, isHidden);
+        return shown ? [{ caster: shown.kind === "signature" ? shown.unit : null, cx: chunkOf(x), cy: chunkOf(y), json: JSON.stringify(shown) }] : [];
+      }),
+      mail,
+      toAll,
+      chat: change.chat.map((message) => ({ message, json: JSON.stringify({ t: "chat", d: toChatMessage(message) } satisfies ServerMessage) })),
+    });
+    // Đạo vừa nấp thì mọi thứ đang chờ gửi mà còn nhắc tới nó cũng phải bỏ.
+    if (hid) {
+      for (const update of this.#updates) {
+        update.fights = update.fights.filter(({ id }) => !isHidden(id));
+        update.effects = update.effects.flatMap((entry) => {
+          const shown = withoutHidden(JSON.parse(entry.json) as Effect, isHidden);
+          return shown ? [{ ...entry, json: JSON.stringify(shown) }] : [];
+        });
       }
     }
-    this.#merged.set(from, all);
-    return all;
   }
 
   #flushAll(): void {
-    this.#spots = null;
-    for (const connection of this.#players.values()) this.#guard(connection, () => this.#flush(connection, false, true));
-    this.#changes = [];
-    this.#merged.clear();
+    const moved = this.#scene.move();
+    if (moved.length) this.#record({ ...emptyChange(), armies: new Set(moved) });
+    for (const connection of this.#players.values()) this.#guard(connection, () => this.#flush(connection, connection.range, true));
+    this.#updates = [];
+    this.#guildViews.clear();
     for (const connection of this.#players.values()) connection.cursor = 0;
-    const { armies } = this.#world.game.state;
-    for (const id of this.#foreignArmies.keys()) if (!armies.has(id)) this.#foreignArmies.delete(id);
-    for (const id of this.#staleArmies) if (!this.#foreignArmies.has(id)) this.#staleArmies.delete(id);
   }
 
-  /**
-   * Gửi cho một người mọi thứ họ được thấy và chưa nhận. Quân đi lại nên mỗi nhịp phải xem lại cả bản đồ (`tick`);
-   * ngay sau một lệnh thì chỉ cần xem những đạo vừa đổi.
-   */
-  #flush(connection: Connection, rangeMoved = false, tick = false): void {
+  /** Gửi cho một người mọi thứ họ được thấy và chưa nhận. `range` là vùng nhìn từ lúc này. */
+  #flush(connection: Connection, range = connection.range, tick = false): void {
     const { player, socket, sent } = connection;
     if (player === null || socket.readyState !== socket.OPEN) return;
     if (socket.bufferedAmount > MAX_BUFFERED_BYTES) {
@@ -429,38 +458,47 @@ export class Gateway {
     const { game } = this.#world;
     const { state } = game;
     const me = state.players.get(player)!;
-    const change = this.#since(connection.cursor);
-    connection.cursor = this.#changes.length;
+    const updates = this.#updates.slice(connection.cursor);
+    connection.cursor = this.#updates.length;
 
-    const keys = change.players.get(player);
-    if (keys?.size) this.#sendMe(connection, player, keys);
-    this.#sendRows(connection, "strongholds", change.strongholds, state.players, (id) => this.#stronghold(id));
-    this.#sendRows(connection, "guilds", change.guilds, state.guilds, (id) => this.#guild(id));
-    if (me.guildId !== connection.guildId || (me.guildId !== null && change.guilds.has(me.guildId))) {
-      connection.guildId = me.guildId;
+    const keys = new Set<keyof PlayerView>();
+    for (const { change } of updates) for (const key of change.players.get(player) ?? []) keys.add(key);
+    if (keys.size) this.#sendMe(connection, player, keys);
+    this.#sendRows(connection, "strongholds", updates, state.players, (id) => this.#stronghold(id));
+    this.#sendRows(connection, "guilds", updates, state.guilds, (id) => this.#guild(id));
+    const joined = me.guildId !== connection.guildId;
+    connection.guildId = me.guildId;
+    if (joined || (me.guildId !== null && updates.some(({ change }) => change.guilds.has(me.guildId!)))) {
       const json = this.#guildView(player, me.guildId);
       if (json !== sent.guild) {
         sent.guild = json;
         socket.send(`{"t":"guild","d":${json}}`);
       }
     }
-    if (change.activity) this.#send(connection, { t: "activity", d: game.activityView() });
-
-    this.#see(connection, change, rangeMoved, tick);
-    const visible = (id: string, x: number, y: number) => id === player || sent.armies.has(id) || covers(connection.range, x, y);
-    if (change.fights.length) {
-      const units = new Map<string, UnitTick>();
-      for (const { unit, x, y } of change.fights) if (visible(unit[0], x, y)) units.set(unit[0], unit);
-      if (units.size) this.#send(connection, { t: "fight", d: { units: [...units.values()] } });
+    if (updates.some(({ change }) => change.activity)) {
+      this.#json.activity ??= JSON.stringify({ t: "activity", d: game.activityView() } satisfies ServerMessage);
+      socket.send(this.#json.activity);
     }
-    const effects = change.effects.filter((e) => visible(e.effect.kind === "signature" ? e.effect.unit : "", e.x, e.y));
-    if (effects.length) this.#send(connection, { t: "effects", d: { list: effects.map((e) => e.effect) } });
 
-    for (const report of change.reports) if (report.player === player) this.#send(connection, { t: "report", d: report.view });
-    for (const { player: to, notice } of change.notices) {
-      if (to === player || to === "all") this.#send(connection, { t: "notice", d: notice });
+    this.#see(connection, updates, range, joined, tick);
+    const units: string[] = [];
+    const effects: string[] = [];
+    for (const update of updates) {
+      for (const { id, cx, cy, json } of update.fights) {
+        if (coversChunk(range, cx, cy) || id === player || sent.map.has(id)) units.push(json);
+      }
+      for (const { caster, cx, cy, json } of update.effects) {
+        if (coversChunk(range, cx, cy) || (caster !== null && (caster === player || sent.map.has(caster)))) effects.push(json);
+      }
     }
-    for (const message of change.chat) if (canSee(me, message)) this.#send(connection, { t: "chat", d: toChatMessage(message) });
+    if (units.length) socket.send(`{"t":"fight","d":{"units":[${units.join()}]}}`);
+    if (effects.length) socket.send(`{"t":"effects","d":{"list":[${effects.join()}]}}`);
+
+    for (const { mail, toAll, chat } of updates) {
+      for (const raw of mail.get(player) ?? []) socket.send(raw);
+      for (const raw of toAll) socket.send(raw);
+      for (const { message, json } of chat) if (canSee(me, message)) socket.send(json);
+    }
   }
 
   /** Lõi báo phần nào có thể đã đổi; ở đây chỉ gửi phần thật sự khác lần trước. */
@@ -480,58 +518,67 @@ export class Gateway {
   #sendRows(
     connection: Connection,
     kind: "strongholds" | "guilds",
-    ids: Set<string>,
+    updates: readonly Update[],
     existing: ReadonlyMap<string, unknown>,
     toJson: (id: string) => string,
   ): void {
     const known = connection.sent[kind];
     const set: string[] = [];
     const gone: string[] = [];
-    for (const id of ids) {
-      if (!existing.has(id)) {
-        if (known.delete(id)) gone.push(id);
-        continue;
+    for (const { change } of updates) {
+      for (const id of change[kind]) {
+        if (!existing.has(id)) {
+          if (known.delete(id)) gone.push(id);
+          continue;
+        }
+        const json = toJson(id);
+        if (remember(known, id, json) !== null) set.push(json);
       }
-      const json = toJson(id);
-      if (remember(known, id, json) !== null) set.push(json);
     }
     if (set.length || gone.length) connection.socket.send(`{"t":"${kind}","d":{"set":[${set.join()}],"gone":${JSON.stringify(gone)}}}`);
   }
 
-  /** Vật và quân vừa vào, đổi hoặc rời khỏi tầm mắt. `change` là `null` khi vừa vào game. */
-  #see(connection: Connection, change: Change | null, rangeMoved: boolean, tick = false): void {
-    const { state, now } = this.#world.game;
-    const { sent, range } = connection;
-    const player = connection.player!;
-    const guildId = state.players.get(player)!.guildId;
-    const gone: string[] = [];
-
+  /**
+   * Vật và quân vừa vào, đổi hoặc rời khỏi tầm mắt. Bình thường chỉ xem những gì vừa đổi; `joined` (vừa vào hoặc rời
+   * bang) và lúc đổi vùng nhìn thì xem lại mọi thứ người này đang biết.
+   */
+  #see(connection: Connection, updates: readonly Update[], range: Range | null, joined = true, tick = false): void {
+    const scene = this.#scene;
+    const { player, sent } = connection;
+    const before = connection.range;
+    connection.range = range;
     const objects: string[] = [];
-    for (const id of rangeMoved ? state.objects.keys() : (change?.objects ?? [])) {
-      const object = state.objects.get(id);
-      if (!object || !covers(range, object.x, object.y)) continue;
-      const json = this.#object(id);
-      if (remember(sent.objects, id, json) !== null) objects.push(json);
-    }
-    for (const id of rangeMoved ? sent.objects.keys() : (change?.objects ?? [])) {
-      const object = state.objects.get(id);
-      if (object && covers(range, object.x, object.y)) continue;
-      if (sent.objects.delete(id)) gone.push(id);
-    }
-
     const armies: string[] = [];
-    const visible = new Set<string>();
-    const everyArmy = rangeMoved || tick;
-    for (const { id, army, x, y, guildId: theirs } of everyArmy ? this.#everyArmy() : this.#spotsOf(change?.armies ?? [])) {
-      const mine = army.owner === player || army.parts?.some((p) => p.player === player) === true;
-      if (!mine && !covers(range, x, y) && !connection.incoming.has(id)) continue;
-      const ally = mine || (guildId !== null && theirs === guildId);
-      const json = ally ? this.#allyArmy(id, player) : this.#foreignArmy(id, player, now);
-      if (remember(sent.armies, id, json) !== null) armies.push(json);
-      visible.add(id);
+    const gone: string[] = [];
+    const tell = (spot: Spot) => {
+      const json = spot.gone ? null : this.#viewOf(connection, spot);
+      if (json === null) {
+        if (sent.map.delete(spot.id)) gone.push(spot.id);
+      } else if (remember(sent.map, spot.id, json) !== null) (spot.army ? armies : objects).push(json);
+    };
+
+    for (const { seen, family } of updates) {
+      seen.forEach(tell);
+      family.get(player!)?.forEach(tell);
+      if (connection.guildId !== null) family.get(connection.guildId)?.forEach(tell);
     }
-    for (const id of everyArmy ? sent.armies.keys() : (change?.armies ?? [])) {
-      if (!visible.has(id) && sent.armies.delete(id)) gone.push(id);
+    // Ai nhận ra được quân nấp và bẫy thì đổi theo chỗ đứng của quân họ. Chỉ có ít thứ như vậy nên nhịp nào cũng hỏi lại.
+    if (tick) scene.secrets.forEach(tell);
+    const { incoming } = connection;
+    if (incoming !== connection.toldIncoming) {
+      for (const id of new Set([...incoming, ...connection.toldIncoming])) {
+        const spot = scene.get(id);
+        if (spot) tell(spot);
+      }
+      connection.toldIncoming = incoming;
+    }
+    if (joined || !sameRange(before, range)) {
+      for (const id of [...sent.map.keys()]) {
+        const spot = scene.get(id);
+        if (spot) tell(spot);
+      }
+      if (range) scene.inside(range, joined ? null : before, tell);
+      for (const spot of scene.armiesOf(player!)) tell(spot);
     }
 
     if (objects.length || armies.length || gone.length) {
@@ -543,20 +590,26 @@ export class Gateway {
     }
   }
 
-  #everyArmy(): Spot[] {
-    return (this.#spots ??= this.#spotsOf(this.#world.game.state.armies.keys()));
+  /**
+   * Bản mà người này được thấy, `null` nếu không được thấy. Mọi thứ trên bản đồ gửi cho trình duyệt đều đi qua đây:
+   * người chơi xem được gói tin, nên thứ gì họ không được biết thì không được gửi, chứ không phải gửi rồi che.
+   */
+  #viewOf(connection: Connection, spot: Spot): string | null {
+    const player = connection.player!;
+    const mine = spot.players.includes(player);
+    if (!mine && !coversChunk(connection.range, spot.cx, spot.cy) && !connection.incoming.has(spot.id)) return null;
+    if (spot.secret && !this.#world.game.canSee(player, spot.id)) return null;
+    const family = mine || (spot.guildId !== null && spot.guildId === connection.guildId);
+    return spot.army && family ? this.#familyView(spot, spot.army, player) : spot.json;
   }
 
-  #spotsOf(ids: Iterable<string>): Spot[] {
-    const { state, now } = this.#world.game;
-    const spots: Spot[] = [];
-    for (const id of ids) {
-      const army = state.armies.get(id);
-      if (!army) continue;
-      const guildId = army.owner === null ? null : (state.players.get(army.owner)?.guildId ?? null);
-      spots.push({ id, army, ...positionAt(army, now), guildId });
+  #familyView(spot: Spot, { target }: Army, viewer: string): string {
+    // Đồng bang đuổi theo một đạo vừa nấp mất: người này không nhận ra đạo đó thì cũng không được biết mã của nó.
+    if (target && "id" in target && this.#scene.isSecret(target.id) && !this.#world.game.canSee(viewer, target.id)) {
+      const view = this.#world.game.armyView(spot.id, viewer);
+      return JSON.stringify({ ...view, own: { ...view.own!, target: null } });
     }
-    return spots;
+    return (spot.family ??= JSON.stringify(this.#world.game.armyView(spot.id, viewer)));
   }
 
   // ───────────── JSON dùng chung ─────────────
@@ -567,32 +620,21 @@ export class Gateway {
   #guild(id: string): string {
     return cached(this.#json.guilds, id, () => JSON.stringify(this.#world.game.guildSummary(id)));
   }
-  #object(id: string): string {
-    return cached(this.#json.objects, id, () => JSON.stringify(this.#world.game.objectView(id)));
-  }
-  #allyArmy(id: string, viewer: string): string {
-    return cached(this.#allyArmies, id, () => JSON.stringify(this.#world.game.armyView(id, viewer)));
-  }
   #guildView(player: string, guildId: string | null): string {
     if (guildId === null) return "null";
-    const online = new Set(this.#players.keys());
-    return JSON.stringify(this.#world.game.guildView(guildId, player, online));
-  }
-
-  /** Quân của người ngoài: không có quân số, không lộ đích đến. */
-  #foreignArmy(id: string, viewer: string, now: number): string {
-    const known = this.#foreignArmies.get(id);
-    const stale = this.#staleArmies.delete(id);
-    const due = known?.refreshAt != null && now >= known.refreshAt;
-    if (known && !stale && !due) return known.json;
-    const { own: _own, ...view } = this.#world.game.armyView(id, viewer);
-    const full = JSON.stringify(view);
-    // Chỉ phần bí mật đổi (quân số, hàng mang theo) thì người ngoài không cần biết là có đổi.
-    if (known && !due && known.full === full) return known.json;
-    const hidden = hideDestination(view, now);
-    const json = JSON.stringify(hidden.view);
-    this.#foreignArmies.set(id, { full, json, refreshAt: hidden.refreshAt });
-    return json;
+    const { game } = this.#world;
+    let view = this.#guildViews.get(guildId);
+    if (!view) {
+      const { helps, ...rest } = game.guildView(guildId, player, new Set(this.#players.keys()));
+      view = { open: JSON.stringify(rest).slice(0, -1), helps };
+      this.#guildViews.set(guildId, view);
+    }
+    const helps = view.helps.map((help) => ({
+      ...help,
+      mine: help.player === player,
+      helped: game.state.players.get(help.player)!.builds.some((queue) => queue.id === help.queue && queue.helpedBy.includes(player)),
+    }));
+    return `${view.open},"helps":${JSON.stringify(helps)}}`;
   }
 
   /** Ai vào, ai ra thì bang của họ cần cập nhật danh sách đang trực tuyến. */
@@ -632,6 +674,33 @@ function remember(known: Map<string, string>, id: string, json: string): string 
   if (known.get(id) === json) return null;
   known.set(id, json);
   return json;
+}
+
+function push<T>(lists: Map<string, T[]>, key: string, item: T): void {
+  const list = lists.get(key);
+  if (list) list.push(item);
+  else lists.set(key, [item]);
+}
+
+/** Hiệu ứng sau khi bỏ những đạo đang nấp, `null` nếu không còn gì để kể. */
+function withoutHidden(effect: Effect, isHidden: (id: string) => boolean): Effect | null {
+  switch (effect.kind) {
+    case "signature": {
+      if (isHidden(effect.unit)) return null;
+      const { healed } = effect;
+      return { ...effect, hits: effect.hits.filter(({ unit }) => !isHidden(unit)), ...(healed && { healed: healed.filter(({ unit }) => !isHidden(unit)) }) };
+    }
+    case "duel":
+      return isHidden(effect.a.unit) || isHidden(effect.b.unit) ? null : effect;
+    case "ambush":
+      return isHidden(effect.unit) || isHidden(effect.target) ? null : effect;
+    case "trap":
+      return isHidden(effect.unit) ? null : effect;
+    case "battle_end":
+      return effect.winner !== null && isHidden(effect.winner) ? { ...effect, winner: null } : effect;
+    default:
+      return effect;
+  }
 }
 
 function cached(cache: Map<string, string>, id: string, make: () => string): string {

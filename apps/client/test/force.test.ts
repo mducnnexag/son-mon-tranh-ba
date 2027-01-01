@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { army } from "@smtb/config";
 import { countTroops } from "@smtb/sim/shared";
-import { balancedTroops, counterOf, counterTroops, mainBranch, mostTroops, restoreTroops } from "../src/ui/logic/force.ts";
+import { balancedTroops, counterOf, counterTroops, haulTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../src/ui/logic/force.ts";
 
 const camp = { guard1: 420, swift1: 310, ranged1: 40, guard2: 100 };
 
@@ -50,4 +51,31 @@ test("đội hình lần trước được cắt cho vừa số quân hiện có
   expect(restoreTroops({ guard1: 300, swift1: 300 }, { guard1: 100, swift1: 500 }, 1_000)).toEqual({ guard1: 100, swift1: 300 });
   expect(countTroops(restoreTroops({ guard1: 300, swift1: 300 }, camp, 200))).toBe(200);
   expect(restoreTroops({ ranged2: 50 }, camp, 200)).toEqual({});
+});
+
+const engineers = { ...camp, siege1: 200, siege2: 60 };
+const siegeIn = (troops: { siege1?: number; siege2?: number }) => (troops.siege1 ?? 0) + (troops.siege2 ?? 0);
+
+test("phá cổng: mang chừng một phần tư Cơ Quan, còn lại là quân đánh, không vượt cỡ đạo", () => {
+  for (const foe of [null, "guard", "swift", "ranged"] as const) {
+    const picked = raidTroops(engineers, 800, foe);
+    expect(countTroops(picked)).toBe(800);
+    expect(siegeIn(picked)).toBe(200);
+    for (const [id, n] of Object.entries(picked)) expect(n).toBeLessThanOrEqual(engineers[id as keyof typeof engineers]);
+  }
+  // Không có Cơ Quan thì vẫn ra một đạo đủ người.
+  expect(countTroops(raidTroops(camp, 500, "guard"))).toBe(500);
+});
+
+test("chở nhiều: hết Cơ Quan rồi mới tới quân khác", () => {
+  const picked = haulTroops(engineers, 300);
+  expect([siegeIn(picked), countTroops(picked)]).toEqual([260, 300]);
+  expect(siegeIn(haulTroops(engineers, 100))).toBe(100);
+});
+
+test("phần tường bị bỏ qua tăng theo tỷ lệ Cơ Quan và không quá toàn bộ", () => {
+  expect(wallIgnored({ guard1: 95, siege1: 5 })).toBeCloseTo(0.05 * army.siegeWallBreak);
+  expect(wallIgnored({ guard1: 95, siege1: 5 }, 0.5)).toBeCloseTo(0.05 * army.siegeWallBreak * 1.5);
+  expect(wallIgnored({ siege2: 10 })).toBe(1);
+  expect([wallIgnored({}), wallIgnored({ guard1: 10 })]).toEqual([0, 0]);
 });

@@ -1,6 +1,6 @@
 /** Những gì nhớ lại trên máy này giữa các lần mở trang. Trình duyệt chặn lưu thì bỏ qua, game vẫn chạy. */
 import { effect, signal } from "@preact/signals";
-import type { HeroId, Troops } from "@smtb/config";
+import type { HeroId, StanceId, Troops } from "@smtb/config";
 import { settings } from "../state/ui.ts";
 
 function read<T>(key: string): T | null {
@@ -22,7 +22,19 @@ function write(key: string, value: unknown): void {
 settings.value = { ...settings.value, ...read<Partial<typeof settings.value>>("settings") };
 effect(() => write("settings", settings.value));
 
-export type Formation = { heroes: HeroId[]; troops: Troops };
+/**
+ * `<html data-calm>`: người chơi hoặc hệ điều hành xin bớt chuyển động. CSS và cảnh 3D đều đọc từ đây.
+ * Kiểm thử chạy ngoài trình duyệt thì không có trang để gắn.
+ */
+if (typeof document !== "undefined") {
+  const system = matchMedia("(prefers-reduced-motion: reduce)");
+  const mark = () => void document.documentElement.toggleAttribute("data-calm", settings.value.calm || system.matches);
+  system.addEventListener("change", mark);
+  effect(mark);
+}
+
+/** `stance` thiếu là chưa chọn bao giờ, `null` là đã từ chối tỷ võ. */
+export type Formation = { heroes: HeroId[]; troops: Troops; stance?: StanceId | null };
 export const savedFormation = (mode: string): Formation | null => read(`army:${mode}`);
 export const saveFormation = (mode: string, formation: Formation): void => write(`army:${mode}`, formation);
 

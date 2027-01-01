@@ -1,7 +1,7 @@
 import { RESOURCES } from "../ids.ts";
 import type { Objective, Reward } from "./types.ts";
 
-/** Mỗi cấp Chính Điện nhân phần thưởng lên chừng này. Vật phẩm, mảnh và ác danh giữ nguyên, trừ thẻ tăng tốc. */
+/** Mỗi cấp Chính Điện nhân phần thưởng lên chừng này. Vật phẩm (có Tín Vật), mảnh và ác danh giữ nguyên, trừ thẻ tăng tốc. */
 const GROWTH = { food: 1.45, wood: 1.45, iron: 1.45, silver: 1.28, xp: 1.22 } as const;
 
 /** Thẻ tăng tốc viết cho Chính Điện cấp 6. Cấp thấp thì một lần nâng chỉ mất vài phút nên nhận ít thẻ hơn. */
@@ -17,6 +17,7 @@ function neat(n: number): number {
 /**
  * Phần thưởng của nhiệm vụ ngày, giang hồ, kỳ ngộ, bí cảnh, lôi đài, ma đầu, Thủ Sơn và bảng đua viết cho cấp 1,
  * rồi nhân theo cấp Chính Điện của người nhận. Giao diện gọi cùng hàm này để hiện đúng số.
+ * `share` là phần được hưởng; vật phẩm lẻ thì bỏ phần lẻ.
  */
 export function scaledReward(reward: Reward, mainHall: number, share = 1): Reward {
   const at = (base: number, growth: number) => neat(base * growth ** (mainHall - 1) * share);
@@ -29,11 +30,12 @@ export function scaledReward(reward: Reward, mainHall: number, share = 1): Rewar
     }
   }
   if (reward.xp) result.xp = at(reward.xp, GROWTH.xp);
-  const { speed_5m = 0, speed_1h = 0, ...others } = reward.items ?? {};
-  if (speed_5m + speed_1h > 0) {
+  if (reward.items) {
+    const { speed_5m = 0, speed_1h = 0, ...others } = reward.items;
     const early = mainHall < HOUR_CARD_FROM;
     const small = Math.ceil(((speed_5m + (early ? speed_1h : 0)) * mainHall) / CARD_LEVEL);
-    result.items = { ...others, ...(small > 0 && { speed_5m: small }), ...(!early && speed_1h > 0 && { speed_1h }) };
+    const counts: [string, number][] = [...Object.entries(others), ["speed_5m", small], ["speed_1h", early ? 0 : speed_1h]];
+    result.items = Object.fromEntries(counts.map(([id, count]) => [id, Math.floor(count * share)] as const).filter(([, count]) => count > 0));
   }
   return result;
 }

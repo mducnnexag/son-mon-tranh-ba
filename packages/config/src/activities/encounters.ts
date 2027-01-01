@@ -1,13 +1,14 @@
-import type { Resources } from "../ids.ts";
+import type { HeroId, Resources } from "../ids.ts";
 import type { EncounterDef, Reward } from "./types.ts";
 
 type Outcome = { weight: number; reward?: Reward; loseTroopsShare?: number };
 type Choice = { cost?: Partial<Resources>; outcomes: Record<string, Outcome> };
-type Source = { minMainHall: number; infamy?: [number, number]; choices: Record<string, Choice> };
+type Source = { minMainHall: number; infamy?: [number, number]; heroes?: HeroId[]; choices: Record<string, Choice> };
 
 /**
  * Kỳ ngộ. Không lựa chọn nào đúng hẳn: việc thiện thường được ít của nhưng giảm ác danh, việc ác thì ngược lại,
- * còn liều thì có lúc được lúc mất. Thưởng viết cho cấp 1; `cost` là số thật.
+ * còn liều thì có lúc được lúc mất. Tín Vật là quà của người giang hồ, chỉ tới khi bạn giúp đúng chuyện của họ.
+ * Thưởng viết cho cấp 1; `cost` là số thật.
  */
 const source = {
   /** Xe gạo sa lầy. */
@@ -189,6 +190,351 @@ const source = {
       pour: { outcomes: { buffalo: { weight: 1, reward: { res: { food: 300 }, infamy: 1 } } } },
     },
   },
+
+  // ───────── Người quen trên giang hồ: ai cũng gặp được ─────────
+
+  /** Hai người một khuôn mặt: cặp song sinh Đường Cô Hồng và Đường Song Phi. */
+  e_twins: {
+    minMainHall: 2,
+    choices: {
+      hit: { outcomes: { bow: { weight: 1, reward: { xp: 260 } } } },
+      first: { outcomes: { shortcut: { weight: 1, reward: { xp: 100, items: { speed_5m: 2 } } } } },
+      swap: {
+        outcomes: {
+          learned: { weight: 2, reward: { xp: 120, items: { token: 1 } } },
+          stray: { weight: 1, reward: { xp: 100 }, loseTroopsShare: 0.02 },
+        },
+      },
+    },
+  },
+  /** Lá thư gói cánh hoa: Tống Hành Chu và Liễu Như Sương. */
+  e_letter: {
+    minMainHall: 1,
+    choices: {
+      deliver: { outcomes: { smile: { weight: 1, reward: { xp: 180, res: { silver: 80 }, infamy: -1 } } } },
+      peek: { outcomes: { petal: { weight: 2, reward: { xp: 210, infamy: 1 } }, stuck: { weight: 1, reward: { xp: 80, infamy: 3 } } } },
+      push: {
+        outcomes: {
+          across: { weight: 1, reward: { items: { token: 1 } } },
+          adrift: { weight: 1, reward: { xp: 150 }, loseTroopsShare: 0.02 },
+        },
+      },
+    },
+  },
+  /** Cây cầu một người đi: Loan Ngọc Dao và Dạ Vô Nguyệt, tình cũ. */
+  e_bridge: {
+    minMainHall: 3,
+    choices: {
+      her: { outcomes: { pause: { weight: 1, reward: { res: { food: 300, silver: 120 }, infamy: -3 } } } },
+      him: { outcomes: { flower: { weight: 1, reward: { res: { silver: 350 }, infamy: 4 } } } },
+      plank: {
+        cost: { wood: 400 },
+        outcomes: {
+          both: { weight: 1, reward: { items: { token: 2 } } },
+          polite: { weight: 1, reward: { xp: 180 } },
+        },
+      },
+    },
+  },
+  /** Bát cháo của vợ cũ: Tiêu Bất Y và Hoa Tam Nương. */
+  e_porridge: {
+    minMainHall: 1,
+    choices: {
+      honest: {
+        outcomes: {
+          scold: { weight: 2, reward: { xp: 150, res: { food: 250 }, infamy: -1 } },
+          scarf: { weight: 1, reward: { xp: 120, items: { token: 1 } } },
+        },
+      },
+      lie: { outcomes: { spicy: { weight: 1, reward: { xp: 210 } } } },
+      drag: {
+        cost: { silver: 80 },
+        outcomes: {
+          dishes: { weight: 1, reward: { items: { token: 1, xp_small: 1 } } },
+          flee: { weight: 1, reward: { xp: 160 } },
+        },
+      },
+    },
+  },
+  /** Chiếc ghế trống: Thẩm Trường Phong hẹn đấu Đường Vô Ảnh. */
+  e_empty_chair: {
+    minMainHall: 4,
+    choices: {
+      tea: { outcomes: { refill: { weight: 1, reward: { xp: 320 } } } },
+      nobody: { outcomes: { thanks: { weight: 1, reward: { items: { token: 1 }, infamy: 3 } } } },
+      sit: {
+        outcomes: {
+          warm: { weight: 1, reward: { xp: 240, res: { silver: 150 } } },
+          taken: { weight: 1, reward: { xp: 280 }, loseTroopsShare: 0.04 },
+        },
+      },
+    },
+  },
+  /** Ba đao trước xe gạo: Đồ Tam Đao và Hà Bán Thành, kẻ thù. */
+  e_rice_carts: {
+    minMainHall: 2,
+    choices: {
+      stand: {
+        outcomes: {
+          ladle: { weight: 2, reward: { items: { token: 1 }, infamy: -4 } },
+          spill: { weight: 1, reward: { xp: 220, infamy: -4 }, loseTroopsShare: 0.05 },
+        },
+      },
+      ransom: { cost: { silver: 200 }, outcomes: { ledger: { weight: 1, reward: { xp: 150, res: { food: 700 }, infamy: -3 } } } },
+      share: { outcomes: { halves: { weight: 1, reward: { res: { food: 1_200 }, infamy: 8 } } } },
+    },
+  },
+  /** Tám lối vào, một mâm cơm: Mặc Diễn và học trò Cơ Thanh Ly. */
+  e_maze: {
+    minMainHall: 3,
+    choices: {
+      carry: {
+        outcomes: {
+          found: { weight: 1, reward: { xp: 150, items: { speed_5m: 3 } } },
+          lost: { weight: 1, reward: { xp: 260 } },
+        },
+      },
+      draw: {
+        outcomes: {
+          supper: { weight: 1, reward: { items: { token: 1 } } },
+          legs: { weight: 1, reward: { xp: 200 } },
+        },
+      },
+      dismantle: { outcomes: { collapse: { weight: 1, reward: { res: { wood: 350, iron: 350 }, infamy: 2 } } } },
+    },
+  },
+  /** Bữa cơm nhà họ Đường: Ôn Nhược Lan và Đường Vô Ảnh. */
+  e_seven_dishes: {
+    minMainHall: 3,
+    choices: {
+      rice: { outcomes: { plain: { weight: 1, reward: { xp: 200 } } } },
+      follow: {
+        outcomes: {
+          leaf: { weight: 1, reward: { items: { token: 1 } } },
+          teased: { weight: 1, reward: { xp: 240 } },
+        },
+      },
+      taste: {
+        outcomes: {
+          immune: { weight: 1, reward: { items: { xp_small: 3 } } },
+          asleep: { weight: 1, reward: { xp: 150 }, loseTroopsShare: 0.03 },
+        },
+      },
+    },
+  },
+  /** Cái cổng nửa sắt nửa gỗ: Lão Thiết và Lỗ Đại Chùy, đôi bạn già. */
+  e_gate: {
+    minMainHall: 2,
+    choices: {
+      iron: { cost: { iron: 200 }, outcomes: { clang: { weight: 1, reward: { xp: 100, res: { iron: 450 } } } } },
+      wood: { cost: { wood: 200 }, outcomes: { sturdy: { weight: 1, reward: { res: { wood: 450 }, items: { speed_5m: 1 } } } } },
+      both: {
+        outcomes: {
+          nail: { weight: 1, reward: { items: { token: 1 }, infamy: -1 } },
+          crooked: { weight: 1, reward: { xp: 200 } },
+        },
+      },
+    },
+  },
+  /** Con chim gỗ lạc đường: ván cờ nghìn dặm của Huyền Vi Chân Nhân và Mặc Diễn. */
+  e_wooden_bird: {
+    minMainHall: 4,
+    choices: {
+      mend: {
+        cost: { wood: 300 },
+        outcomes: {
+          flew: { weight: 1, reward: { xp: 100, items: { token: 1 } } },
+          stayed: { weight: 1, reward: { items: { speed_5m: 3 } } },
+        },
+      },
+      change: {
+        outcomes: {
+          genius: { weight: 1, reward: { xp: 420 } },
+          scandal: { weight: 1, reward: { xp: 120, infamy: 3 } },
+        },
+      },
+      open: { outcomes: { gears: { weight: 1, reward: { xp: 150, res: { iron: 300 } } } } },
+    },
+  },
+  /** Người ngủ giữa hai đạo quân: Lạc Vân Tử. */
+  e_sleeper: {
+    minMainHall: 3,
+    choices: {
+      wake: {
+        outcomes: {
+          lunch: { weight: 1, reward: { xp: 200, res: { silver: 150 }, infamy: -2 } },
+          ditch: { weight: 1, reward: { xp: 260 }, loseTroopsShare: 0.03 },
+        },
+      },
+      carry: { outcomes: { rolled: { weight: 1, reward: { xp: 270 } } } },
+      nap: {
+        outcomes: {
+          peace: { weight: 1, reward: { items: { token: 1 }, infamy: -1 } },
+          dream: { weight: 1, reward: { xp: 220 } },
+        },
+      },
+    },
+  },
+
+  // ───────── Chuyện trong nhà: chỉ gặp khi có người ấy ở sơn môn ─────────
+
+  /** Cây nấm đang giận: Bạch Thạch và Nhất Đậu, đôi bạn. */
+  e_mushroom: {
+    minMainHall: 1,
+    heroes: ["nhat_dau", "bach_thach"],
+    choices: {
+      sorry: { outcomes: { patch: { weight: 1, reward: { res: { food: 450 }, infamy: -1 } } } },
+      cook: {
+        outcomes: {
+          feast: { weight: 2, reward: { xp: 280 } },
+          visions: { weight: 1, reward: { xp: 180 }, loseTroopsShare: 0.03 },
+        },
+      },
+      ask: {
+        outcomes: {
+          keepsake: { weight: 1, reward: { items: { token: 1 } } },
+          savings: { weight: 1, reward: { res: { silver: 220 } } },
+        },
+      },
+    },
+  },
+  /** Con hổ bỏ nhà đi: hai anh em Giác Hải và Giác Không. */
+  e_tiger: {
+    minMainHall: 2,
+    heroes: ["giac_hai", "giac_khong"],
+    choices: {
+      porridge: {
+        cost: { food: 250 },
+        outcomes: {
+          home: { weight: 1, reward: { xp: 270 } },
+          travellers: { weight: 1, reward: { items: { token: 1 }, infamy: -2 } },
+        },
+      },
+      track: {
+        outcomes: {
+          cubs: { weight: 1, reward: { xp: 150, res: { food: 500 } } },
+          stranger: { weight: 1, reward: { xp: 220 }, loseTroopsShare: 0.04 },
+        },
+      },
+      cat: { outcomes: { stare: { weight: 1, reward: { xp: 180, res: { silver: 60 } } } } },
+    },
+  },
+  /** Chén trà nóng: A Linh và sư phụ Hàn Bích Vân. */
+  e_hot_tea: {
+    minMainHall: 1,
+    heroes: ["a_linh", "han_bich_van"],
+    choices: {
+      stone: {
+        cost: { wood: 200 },
+        outcomes: {
+          sips: { weight: 1, reward: { items: { token: 1 } } },
+          ice: { weight: 1, reward: { xp: 260 } },
+        },
+      },
+      ginger: { outcomes: { blush: { weight: 1, reward: { xp: 210 } } } },
+      tell: { outcomes: { gloves: { weight: 1, reward: { xp: 150, infamy: -3 } } } },
+    },
+  },
+  /** Hai bóng người trên mái: Thẩm Tiểu Lâu và Hồng Yên. */
+  e_rooftop: {
+    minMainHall: 3,
+    heroes: ["tham_tieu_lau", "hong_yen"],
+    choices: {
+      cats: { outcomes: { thanks: { weight: 1, reward: { xp: 120, res: { silver: 180 } } } } },
+      open_gate: {
+        outcomes: {
+          fret: { weight: 1, reward: { items: { token: 1 }, infamy: 2 } },
+          silence: { weight: 1, reward: { xp: 180, infamy: 1 } },
+        },
+      },
+      broom: {
+        outcomes: {
+          spotless: { weight: 1, reward: { xp: 300 } },
+          letter: { weight: 1, reward: { xp: 150 } },
+        },
+      },
+    },
+  },
+  /** Ba mươi đôi chân: A Phúc học nghề nghe đất của Mạc Thiên Lý. */
+  e_footsteps: {
+    minMainHall: 1,
+    heroes: ["a_phuc"],
+    choices: {
+      pot: { cost: { food: 250 }, outcomes: { helpers: { weight: 1, reward: { res: { wood: 350, iron: 250 }, infamy: -3 } } } },
+      hide: {
+        outcomes: {
+          robbers: { weight: 1, reward: { res: { silver: 350 } } },
+          tears: { weight: 1, reward: { xp: 80, infamy: 4 } },
+        },
+      },
+      ask: {
+        outcomes: {
+          troupe: { weight: 2, reward: { xp: 220 } },
+          cousins: { weight: 1, reward: { items: { token: 1 } } },
+        },
+      },
+    },
+  },
+  /** Con quạ mang hoa: Hắc Nha và người nuôi lớn mình, Ôn Nhược Lan. */
+  e_crow: {
+    minMainHall: 1,
+    heroes: ["hac_nha"],
+    choices: {
+      smell: {
+        outcomes: {
+          morning: { weight: 1, reward: { xp: 360 } },
+          yawn: { weight: 1, reward: { xp: 120 }, loseTroopsShare: 0.04 },
+        },
+      },
+      send_back: {
+        outcomes: {
+          button: { weight: 1, reward: { items: { token: 1 } } },
+          again: { weight: 1, reward: { xp: 150 } },
+        },
+      },
+      plant: { outcomes: { purse: { weight: 1, reward: { res: { silver: 180 }, infamy: 2 } } } },
+    },
+  },
+  /** Cái khóa nhớ nhà: Quỷ Tiểu Thất. */
+  e_lock: {
+    minMainHall: 1,
+    heroes: ["quy_tieu_that"],
+    choices: {
+      front: {
+        outcomes: {
+          laugh: { weight: 2, reward: { xp: 180, infamy: -4 } },
+          dogs: { weight: 1, reward: { xp: 140, infamy: -2 }, loseTroopsShare: 0.02 },
+        },
+      },
+      sneak: {
+        outcomes: {
+          habit: { weight: 1, reward: { res: { silver: 320 }, infamy: 5 } },
+          parcel: { weight: 1, reward: { items: { token: 1 } } },
+        },
+      },
+      keep: { outcomes: { lullaby: { weight: 1, reward: { xp: 170, res: { iron: 150 }, infamy: 1 } } } },
+    },
+  },
+  /** Cái bẫy thứ tám: Mặc Linh. */
+  e_eighth_trap: {
+    minMainHall: 3,
+    heroes: ["mac_linh"],
+    choices: {
+      crawl: {
+        outcomes: {
+          chili: { weight: 1, reward: { xp: 320 } },
+          upside: { weight: 1, reward: { xp: 200 } },
+        },
+      },
+      hat: { outcomes: { scraps: { weight: 1, reward: { res: { wood: 250, iron: 350 } } } } },
+      invite: {
+        outcomes: {
+          latch: { weight: 1, reward: { items: { token: 1 } } },
+          ninth: { weight: 1, reward: { xp: 180 }, loseTroopsShare: 0.02 },
+        },
+      },
+    },
+  },
 } satisfies Record<string, Source>;
 
 export type EncounterId = keyof typeof source;
@@ -199,6 +545,7 @@ export const ENCOUNTERS: (EncounterDef & { id: EncounterId })[] = Object.entries
   id: id as EncounterId,
   minMainHall: def.minMainHall,
   ...(def.infamy && { infamy: def.infamy }),
+  ...(def.heroes && { heroes: def.heroes }),
   choices: Object.entries(def.choices).map(([choice, { cost, outcomes }]) => ({
     id: choice,
     ...(cost && { cost }),

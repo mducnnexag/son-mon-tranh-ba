@@ -1,6 +1,6 @@
-/** Vật trên bản đồ giang hồ: mỏ, trại, trạm tiêu cục, xe tiêu, chim câu, cờ, cầu, cổng đèo, đèn đá. */
+/** Vật trên bản đồ giang hồ: mỏ, trại, trạm tiêu cục, xe tiêu, chim câu, cờ, cầu, cổng đèo, đèn đá, bẫy, tháp canh. */
 import type { ResourceId } from "@smtb/config";
-import { flame, rampart, roof, room } from "./architecture.ts";
+import { flame, gear, hangingLamp, rampart, roof, room } from "./architecture.ts";
 import { bamboo } from "./nature.ts";
 import { C, styles, type Style } from "./palette.ts";
 import type { At, P, P2, Paint, Sculpt } from "./sculpt.ts";
@@ -373,4 +373,73 @@ export function post(b: Sculpt): void {
   crate(b, 0.17, -0.72, 0.31, 0.46, 0.5, C.wood);
   wheel(b, 0.19, 0.62, 0.26, 0.12);
   rampart(b, [0.98, 0.7], [0.98, -0.7], 0.24, 0.08, folk);
+}
+
+/** Hố chông: miệng hố đắp đất, chông tre nhô lên, nắp phên phủ lá kéo hé, trục quay giữ nắp ở phía sau. Gọn trong một ô. */
+export function trap(b: Sculpt): void {
+  // Bờ đất quanh miệng hố, trong lòng tối.
+  const ring = (r: number, y: number): P[] => Array.from({ length: 8 }, (_, i) => [Math.sin((i / 8) * Math.PI * 2) * r * b.range(0.94, 1.06), y, Math.cos((i / 8) * Math.PI * 2) * r * 0.9]);
+  const [outer, crest, inner] = [ring(0.46, 0), ring(0.38, 0.09), ring(0.31, 0.02)];
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    b.face([outer[i]!, outer[j]!, crest[j]!, crest[i]!], i % 2 ? C.earth : C.wood);
+    b.face([crest[i]!, crest[j]!, inner[j]!, inner[i]!], C.woodDark);
+  }
+  b.face(inner, C.ink);
+  for (const [x, z, h, lean] of [[-0.16, 0.1, 0.36, -0.1], [0.02, 0.17, 0.3, 0.05], [0.17, 0.08, 0.38, 0.12], [-0.05, 0.0, 0.4, 0], [0.1, -0.06, 0.3, 0.08]] as const) {
+    b.tube([[x, 0.01, z], [x + lean * 0.7, h * 0.72, z + 0.02], [x + lean, h, z + 0.03]], [0.032, 0.03, 0], 4, [C.bamboo, C.paper], false);
+  }
+
+  // Phên tre phủ lá, mép sau gác lên trục quay.
+  b.at({ y: 0.1, z: -0.04, rx: 0.42 }, () => {
+    for (const x of [-0.24, 0, 0.24]) b.tube([[x, 0, 0.1], [x, 0, -0.34]], 0.016, 3, C.bambooDark);
+    for (const z of [0.02, -0.26]) b.tube([[-0.3, 0.02, z], [0.3, 0.02, z]], 0.016, 3, C.bamboo);
+    for (let i = 0; i < 9; i++) {
+      const [x, z, turn] = [-0.22 + (i % 3) * 0.22 + b.range(-0.04, 0.04), -0.02 - Math.floor(i / 3) * 0.13, b.range(0, 6)];
+      b.at({ x, y: 0.05 + (i % 2) * 0.02, z, ry: turn, rx: 0.15 }, () => b.flap([[0, 0, 0.16], [0.09, 0.02, 0], [0, 0, -0.16], [-0.09, 0.02, 0]], b.pick([C.leaf, C.leafDark, C.bamboo, "#b98a3c"]), C.leafDark));
+    }
+  });
+
+  // Hai cọc chạc đỡ trục quay, dây căng kéo phên, bánh răng có chốt sơn đỏ.
+  for (const k of [-1, 1]) b.tube([[k * 0.32, 0, -0.38], [k * 0.3, 0.5, -0.34]], [0.04, 0.03], 4, C.wood);
+  log(b, 0.74, 0.038, { y: 0.42, z: -0.35 }, 5);
+  for (const k of [-0.18, 0.18]) b.tube([[k, 0.4, -0.33], [k * 1.2, 0.27, -0.28]], 0.012, 3, C.straw, false);
+  gear(b, 0.13, 0.04, 6, { x: 0.4, y: 0.42, z: -0.35, ry: Math.PI / 2 }, C.hoe, C.ironDark);
+  b.tube([[-0.4, 0.42, -0.35], [-0.4, 0.58, -0.3]], 0.02, 3, C.son);
+  b.flap([[-0.4, 0.58, -0.3], [-0.4, 0.46, -0.3], [-0.24, 0.5, -0.27]], C.son);
+}
+
+/** Tháp canh gỗ: bốn cột choãi giằng chéo, sàn có lan can, mái ván, đèn sáng và cờ hiệu. Nóc cao 1,6 ô. */
+export function tower(b: Sculpt): void {
+  const at = (x: number, z: number, t: number): P => [x * (0.34 - 0.14 * t), t * 0.98, z * (0.34 - 0.14 * t)];
+  const corners: readonly P2[] = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+  corners.forEach(([x, z], i) => {
+    const [nx, nz] = corners[(i + 1) % 4]!;
+    b.rock(0.085, 0.09, C.stone, { x: x * 0.34, z: z * 0.34 }, { sides: 5 });
+    b.tube([at(x, z, 0), at(x, z, 1)], [0.045, 0.036], 4, C.wood);
+    b.tube([at(x, z, 0.12), at(nx, nz, 0.52)], 0.018, 3, C.woodLight, false);
+    b.tube([at(nx, nz, 0.52), at(x, z, 0.92)], 0.018, 3, C.woodLight, false);
+  });
+
+  // Sàn canh và lan can ván.
+  b.box(0.62, 0.06, 0.62, C.woodDark, { y: 0.97 }, { topPaint: C.woodLight });
+  for (let i = 0; i < 4; i++) {
+    b.at({ y: 1.03, ry: (i * Math.PI) / 2 }, () => {
+      b.box(0.6, 0.13, 0.03, i % 2 ? C.wood : "#96693f", { z: 0.285 });
+      b.box(0.64, 0.03, 0.05, C.woodDark, { y: 0.13, z: 0.285 });
+      b.tube([[0.28, 0, 0.28], [0.25, 0.34, 0.25]], 0.022, 3, C.wood, false);
+    });
+  }
+
+  // Mái ván bốn mặt, hai đèn lồng treo ngoài diềm cho thấy có người canh.
+  b.lathe([[0.3, 1.34], [0.5, 1.32], [0.5, 1.35], [0.27, 1.5], [0.05, 1.62]], 4, [C.woodDark, C.hoe, "#8b6a4c", "#a07c58"]);
+  for (const k of [-1, 1]) hangingLamp(b, 0.075, { x: k * 0.36, y: 1.33, z: 0.36 });
+
+  // Cờ hiệu trên nóc.
+  b.tube([[0, 1.58, 0], [0, 1.92, 0]], 0.016, 3, C.woodDark);
+  b.sheet([[[0, 1.9, 0], [0, 1.68, 0]], [[0.18, 1.88, -0.05], [0.18, 1.68, -0.05]], [[0.36, 1.84, 0.01], [0.36, 1.74, 0.01]]], C.son, C.sonDark);
+
+  // Thang dựng mặt trước.
+  for (const k of [-1, 1]) b.tube([[k * 0.08, 0, 0.5], [k * 0.07, 1.06, 0.3]], 0.018, 3, C.woodLight, false);
+  for (let i = 1; i < 5; i++) b.at({ y: i * 0.2, z: 0.5 - i * 0.038 }, () => b.flap([[-0.08, -0.016, 0.004], [0.08, -0.016, 0.004], [0.08, 0.016, 0.004], [-0.08, 0.016, 0.004]], C.paper3));
 }

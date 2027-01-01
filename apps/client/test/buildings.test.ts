@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { BUILDINGS, buildCost, MAX_BUILDING_LEVEL, unlocks, type BuildingId } from "@smtb/config";
-import { buildingStats, hallUnlocks, suggestBuilding, upgradeBlock } from "../src/ui/logic/buildings.ts";
+import { BUILDINGS, buildCost, heroes, MAX_BUILDING_LEVEL, unlocks, type BuildingId, type HeroId } from "@smtb/config";
+import type { PlayerView } from "@smtb/protocol";
+import { buildingStats, hallUnlocks, helperOf, suggestBuilding, trainLevel, upgradeBlock } from "../src/ui/logic/buildings.ts";
 import { lastScout } from "../src/ui/logic/foes.ts";
 import { learnable } from "../src/ui/logic/tasks.ts";
 
@@ -37,7 +38,7 @@ test("mọi công trình đều có chỉ số, cấp tối đa thì không còn
 test("Chính Điện: những gì mở ra xếp theo cấp, có hiệp khách của đúng phái", () => {
   const list = hallUnlocks("hoa_son");
   expect(list.map((u) => u.level)).toEqual(list.map((u) => u.level).toSorted((a, b) => a - b));
-  expect(list.filter((u) => u.text.endsWith("gia nhập")).map((u) => u.level)).toEqual([unlocks.secondHero, unlocks.thirdHero]);
+  expect(list.filter((u) => u.text.endsWith("gia nhập")).map((u) => u.level)).toEqual(unlocks.heroes.slice(1));
 });
 
 test("tin do thám: lấy đúng chỗ, bỏ qua báo cáo loại khác", () => {
@@ -51,4 +52,15 @@ test("tham ngộ: cần đủ mảnh, đủ bạc và chưa học", () => {
   const player = { fragments: { tinh_tam_cong: 3, moc_con_phap: 5, thach_giai_bo: 2 }, learned: ["moc_con_phap"], learnCost: 2_000 } as unknown as Parameters<typeof learnable>[0];
   expect(learnable(player, 2_000)).toEqual(["tinh_tam_cong"]);
   expect(learnable(player, 1_999)).toEqual([]);
+});
+
+test("cấp mở từng loại quân: Cơ Quan và bậc Nội Môn mở muộn hơn", () => {
+  expect([trainLevel("guard1"), trainLevel("siege1"), trainLevel("ranged2"), trainLevel("siege2")]).toEqual([1, unlocks.siege, unlocks.secondTier, Math.max(unlocks.siege, unlocks.secondTier)]);
+});
+
+test("chỉ người đang rảnh mới giúp việc nhà", () => {
+  const hero = (id: HeroId, armyId: string | null = null) => ({ id, armyId }) as PlayerView["heroes"][number];
+  expect(helperOf({ heroes: [hero("nhat_dau"), hero("a_linh")] }, "healSpeed")).toEqual({ hero: "a_linh", share: heroes.a_linh.passive!.healSpeed });
+  expect(helperOf({ heroes: [hero("a_linh", "a1")] }, "healSpeed")).toBeNull();
+  expect(helperOf({ heroes: [hero("a_linh")] }, "buildSpeed")).toBeNull();
 });

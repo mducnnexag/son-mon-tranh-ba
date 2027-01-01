@@ -1,17 +1,18 @@
 import { BUILDINGS, type BuildingId, type SectId } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
-import { Group, Mesh, type Vector3 } from "three";
-import { getModel, strongholdSlots } from "../../models/index.ts";
+import { type Box3, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { type ModelId, strongholdSlots } from "../../models/index.ts";
+import { MixedPool } from "../common/batches.ts";
 import { paper } from "../common/materials.ts";
-import { modelSize } from "../common/model-size.ts";
+import { modelBounds, modelSize } from "../common/model-size.ts";
 import { clamp } from "../common/noise.ts";
 import { HOE, PAPER, SECT_COLOR, SON } from "../common/palette.ts";
 import type { Particles } from "../common/particles.ts";
 import { sizeOf } from "../map/relations.ts";
-import { scaffoldGeometry } from "./scaffold.ts";
+import { scaffold } from "./scaffold.ts";
 import type { Spotted } from "./pick-building.ts";
 
-type Site = { building: BuildingId; mesh: Mesh; level: number; scale: number; height: number; busy: boolean; popAt: number; popPower: number; dustAt: number };
+type Site = { building: BuildingId; id: ModelId; box: Box3; at: Vector3; turn: number; level: number; scale: number; height: number; busy: boolean; popAt: number; popPower: number; dustAt: number };
 const CORNERS = [-1, 1] as const;
 
 /** Lớn dần trong cùng một cỡ để mỗi cấp đều thấy khác. */
@@ -20,24 +21,33 @@ const scaleOf = (level: number): number => {
   return 0.92 + clamp(level - from, 0, 3) * 0.028;
 };
 
-/** Tám công trình, giàn giáo và hiệu ứng xây cất. */
+const UP = new Vector3(0, 1, 0);
+const spin = new Quaternion();
+const size = new Vector3();
+const matrix = new Matrix4();
+
+export const buildingModel = (building: BuildingId, sect: SectId, level: number) => `building:${building}:${sect}:${sizeOf(level)}` as const;
+
+/** Tám công trình, giàn giáo và hiệu ứng xây cất. Cả tám vẽ bản nhiều chi tiết trong một lượt, bóng đổ bằng bản nhẹ. */
 export class Sites {
   readonly group = new Group();
   readonly list: Site[];
+  #pool = this.#newPool();
   #sect: SectId | null = null;
-  #scaffold = scaffoldGeometry();
   #frames: Mesh[] = [];
 
   constructor() {
     this.list = BUILDINGS.map((building) => {
-      const mesh = new Mesh(undefined, paper("still"));
       const slot = strongholdSlots[building];
-      mesh.position.set(slot.x, slot.y, slot.z);
-      mesh.rotation.y = slot.rotation;
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
-      return { building, mesh, level: 0, scale: 1, height: 1, busy: false, popAt: -1e9, popPower: 0, dustAt: 0 };
+      const id = buildingModel(building, "thieu_lam", 1);
+      return { building, id, box: modelBounds(id), at: new Vector3(slot.x, slot.y, slot.z), turn: slot.rotation, level: 0, scale: 1, height: 1, busy: false, popAt: -1e9, popPower: 0, dustAt: 0 };
     });
+  }
+
+  #newPool(): MixedPool {
+    const pool = new MixedPool(paper("still"), { room: 16, vertices: 120_000 });
+    this.group.add(pool.mesh);
+    return pool;
   }
 
   get(building: BuildingId): Site {
@@ -46,13 +56,19 @@ export class Sites {
 
   /** Đổi model theo phái và cấp. Model dùng chung nên không hủy ở đây. */
   set(sect: SectId, levels: Record<BuildingId, number>, builds: PlayerView["builds"]): void {
+    if (this.#sect && this.#sect !== sect) {
+      // Đổi phái thì bỏ hết hình cũ khỏi bộ nhớ đồ họa.
+      this.#pool.dispose();
+      this.#pool = this.#newPool();
+    }
     for (const site of this.list) {
       const level = Math.max(1, levels[site.building]);
       site.busy = builds.some((b) => b.building === site.building);
       if (site.level === level && this.#sect === sect) continue;
-      const id = `building:${site.building}:${sect}:${sizeOf(level)}` as const;
+      const id = buildingModel(site.building, sect, level);
       site.level = level;
-      site.mesh.geometry = getModel(id);
+      site.id = id;
+      site.box = modelBounds(id);
       site.scale = scaleOf(level);
       site.height = modelSize(id).y * site.scale;
     }
@@ -68,18 +84,20 @@ export class Sites {
 
   update(now: number, particles: Particles): void {
     let used = 0;
+    this.#pool.begin();
     for (const site of this.list) {
       const t = (now - site.popAt) / 1000;
       const wobble = t < 1.6 ? site.popPower * Math.exp(-4.2 * t) * Math.sin(t * 15) : 0;
-      site.mesh.scale.set(site.scale * (1 - wobble * 0.5), site.scale * (1 + wobble), site.scale * (1 - wobble * 0.5));
+      const wide = site.scale * (1 - wobble * 0.5);
+      this.#pool.place(site.id, "near", matrix.compose(site.at, spin.setFromAxisAngle(UP, site.turn), size.set(wide, site.scale * (1 + wobble), wide)));
       if (!site.busy) continue;
       const frame = this.#frame(used++);
-      const box = site.mesh.geometry.boundingBox!;
+      const { box } = site;
       const w = (box.max.x - box.min.x) * site.scale;
       const d = (box.max.z - box.min.z) * site.scale;
-      const { x, y, z } = site.mesh.position;
+      const { x, y, z } = site.at;
       frame.position.set(x, y, z);
-      frame.rotation.y = site.mesh.rotation.y;
+      frame.rotation.y = site.turn;
       // Giàn ôm phần thân nhà, không cần trùm hết sân và ngọn tháp.
       frame.scale.set(w * 0.86, Math.min(site.height * 0.82, 2.6), d * 0.84);
       if (now > site.dustAt) {
@@ -92,13 +110,14 @@ export class Sites {
         if (Math.random() < 0.35) particles.spark(x + (Math.random() - 0.5) * w * 0.6, y + 0.4 + Math.random() * site.height * 0.4, z + d * 0.36, 0.14, HOE, 0.28);
       }
     }
+    this.#pool.end();
     for (let i = used; i < this.#frames.length; i++) this.#frames[i]!.visible = false;
   }
 
   #frame(i: number): Mesh {
     let mesh = this.#frames[i];
     if (!mesh) {
-      mesh = new Mesh(this.#scaffold, paper("still"));
+      mesh = new Mesh(scaffold(), paper("still"));
       mesh.castShadow = true;
       this.#frames.push(mesh);
       this.group.add(mesh);
@@ -111,7 +130,7 @@ export class Sites {
   celebrate(building: BuildingId, now: number, particles: Particles): void {
     const site = this.get(building);
     this.pop(building, now, 0.34);
-    const { x, y, z } = site.mesh.position;
+    const { x, y, z } = site.at;
     const colors = [HOE, SON, PAPER, SECT_COLOR[this.#sect ?? "thieu_lam"]];
     for (let i = 0; i < 46; i++) {
       const a = Math.random() * 6.28;
@@ -131,13 +150,12 @@ export class Sites {
   /** Khung từng công trình trên màn hình. */
   spotted(project: (x: number, y: number, z: number, out: Vector3) => Vector3, out: Vector3): Spotted[] {
     return this.list.map((site) => {
-      const box = site.mesh.geometry.boundingBox!;
+      const { box, at: p } = site;
       const spot: Spotted = { building: site.building, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, depth: 0 };
-      const [c, s] = [Math.cos(site.mesh.rotation.y), Math.sin(site.mesh.rotation.y)];
+      const [c, s] = [Math.cos(site.turn), Math.sin(site.turn)];
       for (const bx of [box.min.x, box.max.x]) {
         for (const by of [box.min.y, box.max.y]) {
           for (const bz of [box.min.z, box.max.z]) {
-            const p = site.mesh.position;
             project(p.x + (c * bx + s * bz) * site.scale * 0.9, p.y + by * site.scale, p.z + (-s * bx + c * bz) * site.scale * 0.9, out);
             spot.x0 = Math.min(spot.x0, out.x);
             spot.x1 = Math.max(spot.x1, out.x);
@@ -152,7 +170,7 @@ export class Sites {
   }
 
   dispose(): void {
-    this.#scaffold.dispose();
+    this.#pool.dispose();
     this.group.removeFromParent();
   }
 }

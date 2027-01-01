@@ -78,7 +78,7 @@ test("mã mời: từ cấu hình thì dùng nhiều lần, từ bảng thì có
 test.each([
   ["tên có ký tự lạ", "/api/register", { invite: "", name: "<b>Lâm</b>", sect: "hoa_son" }],
   ["tên quá ngắn", "/api/register", { invite: "", name: " a ", sect: "hoa_son" }],
-  ["phái không có", "/api/register", { invite: "", name: "Lâm Phong", sect: "vo_dang" }],
+  ["phái không có", "/api/register", { invite: "", name: "Lâm Phong", sect: "con_luan" }],
   ["thừa trường", "/api/register", { invite: "", name: "Lâm Phong", sect: "hoa_son", npc: true }],
   ["mã quá ngắn", "/api/recover", { code: "123" }],
   ["không phải đối tượng", "/api/recover", "chuỗi"],

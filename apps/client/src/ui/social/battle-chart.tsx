@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import type { BattleLog, SideReport } from "@smtb/protocol";
 import { heroes } from "@smtb/text";
-import { shareAt } from "../activities/fight.tsx";
+import { shareAt } from "../activities/stage/script.ts";
 import { compact, full } from "../kit/index.tsx";
 import { reportText as text } from "../text-b.ts";
 
@@ -106,7 +106,7 @@ export function BattleChart({ log, me, foe }: { log: BattleLog; me: SideReport; 
         {point && at !== null ? (
           <>
             <b>{text.seconds(at)}</b> · {text.mine} <b class="num">{full(point[0])}</b> · {text.theirs} <b class="num">{full(point[1])}</b>
-            {near && <> · {text.signature(heroes[near.hero].name, heroes[near.hero].skill)}</>}
+            {near && <> · {near.mine ? text.mine : text.theirs}, {text.signature(heroes[near.hero].name, heroes[near.hero].skill)}</>}
           </>
         ) : (
           <span class="muted">{log.signatures.length > 0 ? text.castKey : text.touchKey}</span>

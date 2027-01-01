@@ -10,13 +10,16 @@ export type Quality = {
   troopsPerArmy: number;
   troops: number;
   labels: number;
+  /** Nhiều nhất bao nhiêu hiệp khách và sơn môn gần camera được vẽ bản nhiều chi tiết. */
+  fineHeroes: number;
+  finePlaces: number;
 };
 
 export const QUALITY: readonly Quality[] = [
-  { level: 0, pixelRatio: 2, shadows: true, trees: 1, troopsPerArmy: 24, troops: 960, labels: 60 },
-  { level: 1, pixelRatio: 1.5, shadows: false, trees: 0.9, troopsPerArmy: 24, troops: 480, labels: 34 },
-  { level: 2, pixelRatio: 1.25, shadows: false, trees: 0.6, troopsPerArmy: 14, troops: 260, labels: 26 },
-  { level: 3, pixelRatio: 1, shadows: false, trees: 0.35, troopsPerArmy: 8, troops: 140, labels: 20 },
+  { level: 0, pixelRatio: 2, shadows: true, trees: 1, troopsPerArmy: 24, troops: 340, labels: 60, fineHeroes: 8, finePlaces: 3 },
+  { level: 1, pixelRatio: 1.5, shadows: false, trees: 0.9, troopsPerArmy: 20, troops: 340, labels: 34, fineHeroes: 5, finePlaces: 2 },
+  { level: 2, pixelRatio: 1.25, shadows: false, trees: 0.6, troopsPerArmy: 14, troops: 230, labels: 26, fineHeroes: 2, finePlaces: 1 },
+  { level: 3, pixelRatio: 1, shadows: false, trees: 0.35, troopsPerArmy: 8, troops: 140, labels: 20, fineHeroes: 0, finePlaces: 0 },
 ];
 
 const SLOW_FRAME_MS = 40;

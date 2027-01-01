@@ -6,9 +6,9 @@ import { NOTICE_CODES, noticeView } from "../src/ui/activities/notice-text.ts";
 
 /** Đúng những tham số máy chủ gửi, ứng với câu người chơi đọc được. */
 const samples: [Notice, RegExp][] = [
-  [{ code: "raided", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
-  [{ code: "army_attacked", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai/],
-  [{ code: "scouted", params: { by: "Hắc Mộc Nhai" } }, /Hắc Mộc Nhai vừa do thám/],
+  [{ code: "raided", params: { by: "Ô Thạch Động" } }, /Ô Thạch Động/],
+  [{ code: "army_attacked", params: { by: "Ô Thạch Động" } }, /Ô Thạch Động/],
+  [{ code: "scouted", params: { by: "Ô Thạch Động" } }, /Ô Thạch Động vừa do thám/],
   [{ code: "raid_won", params: { victim: "Cô Trúc Am" }, reward: { res: { food: 1_000, silver: 200 } } }, /Cô Trúc Am.*1\.200/],
   [{ code: "build_done", params: { building: "main_hall", level: 4 } }, /Chính Điện.*4/],
   [{ code: "train_done", params: { troop: "swift1", count: 30 } }, /30.*Khinh Công/],
@@ -29,6 +29,14 @@ const samples: [Notice, RegExp][] = [
   [{ code: "defense_wave", params: { wave: 0, host: "Thanh Phong Trại" } }, /Thanh Phong Trại.*Thủ Sơn/],
   [{ code: "defense_end", params: { waves: 6, points: 64 } }, /6 đợt.*64 điểm/],
   [{ code: "wanted", params: { name: "Ô Thạch Động" } }, /Ô Thạch Động/],
+  [{ code: "hero_recruited", params: { hero: "da_vo_nguyet" } }, /Dạ Vô Nguyệt nhận Tín Vật/],
+  [{ code: "ambushed", params: { by: "Ô Thạch Động" } }, /Ô Thạch Động đánh úp/],
+  [{ code: "ambush_sprung", params: { victim: "Cô Trúc Am" } }, /Đánh úp Cô Trúc Am/],
+  [{ code: "trap_hit", params: { by: "Cơ Quan Thành", lost: 46 } }, /bẫy của Cơ Quan Thành: 46.*20 giây/],
+  [{ code: "trap_sprung", params: { victim: "Cô Trúc Am", lost: 46 } }, /Cô Trúc Am.*bẫy của bạn: 46/],
+  [{ code: "tower_attacked", params: { by: "Cô Trúc Am", x: 3, y: 4 } }, /Cô Trúc Am đang phá Tháp Canh/],
+  [{ code: "tower_down", params: { by: "Cô Trúc Am" } }, /Cô Trúc Am đã phá/],
+  [{ code: "aided", params: { by: "Lạc Nhạn Môn", count: 180 } }, /Lạc Nhạn Môn vừa chữa lành 180/],
   [{ code: "server_message", params: { text: "Máy chủ nghỉ 5 phút." } }, /Máy chủ nghỉ 5 phút\./],
 ];
 
@@ -43,7 +51,7 @@ const clean = (text: string) => {
 };
 
 test("mã nào cũng thành câu trọn vẹn, kể cả khi thiếu hoặc lạ tham số", () => {
-  expect(NOTICE_CODES).toHaveLength(30);
+  expect(NOTICE_CODES).toHaveLength(39);
   const strange = { id: "khong_co", hero: "ai_do", technique: "la_lam", building: "nha_kho", troop: "ngua", kind: "gi_do", count: "nhieu", level: "cao" };
   for (const code of NOTICE_CODES) {
     for (const params of [undefined, {}, strange]) {
@@ -68,7 +76,7 @@ test("mã chưa biết của máy chủ mới hơn thì im lặng", () => {
 const queueOf = (...notices: Notice[]) => notices.reduce<ReturnType<typeof enqueue>>((queue, n) => enqueue(queue, n), []);
 
 test("hàng đợi: việc gấp đi trước, tin cùng chuyện chỉ giữ câu mới nhất", () => {
-  const queue = queueOf({ code: "heal_done", params: { count: 5 } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 1 } }, { code: "raided", params: { by: "Hắc Mộc Nhai" } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 2 } });
+  const queue = queueOf({ code: "heal_done", params: { count: 5 } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 1 } }, { code: "raided", params: { by: "Ô Thạch Động" } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 2 } });
   expect(queue.map((w) => w.key.split(":")[0])).toEqual(["raided", "fragment_gained", "heal_done"]);
   expect(queue[1]!.view.text).toMatch(/2/);
 });
@@ -86,4 +94,11 @@ test("màn hình đã tự nói thì không hiện thêm tin", () => {
   expect(alreadyShown({ code: "quest_done", params: { kind: "daily", id: "x" } }, null)).toBe(false);
   expect(alreadyShown({ code: "build_done", params: { building: "farm", level: 2 } }, { kind: "building", building: "farm" })).toBe(true);
   expect(alreadyShown({ code: "build_done", params: { building: "farm", level: 2 } }, null)).toBe(false);
+});
+
+test("được chữa giúp thì biết cảm ơn ai, và câu đủ lâu để kịp chạm", () => {
+  const [told] = queueOf({ code: "aided", params: { by: "Lạc Nhạn Môn", count: 180 } });
+  expect(told!.thank).toBe("Lạc Nhạn Môn");
+  expect(showFor(told!, true)).toBeGreaterThanOrEqual(5_000);
+  expect(queueOf({ code: "guild_helped", params: { name: "Lạc Nhạn Môn" } })[0]!.thank).toBeUndefined();
 });

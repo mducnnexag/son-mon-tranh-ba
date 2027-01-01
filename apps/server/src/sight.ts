@@ -4,7 +4,7 @@ import type { ArmyView } from "@smtb/protocol";
 /** Một khoảng mảnh bản đồ, gồm cả hai đầu. */
 export type Range = { x0: number; y0: number; x1: number; y1: number };
 
-const chunkOf = (cell: number): number => Math.floor(cell / config.chunkSize);
+export const chunkOf = (cell: number): number => Math.floor(cell / config.chunkSize);
 
 /** Các mảnh mà vùng nhìn chạm tới, nới thêm một mảnh để kéo bản đồ không thấy chỗ trống. */
 export function toRange(view: { x0: number; y0: number; x1: number; y1: number }): Range {
@@ -12,10 +12,15 @@ export function toRange(view: { x0: number; y0: number; x1: number; y1: number }
 }
 
 export function covers(range: Range | null, x: number, y: number): boolean {
-  if (!range) return false;
-  const cx = chunkOf(x);
-  const cy = chunkOf(y);
-  return cx >= range.x0 && cx <= range.x1 && cy >= range.y0 && cy <= range.y1;
+  return coversChunk(range, chunkOf(x), chunkOf(y));
+}
+
+export function coversChunk(range: Range | null, cx: number, cy: number): boolean {
+  return range !== null && cx >= range.x0 && cx <= range.x1 && cy >= range.y0 && cy <= range.y1;
+}
+
+export function sameRange(a: Range | null, b: Range | null): boolean {
+  return a === b || (a !== null && b !== null && a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1);
 }
 
 /** Người khác thấy trước chừng này đường đi của một đạo quân. */

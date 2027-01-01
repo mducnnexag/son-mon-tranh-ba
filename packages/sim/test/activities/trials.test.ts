@@ -1,4 +1,20 @@
-import { boonMaxCopies, campaign, dungeon, dungeonChest, FLOORS, STAGES, scaledReward, TROOPS, type Troops } from "@smtb/config";
+import {
+  boonMaxCopies,
+  BRANCHES,
+  campaign,
+  dungeon,
+  dungeonChest,
+  dungeonLossShare,
+  floorEnemy,
+  FLOORS,
+  heroes,
+  type HeroId,
+  scaledReward,
+  SECTS,
+  STAGES,
+  TROOPS,
+  type Troops,
+} from "@smtb/config";
 import { expect, test } from "vitest";
 import { starsFor } from "../../src/activities/trials.ts";
 import { join, refuse, run, world } from "./helper.ts";
@@ -143,6 +159,44 @@ test("hiệp khách đang ở ngoài vẫn đánh ải được, vì là quân �
   run(game, player, "army.send", { mode: "gather", target: { kind: "cell", x: player.x, y: player.y + 3 }, heroes: ["lao_thiet"], troops: { guard1: 10 } });
   expect(game.whereIsHero(player.id, "lao_thiet")).not.toBeNull();
   expect(run(game, player, "campaign.fight", { stage: 0, heroes: ["lao_thiet"], troops: { guard1: 400 } }).won).toBe(true);
+});
+
+/** Hiệp khách cấp mấy khi Chính Điện tới cấp này, theo nhịp chơi đo được. */
+const heroLevel = (hall: number) => 2 * hall - 1;
+
+test("hành tẩu: phái nào dùng đúng nhánh khắc cũng qua được mọi ải ngay khi mở", () => {
+  for (const sect of SECTS) {
+    const game = world();
+    STAGES.forEach((stage, index) => {
+      const hall = stage.minMainHall;
+      const player = game.state.players.get(sect) ?? join(game, sect, {}, sect);
+      player.buildings.main_hall = hall;
+      game.unlockHeroes(player);
+      for (const hero of Object.values(player.heroes)) hero.level = heroLevel(hall);
+      const foe = game.enemySide(stage.id, stage.enemy);
+      const size = game.armySize(player.id);
+      const wins = BRANCHES.filter((branch) => branch !== "siege").some((branch) =>
+        (Object.keys(player.heroes) as HeroId[]).some((hero) => game.simulate(game.sideOf(player.id, [hero], { [`${branch}${hall >= 6 ? 2 : 1}`]: size }), foe).won),
+      );
+      expect(wins, `${sect} ải ${index + 1}`).toBe(true);
+    });
+  }
+});
+
+test("đối thủ dùng đủ tám kiểu tuyệt kỹ, có cả Cơ Quan, đủ người của năm phái mới", () => {
+  const enemies = [...STAGES.map((stage) => stage.enemy), ...FLOORS.map((_, i) => floorEnemy(i + 1, 1_000, 5))];
+  const leaders = enemies.flatMap(({ hero }) => hero ?? []);
+  expect(new Set(leaders.flatMap((id) => heroes[id].active?.kind ?? [])).size).toBe(8);
+  expect(enemies.some(({ troops }) => (troops.siege ?? 0) > 0)).toBe(true);
+  expect(new Set(leaders.map((id) => heroes[id].sect)).size).toBe(SECTS.length);
+});
+
+test("Tín Vật không nhân theo cấp; thua bí cảnh thì vật phẩm còn nửa, bỏ phần lẻ", () => {
+  for (const level of [1, 5, 10]) expect(scaledReward({ items: { token: 3 } }, level).items).toEqual({ token: 3 });
+  expect(scaledReward(dungeonChest(6), 4).items).toEqual({ token: 1 });
+  expect(scaledReward(dungeonChest(12), 4).items).toEqual({ token: 2 });
+  expect(scaledReward(dungeonChest(11), 4, dungeonLossShare).items).toEqual({});
+  expect(scaledReward({ items: { token: 5, xp_small: 1 } }, 4, 0.5).items).toEqual({ token: 2 });
 });
 
 test("thẻ tăng tốc trong thưởng nhiều dần theo cấp", () => {

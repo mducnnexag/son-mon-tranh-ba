@@ -11,8 +11,15 @@ import {
   goalOf,
   guildDefense,
   HEROES,
+  type HeroId,
+  heroes,
   type Modifiers,
+  SECT_HEROES,
+  SECTS,
   STAGES,
+  TECHNIQUES,
+  techniques,
+  unlocks,
 } from "@smtb/config";
 import { expect, test } from "vitest";
 import * as text from "../src/index.ts";
@@ -24,6 +31,12 @@ function strings(value: unknown): string[] {
 }
 
 const everything = [
+  text.sects,
+  text.heroes,
+  text.techniques,
+  text.items,
+  text.structureNames,
+  text.bondNames,
   text.chapters,
   text.quests,
   text.dailies,
@@ -42,7 +55,7 @@ const everything = [
 ].flatMap(strings);
 
 test("chữ nào cũng có nội dung, không thừa dấu cách, đúng chuẩn Unicode dựng sẵn", () => {
-  expect(everything.length).toBeGreaterThan(300);
+  expect(everything.length).toBeGreaterThan(900);
   for (const line of everything) {
     expect(line.trim(), line).toBe(line);
     expect(line.length, line).toBeGreaterThan(1);
@@ -68,6 +81,77 @@ test("mô tả điều kiện đọc được cho mọi nhiệm vụ", () => {
   }
 });
 
+test("chương nào cũng có lời riêng cho tám phái, không câu nào dùng lại", () => {
+  const lines = Object.values(text.chapters).flatMap((chapter) => {
+    expect(Object.keys(chapter.bySect).sort()).toEqual([...SECTS].sort());
+    return Object.values(chapter.bySect);
+  });
+  expect(new Set(lines).size).toBe(CHAPTERS.length * SECTS.length);
+});
+
+test("lời riêng của phái không nhắc như đã có mặt người chưa về ở chương đó", () => {
+  // Cấp Chính Điện khi chương bắt đầu, rồi người đã về tính theo cấp ấy.
+  let hall = 1;
+  for (const { id, quests } of CHAPTERS) {
+    for (const sect of SECTS) {
+      const line = text.chapters[id].bySect[sect];
+      SECT_HEROES[sect].forEach((hero, index) => {
+        if (hall >= unlocks.heroes[index]! || !line.includes(text.heroes[hero].name)) return;
+        // Người ở xa thì chỉ được gửi thư, nhắn về.
+        expect(line, `${id} ${sect}`).toMatch(/nhắn về|gửi về|gửi thư/);
+      });
+    }
+    for (const { objective } of quests) if (objective.kind === "reach" && objective.what === "building" && objective.building === "main_hall") hall = objective.level;
+  }
+});
+
+/** Mọi con số trong tuyệt kỹ và bị động của một hiệp khách, viết như trong lời tả. */
+function shownNumbers(id: HeroId): string[] {
+  const { active, passive = {}, support = {} } = heroes[id];
+  const plain = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+  const percent = (n: number) => `${plain(Math.abs(n) * 100)}%`;
+  const COUNTS = new Set(["detect", "extraTraps"]);
+  const shown = Object.entries({ ...passive, ...support }).flatMap(([key, n]) => (key === "quietScout" ? [] : COUNTS.has(key) ? plain(n) : percent(n)));
+  if (!active) return shown;
+  if ("durationSec" in active) shown.push(`${active.durationSec} giây`);
+  switch (active.kind) {
+    case "guard":
+      return [...shown, percent(active.home), percent(active.field)];
+    case "sweep":
+      return [...shown, `${plain(active.seconds)} giây`, `${active.radius} ô`];
+    case "frontal":
+      return [
+        ...shown,
+        `${plain(active.seconds)} giây`,
+        active.maxTargets > 1 ? `${active.maxTargets} đạo` : "một đạo",
+        ...(active.growth ? [percent(active.growth)] : []),
+        ...(active.perLost || active.perSiege ? [`${plain(active.seconds + (active.perLost ?? active.perSiege ?? 0))} giây`] : []),
+      ];
+    case "lifesteal":
+    case "reflect":
+      return [...shown, percent(active.share)];
+    case "renew":
+      return [...shown, percent(active.share), `${active.radius} ô`];
+    case "poison":
+      return [...shown, `${Math.round(active.durationSec * active.perSec)} giây`];
+    case "hinder":
+      return [...shown, ...(active.weaken ? [percent(active.weaken)] : [])];
+  }
+}
+
+test("số trong lời tả hiệp khách khớp với cấu hình", () => {
+  for (const id of HEROES) for (const number of shownNumbers(id)) expect(text.heroes[id].effect, id).toContain(number);
+});
+
+test("số trong lời tả võ công khớp với cấu hình", () => {
+  for (const id of TECHNIQUES) {
+    for (const [key, n] of Object.entries(techniques[id].effect)) {
+      if (key === "siegeHaste") continue;
+      expect(text.techniques[id].effect, id).toContain(key === "warningDelay" ? `${n} giây` : `${Math.round(Math.abs(n) * 100)}%`);
+    }
+  }
+});
+
 test("tên đối thủ tra được từ mã, kể cả tên lạ", () => {
   for (const id of [...STAGES.map((stage) => stage.id), ...FLOORS]) expect(text.foeName(id)).not.toBe(id);
   expect(text.foeName("Người p1")).toBe("Người p1");
@@ -79,7 +163,7 @@ test("nội dung đủ số lượng đã định", () => {
   expect(DAILIES.length).toBeGreaterThanOrEqual(15);
   expect(BOUNTIES.length).toBeGreaterThanOrEqual(18);
   expect(new Set(BOUNTIES.map((entry) => entry.rarity)).size).toBe(3);
-  expect(ENCOUNTERS.length).toBeGreaterThanOrEqual(16);
+  expect(ENCOUNTERS.length).toBeGreaterThanOrEqual(30);
   for (const def of ENCOUNTERS) {
     expect(def.choices.length, def.id).toBeGreaterThanOrEqual(2);
     expect(def.choices.length, def.id).toBeLessThanOrEqual(3);
@@ -90,7 +174,7 @@ test("nội dung đủ số lượng đã định", () => {
   expect(STAGES.map((stage) => stage.minMainHall)).toEqual(STAGES.map((stage) => stage.minMainHall).sort((a, b) => a - b));
   for (const { enemy } of STAGES) if (enemy.hero) expect(HEROES).toContain(enemy.hero);
   expect(FLOORS).toHaveLength(12);
-  expect(BOONS.length).toBeGreaterThanOrEqual(14);
+  expect(BOONS.length).toBeGreaterThanOrEqual(18);
   expect(text.escortCargo).toHaveLength(escort.tiers.length);
   expect(text.defenseWaves).toHaveLength(guildDefense.waves);
   expect(DEFENSE_MILESTONES.at(-1)!.points).toBe(100);

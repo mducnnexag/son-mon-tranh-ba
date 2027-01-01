@@ -36,6 +36,8 @@ export const text = {
     fight: "Đang giao chiến",
     station: "Đồn trú",
     return: "Đang về",
+    ambush: "Đang mai phục",
+    demolish: "Đang phá tháp",
   } satisfies Record<ArmyState, string>,
   armyMode: {
     attack: "Tiến đánh",
@@ -44,6 +46,7 @@ export const text = {
     escort: "Áp tiêu",
     rally: "Tập kết",
     scout: "Chim câu do thám",
+    ambush: "Đi mai phục",
   } satisfies Record<ArmyMode, string>,
   armySize: ["", "Lẻ tẻ", "Ít người", "Khá đông", "Đông đảo", "Rợp trời"],
   relation: { mine: "Của bạn", ally: "Đồng minh", foe: "Người khác", npc: "Môn phái vô chủ" },

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xưởng hiệu ứng (chỉ khi phát triển)</title>
+    <style>
+      html, body { margin: 0; height: 100%; font: 13px/1.4 system-ui, sans-serif; background: #f6edd8; color: #2a2320; }
+      #stage { position: relative; }
+      #stage canvas { display: block; }
+      form { position: fixed; inset: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; background: #eaddbfe6; z-index: 9; }
+      form label { display: flex; gap: 5px; align-items: center; }
+      form.off { display: none; }
+      #strip { position: absolute; left: 0; top: 0; z-index: 8; background: #f6edd8; }
+    </style>
+  </head>
+  <body>
+    <form id="bar">
+      <label>Hiệu ứng <select name="play"></select></label>
+      <label>Hiệp khách <select name="hero"></select></label>
+      <label>Nhánh <select name="branch"></select></label>
+      <label>Nền <select name="ground"><option value="plain">cỏ</option><option value="forest">rừng</option><option value="snow">tuyết</option></select></label>
+      <label>Số đích <input name="targets" type="number" min="1" max="5" value="1" /></label>
+      <label>Cách nhau <input name="gap" type="number" min="1" max="4" step="0.25" value="1.5" /></label>
+      <label>Camera <input name="camera" type="range" min="12" max="88" value="24" /></label>
+      <label>Tốc độ <input name="speed" type="range" min="0.05" max="1" step="0.05" value="1" /></label>
+      <label>Nặng <input name="weight" type="range" min="0.002" max="0.1" step="0.002" value="0.035" /></label>
+      <label>Của mình <input name="mine" type="checkbox" checked /></label>
+      <label>Giảm chuyển động <input name="calm" type="checkbox" /></label>
+      <button name="again" type="button">Diễn lại</button>
+      <button name="film" type="button">Dải khung hình</button>
+      <output name="stats"></output>
+    </form>
+    <div id="stage"></div>
+    <script type="module" src="/src/render/fx/lab.ts"></script>
+  </body>
+</html>

@@ -9,19 +9,44 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { army, buildCost, BUILDINGS, economy, RESOURCES, SECTS, troops as troopSpecs, world, type BuildingId, type Resources, type Troops } from "@smtb/config";
+import {
+  army,
+  buildCost,
+  BUILDINGS,
+  economy,
+  guild as guildConfig,
+  HEROES,
+  heroes as heroSpecs,
+  recruit,
+  RESOURCES,
+  sectRules,
+  SECTS,
+  STANCES,
+  structures,
+  troops as troopSpecs,
+  unlocks,
+  world,
+  type BuildingId,
+  type HeroId,
+  type Resources,
+  type StructureId,
+  type Troops,
+} from "@smtb/config";
 import {
   PROTOCOL_VERSION,
   type ArmyView,
   type CommandArgs,
   type CommandErrorCode,
   type CommandName,
+  type GuildSummary,
+  type GuildView,
   type MapObject,
   type PlayerView,
   type ServerMessage,
   type StrongholdView,
   type Target,
 } from "@smtb/protocol";
+import { generateTerrain, Ground, type Terrain } from "@smtb/sim/shared";
 import { WebSocket } from "ws";
 
 const { values } = parseArgs({
@@ -55,6 +80,9 @@ const closes = new Map<number, number>();
 const sizes = new Map<string, number>();
 const bump = <K>(map: Map<K, number>, key: K, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
 
+/** Mọi bot chung một thế giới nên chỉ dựng địa hình một lần. */
+let terrain: Terrain | null = null;
+
 class CommandFailed extends Error {
   readonly code: CommandErrorCode;
   constructor(code: CommandErrorCode) {
@@ -68,6 +96,8 @@ class Bot {
   readonly objects = new Map<string, MapObject>();
   readonly armies = new Map<string, ArmyView>();
   readonly strongholds = new Map<string, StrongholdView>();
+  readonly guilds = new Map<string, GuildSummary>();
+  guild: GuildView | null = null;
   #socket!: WebSocket;
   #mapSize = 0;
   #clockOffset = 0;
@@ -136,6 +166,9 @@ class Bot {
         this.#mapSize = message.d.world.mapSize;
         this.#clockOffset = message.d.clock.worldMs - performance.now();
         for (const s of message.d.strongholds) this.strongholds.set(s.id, s);
+        for (const g of message.d.guilds) this.guilds.set(g.id, g);
+        this.guild = message.d.guild;
+        terrain ??= generateTerrain(message.d.world.seed, message.d.world.mapSize);
         break;
       case "me":
         Object.assign(this.me, message.d);
@@ -143,6 +176,13 @@ class Bot {
       case "strongholds":
         for (const s of message.d.set ?? []) this.strongholds.set(s.id, s);
         for (const id of message.d.gone ?? []) this.strongholds.delete(id);
+        break;
+      case "guilds":
+        for (const g of message.d.set ?? []) this.guilds.set(g.id, g);
+        for (const id of message.d.gone ?? []) this.guilds.delete(id);
+        break;
+      case "guild":
+        this.guild = message.d;
         break;
       case "see":
         for (const o of message.d.objects ?? []) this.objects.set(o.id, o);
@@ -212,13 +252,19 @@ class Bot {
     const almost = this.me.builds.find((q) => q.end - this.#now < economy.freeFinishSec * 1_000);
     if (almost) return this.#command("build.finish", { queue: almost.id });
     if (!this.me.tracking) return this.#command("technique.track", { technique: pick(["tinh_tam_cong", "han_tung_quyet", "huyet_diem_cong"] as const)! });
+    const social = chance(0.3) && this.#social();
+    if (social) return social;
+    const special = chance(0.4) && this.#special();
+    if (special) return special;
     const march = this.#march();
     if (march) return this.#command("army.send", march);
     const building = this.#affordableBuilding();
     if (building) return this.#command("build.start", { building });
-    if (!this.me.training && this.#affords(scale(troopSpecs.guard1.cost, 20))) {
-      return this.#command("train.start", { troop: pick(["guard1", "swift1", "ranged1"] as const)!, count: 20 });
+    if (!this.me.training && this.#affords(scale(troopSpecs.siege1.cost, 20))) {
+      const kinds = ["guard1", "swift1", "ranged1", ...(this.me.buildings.training >= unlocks.siege ? (["siege1"] as const) : [])] as const;
+      return this.#command("train.start", { troop: pick(kinds)!, count: 20 });
     }
+    if (chance(0.1)) return this.#command("garrison.set", { hero: this.me.garrisonHero, stance: pick(STANCES)! });
     const wounded = Object.values(this.me.wounded).reduce((sum, n) => sum + n, 0);
     if (!this.me.healing && wounded > 0 && this.#affords(scale(troopSpecs.guard2.cost, wounded * army.healShare))) {
       return this.#command("heal.start", { troops: this.me.wounded });
@@ -247,23 +293,69 @@ class Bot {
     );
   }
 
-  /** Chọn một việc xuất quân: thu thập, đánh sơn tặc hoặc cướp. */
-  #march(): CommandArgs["army.send"] | null {
+  /** Vào bang, giúp bang, mời hiệp khách phái khác. */
+  #social(): Promise<void> | null {
+    const { me, guild } = this;
+    const mainHall = me.buildings.main_hall;
+    if (!guild) {
+      const open = pick([...this.guilds.values()].filter((g) => g.members < guildConfig.maxMembers));
+      if (open && chance(0.9)) return this.#command("guild.join", { guild: open.id });
+      if (mainHall < unlocks.guild || me.res.silver < guildConfig.createCost) return null;
+      const tag = Math.random().toString(36).slice(2, 6).toUpperCase();
+      return this.#command("guild.create", { name: `Bang ${tag}`, tag });
+    }
+    if (me.sect === "nga_mi" && me.aidReadyAt < this.#now) {
+      const hurt = pick(guild.roster.filter((m) => m.id !== me.id && m.wounded > 0));
+      if (hurt) return this.#command("guild.aid", { player: hurt.id });
+    }
+    if (guild.helps.some((h) => !h.mine && !h.helped)) return this.#command("guild.help", {});
+    const hero = pick(HEROES.filter((id) => heroSpecs[id].sect !== me.sect && !me.heroes.some((h) => h.id === id) && recruit.cost[heroSpecs[id].rank] <= (me.items.token ?? 0)));
+    return hero && mainHall >= recruit.minMainHall ? this.#command("hero.recruit", { hero }) : null;
+  }
+
+  /** Nghề riêng của phái: đặt bẫy, dựng tháp, nấp trong rừng. */
+  #special(): Promise<void> | null {
     const { me } = this;
-    const hero = me.heroes.find((h) => h.armyId === null);
-    const out = [...this.armies.values()].filter((a) => a.owner === me.id).length;
+    const around = (reach: number) => ({ x: Math.round(me.x + (Math.random() - 0.5) * 2 * reach), y: Math.round(me.y + (Math.random() - 0.5) * 2 * reach) });
+    const ground = ({ x, y }: { x: number; y: number }) => (x >= 0 && y >= 0 && x < this.#mapSize && y < this.#mapSize ? terrain!.ground[y * this.#mapSize + x] : undefined);
+    const free = (["tower", "trap"] satisfies StructureId[]).find((kind) => me.structures.filter((s) => s.kind === kind).length < me.structureLimit[kind] && this.#affords(structures[kind].cost));
+    if (free) {
+      const cell = Array.from({ length: 10 }, () => around(10)).find((c) => distance(c, me) > structures.clear && ground(c) === Ground.plain);
+      if (cell) return this.#command("structure.build", { kind: free, ...cell });
+    }
+    if (me.sect !== "duong_mon") return null;
+    const force = this.#force();
+    const cell = force && Array.from({ length: 30 }, () => around(12)).find((c) => distance(c, me) > sectRules.duong_mon.ambushRadius && ground(c) === Ground.forest);
+    return force && cell ? this.#command("army.send", { ...force, target: { kind: "cell", ...cell }, mode: "ambush" }) : null;
+  }
+
+  /** Một đạo đầy đủ rảnh tay, `null` nếu chưa đi được. */
+  #force(): { heroes: HeroId[]; troops: Troops; stance?: CommandArgs["army.send"]["stance"] } | null {
+    const { me } = this;
+    const idle = me.heroes.filter((h) => h.armyId === null);
+    const out = [...this.armies.values()].filter((a) => a.owner === me.id && a.mode !== "scout").length;
     // Đang bị vây thì không ra khỏi sơn môn được.
-    if (!hero || out >= me.maxArmies || this.strongholds.get(me.id)?.underAttack) return null;
-    const force: Troops = {};
+    if (!idle[0] || out >= me.maxArmies || this.strongholds.get(me.id)?.underAttack) return null;
+    const troops: Troops = {};
     let room = me.armySize;
     for (const [troop, count] of Object.entries(me.troops) as [keyof Troops, number][]) {
-      force[troop] = Math.min(room, count);
-      room -= force[troop]!;
+      // Mỗi loại một phần, để đạo nào cũng có vài loại quân.
+      troops[troop] = Math.min(room, count, Math.ceil(me.armySize / 3));
+      room -= troops[troop]!;
     }
     if (me.armySize - room < 50) return null;
+    // Đủ người thì thêm phó tướng. Thỉnh thoảng đổi thế tỷ võ hoặc từ chối.
+    const heroes = idle.slice(0, idle.length > me.maxArmies - out ? 2 : 1).map((h) => h.id);
+    return { heroes, troops, ...(chance(0.5) && { stance: pick([...STANCES, null]) ?? null }) };
+  }
 
+  /** Chọn một việc xuất quân: thu thập, đánh sơn tặc, phá tháp hoặc cướp. */
+  #march(): CommandArgs["army.send"] | null {
+    const { me } = this;
+    const force = this.#force();
+    if (!force) return null;
     const near = (range: number) => [...this.objects.values()].filter((o) => distance(o, me) < range).sort((a, b) => distance(a, me) - distance(b, me));
-    const send = (target: Target, mode: "attack" | "gather") => ({ heroes: [hero.id], troops: force, target, mode });
+    const send = (target: Target, mode: "attack" | "gather") => ({ ...force, target, mode });
     const roll = Math.random();
     if (roll < 0.35) {
       const node = pick(near(30).filter((o) => o.kind === "node" && o.by === null).slice(0, 4));
@@ -273,7 +365,9 @@ class Bot {
       const bandit = pick(near(30).filter((o) => o.kind === "bandit" && o.level <= 2).slice(0, 4));
       if (bandit) return send({ kind: "bandit", id: bandit.id }, "attack");
     }
-    const victims = [...this.strongholds.values()].filter((s) => s.id !== me.id && s.shieldUntil < this.#now && distance(s, me) < 60);
+    const tower = roll < 0.85 && near(30).find((o) => o.kind === "tower" && o.owner !== me.id && (!o.guild || o.guild !== this.guild?.tag));
+    if (tower) return send({ kind: "structure", id: tower.id }, "attack");
+    const victims = [...this.strongholds.values()].filter((s) => s.id !== me.id && s.shieldUntil < this.#now && (!s.guild || s.guild !== this.guild?.tag) && distance(s, me) < 60);
     const victim = victims.sort((a, b) => distance(a, me) - distance(b, me))[0];
     return victim ? send({ kind: "stronghold", id: victim.id }, "attack") : null;
   }
@@ -304,10 +398,13 @@ for (const bot of bots) bot.startCounting();
 const startedAt = performance.now();
 let mostArmies = 0;
 let mostFights = 0;
+let mostHidden = 0;
 const watcher = setInterval(() => {
   const all = new Map(bots.flatMap((bot) => [...bot.armies]));
   mostArmies = Math.max(mostArmies, all.size);
   mostFights = Math.max(mostFights, [...all.values()].filter((a) => a.state === "fight").length);
+  const traps = new Set(bots.flatMap((bot) => [...bot.objects.values()].filter((o) => o.kind === "trap").map((o) => o.id)));
+  mostHidden = Math.max(mostHidden, traps.size + [...all.values()].filter((a) => a.hidden).length);
 }, 1_000);
 await Promise.all(bots.map((bot) => bot.play(startedAt + DURATION_MS)));
 clearInterval(watcher);
@@ -328,7 +425,7 @@ Lệnh          ${latencies.length} (${(latencies.length / seconds).toFixed(1)}/
 Nhịp máy chủ  p50 ${ms(tickMs.p50)}, p99 ${ms(tickMs.p99)}, lâu nhất ${ms(tickMs.max)}
 Băng thông    ${wire.toFixed(2)} KB/giây mỗi người trên đường truyền (${text.toFixed(2)} KB/giây sau giải nén)
   theo loại   ${[...sizes].sort((a, b) => b[1] - a[1]).map(([t, bytes]) => `${t} ${perBot(bytes).toFixed(2)}`).join(", ")}
-Đông nhất     ${mostArmies} đạo, ${mostFights} đạo đang đánh, ${online} người còn nối
+Đông nhất     ${mostArmies} đạo, ${mostFights} đạo đang đánh, ${mostHidden} bẫy và đạo đang nấp, ${online} người còn nối
 Lỗi lệnh      ${list(errors)}
 Đứt kết nối   ${list(closes)}`);
 

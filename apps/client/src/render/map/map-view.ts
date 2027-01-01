@@ -1,36 +1,43 @@
-import type { Effect, Target } from "@smtb/protocol";
+import { BRANCHES, type SectId } from "@smtb/config";
+import type { Target } from "@smtb/protocol";
 import type { Terrain } from "@smtb/sim/shared";
 import { Color, MathUtils, PerspectiveCamera, Plane, Raycaster, Scene, TOUCH, Vector2, Vector3 } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
+import { getModel, type ModelId } from "../../models/index.ts";
 import { setView } from "../../net/link.ts";
-import { armies, armiesRev, effects, guild, me, objects, objectsRev, strongholds, strongholdsRev, worldNow } from "../../state/game.ts";
+import { armies, armiesRev, guild, me, objects, objectsRev, strongholds, strongholdsRev, worldNow } from "../../state/game.ts";
 import { cameraAt, cameraTo, pickingCell, selection } from "../../state/ui.ts";
 import { siteProblem } from "../../ui/logic/site.ts";
-import { ModelPool } from "../common/batches.ts";
+import { MixedPool, ModelPool } from "../common/batches.ts";
 import { createDaylight, daylightAt, hourOfDay } from "../common/daylight.ts";
 import { Decal, GroundDecals } from "../common/decals.ts";
 import { Billboards } from "../common/icons.ts";
-import type { LabelLayer } from "../common/labels.ts";
+import { LabelLayer } from "../common/labels.ts";
 import { LightRig } from "../common/light-rig.ts";
 import { paper } from "../common/materials.ts";
+import { personShade, tuft } from "../common/simple-shapes.ts";
 import { clamp } from "../common/noise.ts";
-import { HOE, PAPER, RELATION_COLOR, SON } from "../common/palette.ts";
+import { HOE, RELATION_COLOR } from "../common/palette.ts";
 import { Particles } from "../common/particles.ts";
 import type { Quality } from "../common/quality.ts";
+import { BattleFx, type Spot } from "../fx/battle-fx.ts";
+import { scaffold } from "../home/scaffold.ts";
 import { forcedHour, type Pace, type SceneView } from "../view.ts";
 import { ArmyLayer } from "./armies.ts";
+import { bossPart } from "./boss-pose.ts";
 import { CloudSea } from "./cloud-sea.ts";
 import { type Fighter, pairFoes } from "./fights.ts";
 import { Flags } from "./flags.ts";
 import { type Candidate, pickTarget } from "./picking.ts";
 import { PlaceLayer } from "./places.ts";
-import { armyRelation, relationOf, strongholdRelation } from "./relations.ts";
+import { Placer } from "./placer.ts";
+import { armyRelation } from "./relations.ts";
+import { Rings } from "./rings.ts";
 import { Routes } from "./routes.ts";
 import { Scenery } from "./scenery.ts";
-import { SkillLayer } from "./skills.ts";
 import { Surface } from "./surface.ts";
 import { TerrainMesh } from "./terrain-mesh.ts";
-import type { Detail, Frame, Rect } from "./view-frame.ts";
+import { type Detail, type Frame, grown, type Rect } from "./view-frame.ts";
 
 const NEAR_DISTANCE = 12;
 const FAR_DISTANCE = 90;
@@ -51,6 +58,8 @@ const VIEW_STEP = 4;
 /** Nhích xa hơn chừng này ô thì chép lại cây, nhà trong vùng nhìn. */
 const REFILL_STEP = 2;
 const REFILL_MARGIN = 4;
+/** Cây cách camera hơn chừng này ô (tính theo mặt đất, từ trên màn hình xuống) thì vẽ bản ít mặt. */
+const FAR_TREES = 30;
 
 const OK = new Color("#3fae74");
 const BAD = new Color("#d0452b");
@@ -67,15 +76,23 @@ export class MapView implements SceneView {
   #terrain: TerrainMesh;
   #scenery: Scenery;
   #clouds: CloudSea;
-  #people = new ModelPool(paper("march"), { extra: true });
+  /** Đệ tử: đông mà ít loại. Hiệp khách, ma đầu, tháp, xe: nhiều loại, mỗi loại vài bản, gộp vào một lượt vẽ. */
+  #crowd = new ModelPool(paper("march"), { extra: true, shade: personShade });
+  #figures = new MixedPool(paper("march"), {
+    lookup: (id, lod) => (id === "tuft" ? tuft() : id === "scaffold" ? scaffold() : id === "boss:limb" || id === "boss:glaive" ? bossPart(id === "boss:limb" ? "limb" : "glaive", lod) : getModel(id as ModelId, lod)),
+    shade: (id) => (id.startsWith("hero:") ? personShade(id) : null),
+  });
+  #ghosts = new ModelPool(paper("march", true), { extra: true, cast: false, order: 3, lookup: (id) => getModel(id as ModelId, "far") });
+  #rings = new Rings(this.scene, 90);
   #flags = new Flags(160);
   #places: PlaceLayer;
   #armies: ArmyLayer;
   #routes: Routes;
-  #skills: SkillLayer;
+  #fx: BattleFx;
+  #placer: Placer;
   #decals = new GroundDecals(this.scene, 1_600, 160);
   #icons = new Billboards(this.scene, 700);
-  #particles = new Particles(this.scene, 420);
+  #particles = new Particles(this.scene, 1_600);
   #quality!: Quality;
   #detail: Detail = "near";
   #width = 1;
@@ -89,7 +106,6 @@ export class MapView implements SceneView {
   #filled: (Rect & { key: string }) | null = null;
   #seen = { strongholds: -1, objects: -1, armies: -1, selection: null as Target | null, incoming: 0 };
   #flight: { fromX: number; fromZ: number; fromD: number; toX: number; toZ: number; toD: number; start: number; ms: number } | null = null;
-  #pending: Effect[] = [];
   #chunksLeft = true;
 
   constructor(canvas: HTMLCanvasElement, labels: LabelLayer, terrain: Terrain) {
@@ -98,11 +114,14 @@ export class MapView implements SceneView {
     this.#terrain = new TerrainMesh(this.#surface);
     this.#scenery = new Scenery(this.#surface);
     this.#clouds = new CloudSea(terrain.size);
-    this.#places = new PlaceLayer(this.#surface, this.#people, this.#flags);
-    this.#armies = new ArmyLayer(this.#surface, this.#people, this.#flags);
+    const pools = { crowd: this.#crowd, figures: this.#figures, ghosts: this.#ghosts, rings: this.#rings, flags: this.#flags };
+    this.#places = new PlaceLayer(this.#surface, pools);
+    this.#armies = new ArmyLayer(this.#surface, pools);
     this.#routes = new Routes(this.#surface);
-    this.#skills = new SkillLayer(this.scene);
-    this.scene.add(this.#terrain.group, this.#scenery.group, this.#clouds.group, this.#people.group, this.#flags.group, this.#places.group, this.#armies.group, this.#routes.mesh);
+    this.#placer = new Placer(this.#surface);
+    this.#watchPlacing(canvas);
+    this.#fx = new BattleFx(this.scene, (x, z) => this.#surface.at(x, z));
+    this.scene.add(this.#terrain.group, this.#scenery.group, this.#clouds.group, this.#crowd.group, this.#figures.mesh, this.#ghosts.group, this.#flags.group, this.#places.group, this.#armies.group, this.#routes.mesh);
 
     const controls = new MapControls(this.camera, canvas);
     controls.enableRotate = false;
@@ -123,10 +142,29 @@ export class MapView implements SceneView {
 
     const home = me.peek();
     this.#place(home ? home.x + 0.5 : terrain.size / 2, home ? home.y + 0.5 : terrain.size / 2, OPENING_DISTANCE);
-    effects.on((effect) => {
-      // Cảnh đang ẩn thì bỏ qua, không dồn lại để khỏi nổ cùng lúc khi quay lại.
-      if (this.#active && effect.kind !== "build_done" && this.#pending.length < 30) this.#pending.push(effect);
+  }
+
+  /** Nắm bóng mờ thì kéo bóng mờ, nắm chỗ khác thì vẫn kéo bản đồ. Phải nghe trước bộ điều khiển camera. */
+  #watchPlacing(canvas: HTMLCanvasElement): void {
+    const ground = (event: PointerEvent) => this.#groundAt((event.clientX / this.#width) * 2 - 1, 1 - (event.clientY / this.#height) * 2, 0.3);
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!this.#active || !this.#placer.active || event.button !== 0 || !this.#placer.grab(event.pointerId, ground(event))) return;
+        this.#controls.enabled = false;
+        canvas.setPointerCapture(event.pointerId);
+      },
+      { capture: true },
+    );
+    canvas.addEventListener("pointermove", (event) => {
+      if (this.#active && this.#placer.active && this.#placer.move(event.pointerId, ground(event), event.pointerType === "mouse")) this.#movedAt = performance.now();
     });
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      canvas.addEventListener(type, (event) => {
+        if (this.#placer.release(event.pointerId)) this.#controls.enabled = this.#active;
+      });
+    }
+    canvas.addEventListener("pointerleave", () => this.#placer.leave());
   }
 
   get center(): { x: number; y: number } {
@@ -135,7 +173,12 @@ export class MapView implements SceneView {
 
   get pace(): Pace {
     if (performance.now() - this.#movedAt < IDLE_AFTER_MS || this.#flight || this.#chunksLeft) return "full";
-    return this.#armies.moving || this.#places.lively || this.#skills.active || this.#particles.active ? "live" : "idle";
+    return this.#placer.active || this.#armies.moving || this.#places.lively || this.#fx.active || this.#particles.active ? "live" : "idle";
+  }
+
+  /** Đồng hồ của cảnh chậm lại trong tích tắc trúng đòn nặng. */
+  get timeScale(): number {
+    return this.#fx.timeScale;
   }
 
   enter(): void {
@@ -143,12 +186,13 @@ export class MapView implements SceneView {
     this.#controls.enabled = true;
     this.#filled = null;
     this.#movedAt = performance.now();
+    this.#fx.enter();
   }
 
   leave(): void {
     this.#active = false;
     this.#controls.enabled = false;
-    this.#pending.length = 0;
+    this.#fx.leave();
   }
 
   resize(width: number, height: number): void {
@@ -263,6 +307,7 @@ export class MapView implements SceneView {
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
       const hit = this.#groundAt(x, y);
       if (!hit) continue;
+      if (x === 1 && y === -1) rect.near = hit.x - this.camera.position.x;
       rect.x0 = Math.min(rect.x0, hit.x);
       rect.x1 = Math.max(rect.x1, hit.x);
       rect.z0 = Math.min(rect.z0, hit.z);
@@ -284,6 +329,29 @@ export class MapView implements SceneView {
 
   update(now: number, dt: number): void {
     this.#moveCamera(now, dt);
+    this.#compose(now, dt, this.#labels);
+    this.#report(now);
+  }
+
+  /** Dựng thử ngay trên sơn môn nhà với lớp nhãn bỏ đi, không đụng tới camera người chơi chọn và không báo máy chủ. */
+  async rehearse(breathe: () => Promise<void>): Promise<void> {
+    const home = me.peek();
+    if (!home) return;
+    for (const { id } of home.heroes) {
+      for (const lod of ["near", "far"] as const) {
+        await breathe();
+        getModel(`hero:${id}`, lod);
+      }
+    }
+    await breathe();
+    if (this.#active) return;
+    this.#place(home.x + 0.5, home.y + 0.5, OPENING_DISTANCE);
+    this.camera.updateMatrixWorld();
+    this.#compose(performance.now(), 0, new LabelLayer(document.createElement("div")), home);
+  }
+
+  /** `cast`: nơi đặt thêm một toán quân và một hiệp khách, chỉ dùng khi dựng thử. */
+  #compose(now: number, dt: number, labels: LabelLayer, cast?: { x: number; y: number; sect: SectId; heroes: { id: string }[] }): void {
     this.#measure();
     const distance = this.camera.position.distanceTo(this.#controls.target);
     this.#setDetail(distance);
@@ -305,34 +373,40 @@ export class MapView implements SceneView {
       quality: this.#quality,
       decals: this.#decals,
       icons: this.#icons,
-      labels: this.#labels,
+      labels,
       particles: this.#particles,
     };
-    this.#labels.begin(this.camera, this.#width, this.#height);
+    labels.begin(this.camera, this.#width, this.#height);
     this.#decals.begin();
     this.#icons.begin();
-    this.#people.begin();
+    this.#rings.begin();
+    for (const pool of [this.#crowd, this.#figures, this.#ghosts]) pool.begin();
     this.#flags.begin();
+    if (cast) {
+      const at = [cast.x, this.#surface.at(cast.x, cast.y), cast.y, 0, 1] as const;
+      for (const branch of BRANCHES) this.#crowd.add(`troop:${cast.sect}:${branch}`, ...at);
+      for (const { id } of cast.heroes) for (const lod of ["near", "far"] as const) this.#figures.add(`hero:${id}`, lod, ...at);
+      this.#ghosts.add(`hero:${cast.heroes[0]!.id}`, ...at);
+    }
     if (now - this.#pairedAt > PAIR_EVERY_MS) {
       this.#pairedAt = now;
       this.#foes = pairFoes([...this.#armies.fighters(worldTime), ...this.#places.fighters()]);
     }
-    this.#places.update(frame, this.#foes);
-    this.#armies.update(frame, this.#foes, (x, y) => this.#gates.has(y * this.#surface.size + x));
+    this.#places.update(frame, this.#foes, this.#fx);
+    this.#armies.update(frame, this.#foes, this.#fx, (x, y) => this.#gates.has(y * this.#surface.size + x));
     const locate = (id: string) => this.#locate(id, worldTime);
-    for (const effect of this.#pending) this.#play(effect, frame, locate);
-    this.#pending.length = 0;
-    this.#skills.update(frame, locate);
+    this.#fx.update(frame, this.#foes, locate);
     this.#drawRoutes(frame);
     this.#drawSelection(frame, locate);
+    this.#placer.draw(this.#placingCenter(), this.#ghosts, this.#rings);
     this.#clouds.update(this.#rect);
-    this.#people.end();
+    for (const pool of [this.#crowd, this.#figures, this.#ghosts]) pool.end();
+    this.#rings.end();
     this.#flags.end();
     this.#decals.end();
     this.#icons.end();
     this.#particles.flush();
-    this.#labels.end(now);
-    this.#report(now);
+    labels.end(now);
   }
 
   /** Tâm các sơn môn, để quân hiện dần ra từ cổng. */
@@ -366,43 +440,18 @@ export class MapView implements SceneView {
     const loose = last && (last.x1 - last.x0 > (rect.x1 - rect.x0) * 1.25 || last.z1 - last.z0 > (rect.z1 - rect.z0) * 1.25);
     if (inside && !loose && !moved && last.key === key) return;
     this.#filled = { ...rect, key };
-    // Cây ở xa vẽ bản ít mặt ngay từ mức vừa: lúc đó chúng chỉ còn cao chừng mười điểm ảnh.
-    this.#scenery.show(rect.x0 - margin, rect.z0 - margin, rect.x1 + margin, rect.z1 + margin + 2, this.#detail !== "near", this.#quality.trees);
-    this.#places.rebuild({ x0: rect.x0 - margin, z0: rect.z0 - margin, x1: rect.x1 + margin, z1: rect.z1 + margin }, far);
+    // Cây ở xa vẽ bản ít mặt ngay từ mức vừa: lúc đó chúng chỉ còn cao chừng mười điểm ảnh. Nhìn gần thì nửa trên màn hình cũng vậy.
+    const farLine = this.#detail === "near" ? this.#controls.target.z + (this.camera.position.distanceTo(this.#controls.target) - FAR_TREES) : Infinity;
+    const wide = grown(rect, margin);
+    this.#scenery.show({ ...wide, z1: wide.z1 + 2 }, farLine, this.#detail === "near", this.#quality.trees);
+    this.#places.rebuild(wide, far, this.#detail === "near" ? this.#quality.finePlaces : 0, this.camera.position);
   }
 
-  #locate(id: string, now: number): { x: number; y: number; z: number } | null {
+  #locate(id: string, now: number): Spot | null {
     const army = this.#armies.locate(id, now);
     if (army) return army;
     const place = strongholds.get(id) ?? objects.get(id);
-    return place ? { x: place.x + 0.5, y: this.#surface.at(place.x + 0.5, place.y + 0.5), z: place.y + 0.5 } : null;
-  }
-
-  #play(effect: Effect, frame: Frame, locate: (id: string) => { x: number; y: number; z: number } | null): void {
-    if (effect.kind === "signature") {
-      const army = armies.get(effect.unit);
-      const place = strongholds.get(effect.unit);
-      const relation = army ? armyRelation(army) : place ? strongholdRelation(place) : "foe";
-      this.#skills.cast(effect.unit, effect.hero, effect.targets, frame, locate, relation);
-      return;
-    }
-    if (effect.kind === "build_done") return;
-    const x = effect.x + 0.5;
-    const z = effect.y + 0.5;
-    const y = this.#surface.at(x, z);
-    const big = effect.kind === "boss_down" ? 2.4 : 1;
-    const won = effect.kind === "battle_end" ? relationOf(effect.winner, strongholds.get(effect.winner ?? "")?.guild ?? null) : null;
-    const colors = won === null ? [PAPER, HOE, SON] : [RELATION_COLOR[won], HOE, PAPER];
-    for (let i = 0; i < 26 * big; i++) {
-      const a = Math.random() * 6.28;
-      const push = (0.8 + Math.random() * 1.6) * big;
-      this.#particles.bit({ x, y: y + 0.5, z, vx: Math.cos(a) * push, vy: 2.4 + Math.random() * 1.8 * big, vz: Math.sin(a) * push, size: 0.07 * Math.sqrt(big) + Math.random() * 0.04, spin: 3 + Math.random() * 7, gravity: -2.2, drag: 1.1, life: 2.4, tint: colors[i % 3]! });
-    }
-    for (let i = 0; i < 12 * big; i++) {
-      const a = (i / (12 * big)) * 6.28;
-      this.#particles.puff({ x: x + Math.cos(a) * 0.4, y: y + 0.08, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * 1.7 * big, vy: 0.4, vz: Math.sin(a) * 1.7 * big, size: 0.15 * big, grow: 2, drag: 2, life: 1.1, tint: PAPER });
-    }
-    if (effect.kind === "boss_down") frame.labels.shout("Ma Đầu đã bại", "mine", x, y + 2, z);
+    return place ? { x: place.x + 0.5, y: this.#surface.at(place.x + 0.5, place.y + 0.5), z: place.y + 0.5, ...this.#places.facing(id) } : null;
   }
 
   #drawRoutes(frame: Frame): void {
@@ -426,7 +475,8 @@ export class MapView implements SceneView {
     this.#routes.update(frame.now, clamp(frame.distance * 0.0042, 0.06, 0.34));
   }
 
-  #drawSelection(frame: Frame, locate: (id: string) => { x: number; y: number; z: number } | null): void {
+  #drawSelection(frame: Frame, locate: (id: string) => Spot | null): void {
+    if (this.#placer.active) return;
     const chosen = selection.peek();
     if (pickingCell.peek()) {
       const at = chosen?.kind === "cell" ? chosen : { x: Math.floor(this.#controls.target.x), y: Math.floor(this.#controls.target.z) };
@@ -442,10 +492,16 @@ export class MapView implements SceneView {
     }
     const at = locate(chosen.id);
     if (!at) return;
-    const base = { stronghold: 2.85, army: 0.95, node: 1.05, bandit: 1.3, boss: 2.1, post: 1.5 }[chosen.kind];
+    const base = { stronghold: 2.85, army: 0.95, node: 1.05, bandit: 1.3, boss: 2.1, post: 1.5, structure: 0.95 }[chosen.kind];
     const radius = frame.detail === "far" ? Math.max(base, frame.distance * 0.03) : chosen.kind === "army" ? base * clamp(frame.distance / 26, 1, 1.9) : base;
     const y = chosen.kind === "stronghold" ? this.#places.base(Math.floor(at.x), Math.floor(at.z)) : at.y;
     frame.decals.add(Decal.selected, at.x, y + 0.06, at.z, radius, HOE);
+  }
+
+  /** Bóng mờ nằm cao hơn giữa màn hình một chút: nửa dưới điện thoại là bảng xác nhận. */
+  #placingCenter(): { x: number; z: number } {
+    const hit = this.#groundAt(0, this.#height > this.#width ? 0.24 : 0);
+    return hit ? { x: hit.x, z: hit.z } : this.#controls.target;
   }
 
   /** Đặt được sơn môn ở ô này không. Máy chủ vẫn kiểm tra lại. */
@@ -462,6 +518,11 @@ export class MapView implements SceneView {
       if (!hit) return;
       const last = this.#surface.size - 1;
       selection.value = { kind: "cell", x: clamp(Math.floor(hit.x), 0, last), y: clamp(Math.floor(hit.z), 0, last) };
+      return;
+    }
+    if (this.#placer.active) {
+      const hit = this.#groundAt((x / this.#width) * 2 - 1, 1 - (y / this.#height) * 2, 0.3);
+      if (hit) this.#placer.pick(hit);
       return;
     }
     const list: Candidate[] = [];

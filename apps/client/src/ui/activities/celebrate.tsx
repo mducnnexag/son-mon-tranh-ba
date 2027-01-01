@@ -1,8 +1,8 @@
 /** Lúc nhận thưởng: bùng nhẹ cho phần thưởng thường, màn lớn có hào quang cho việc đáng nhớ. */
 import { signal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
-import { RESOURCES, techniques, type HeroId, type ItemId, type Reward, type TechniqueId } from "@smtb/config";
-import { heroes, items as itemText, resourceNames, sects, slotNames, techniques as techniqueText } from "@smtb/text";
+import { heroes as heroSpecs, RESOURCES, techniques, type HeroId, type ItemId, type Reward, type TechniqueId } from "@smtb/config";
+import { heroes, items as itemText, rankNames, resourceNames, sects, slotNames, techniques as techniqueText } from "@smtb/text";
 import { Button, compact, Crest, Dialog, HeroPortrait, Icon, itemIcons, type IconName } from "../kit/index.tsx";
 import { panel } from "../../state/ui.ts";
 import { common, notice } from "../text-b.ts";
@@ -105,20 +105,26 @@ export function grandReward(options: { title: string; body?: string; seal?: stri
   ));
 }
 
-export function heroJoined(id: HeroId): void {
+/** Người mới về: tự xin vào, hoặc được mời bằng Tín Vật sau nhiều ngày gom (`invited`). */
+export function heroJoined(id: HeroId, invited = false): void {
   const hero = heroes[id];
-  if (!hero) return;
+  const spec = heroSpecs[id];
+  if (!hero || !spec) return;
   play("fanfare");
   celebrate((done) => (
     <Dialog onClose={done} testid="hero-joined">
-      <div class="b-grand">
+      <div class="b-grand b-newcomer" style={{ "--sect": `var(--${spec.sect})` }}>
         <div class="b-grand-top">
           <Rays />
+          <i class="b-newcomer-disc" />
           <span class="b-grand-portrait">
-            <HeroPortrait hero={id} size={128} alt={hero.name} />
+            <HeroPortrait hero={id} size={196} alt={hero.name} />
           </span>
+          <Crest sect={spec.sect} size={48} />
+          <Stamp text={rankNames[spec.rank]} small />
         </div>
-        <h2>{notice.heroJoined(hero.name)}</h2>
+        <h2>{invited ? hero.name : notice.heroJoined(hero.name)}</h2>
+        {invited && <p>{notice.heroRecruitedHint}</p>}
         <p class="muted">{hero.about}</p>
         <div class="card stack" style={{ textAlign: "left", gap: 4 }}>
           <b>
@@ -126,17 +132,18 @@ export function heroJoined(id: HeroId): void {
           </b>
           <span>{hero.effect}</span>
         </div>
-        <p>{notice.heroHint}</p>
+        {!invited && <p>{notice.heroHint}</p>}
         <div class="row" style={{ justifyContent: "center" }}>
           <Button onClick={done}>{common.close}</Button>
           <Button
             kind="gold"
             onClick={() => {
               done();
-              panel.value = { kind: "heroes" };
+              panel.value = { kind: "heroes", hero: id };
             }}
+            testid="hero-joined-open"
           >
-            {notice.toHeroes}
+            {notice.toHero}
           </Button>
         </div>
       </div>

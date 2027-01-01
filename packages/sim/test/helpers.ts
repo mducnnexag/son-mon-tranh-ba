@@ -45,7 +45,7 @@ export function fakeActivities(events: GameEvent[] = []): ActivityModule {
       daily: { quests: [], points: 0, chests: [], resetsAt: 0 },
       bounties: { board: [], refreshAt: 0 },
       encounters: [],
-      arena: { rank: null, attempts: 0, heroes: [], stances: [] },
+      arena: { rank: null, attempts: 0, heroes: [], stances: [], won: false },
       campaign: { stars: [], sweeps: 0 },
       dungeon: { runs: 0, best: 0, run: null },
       escort: { left: 0 },

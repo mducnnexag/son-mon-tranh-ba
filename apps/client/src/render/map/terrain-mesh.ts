@@ -187,7 +187,7 @@ function shoreDistance(surface: Surface, limit: number): Float32Array {
 }
 
 /** Mọi ô có nước gộp thành một lưới, mang theo khoảng cách tới bờ để shader vẽ vành bọt. */
-function buildWater(surface: Surface): Mesh {
+function buildWater(surface: Surface): { mesh: Mesh; rows: number[] } {
   const positions: number[] = [];
   const depths: number[] = [];
   const indices: number[] = [];
@@ -207,7 +207,10 @@ function buildWater(surface: Surface): Mesh {
     }
     return at;
   };
+  /** Hàng ô `y` bắt đầu từ chỗ nào trong `indices`, để chỉ vẽ những hàng trong khung nhìn. */
+  const rows: number[] = [];
   for (let y = 0; y < surface.size; y++) {
+    rows.push(indices.length);
     for (let x = 0; x < surface.size; x++) {
       const kind = surface.kind(x, y);
       const near = kind === Ground.water || kind === Ground.bridge;
@@ -259,7 +262,19 @@ function buildWater(surface: Surface): Mesh {
     }),
   );
   mesh.renderOrder = -3;
-  return mesh;
+  // Mỗi khung hình chỉ vẽ vài hàng nên khối cầu bao của cả lưới không nói lên gì.
+  mesh.frustumCulled = false;
+  rows.push(indices.length);
+  return { mesh, rows };
+}
+
+/** Mảnh đất nhô cao hơn chừng này mới đổ bóng. */
+const HILLY = 1.3;
+function highest(geometry: BufferGeometry): number {
+  const points = geometry.getAttribute("position");
+  let top = -Infinity;
+  for (let i = 0; i < points.count; i++) top = Math.max(top, points.getY(i));
+  return top;
 }
 
 /** Mặt đất và nước. Mảnh đất được dựng dần theo vùng nhìn. */
@@ -268,15 +283,27 @@ export class TerrainMesh {
   #surface: Surface;
   #chunks = new Map<number, Mesh>();
   #ground = groundMaterial();
+  #water: { mesh: Mesh; rows: number[] };
 
   constructor(surface: Surface) {
     this.#surface = surface;
-    const water = buildWater(surface);
-    this.group.add(water);
+    this.#water = buildWater(surface);
+    this.group.add(this.#water.mesh);
+  }
+
+  /** Chỉ vẽ các hàng nước nằm trong vùng nhìn. */
+  #showWater(z0: number, z1: number): void {
+    const { mesh, rows } = this.#water;
+    const row = (v: number) => clamp(v, 0, rows.length - 1);
+    const from = rows[row(Math.floor(z0))]!;
+    const count = rows[row(Math.ceil(z1))]! - from;
+    mesh.visible = count > 0;
+    mesh.geometry.setDrawRange(from, count);
   }
 
   /** Dựng các mảnh chạm vào vùng nhìn. Trả về `true` nếu còn mảnh chưa dựng vì đã hết phần việc của khung hình này. */
   show(x0: number, z0: number, x1: number, z1: number, budget: number): boolean {
+    this.#showWater(z0, z1);
     const last = Math.ceil(this.#surface.size / CHUNK) - 1;
     const range = (v: number) => clamp(Math.floor(v / CHUNK), 0, last);
     for (let cy = range(z0); cy <= range(z1); cy++) {
@@ -284,9 +311,11 @@ export class TerrainMesh {
         const key = cy * 1_000 + cx;
         if (this.#chunks.has(key)) continue;
         if (budget-- <= 0) return true;
-        const mesh = new Mesh(buildChunk(this.#surface, cx * CHUNK, cy * CHUNK), this.#ground);
+        const geometry = buildChunk(this.#surface, cx * CHUNK, cy * CHUNK);
+        const mesh = new Mesh(geometry, this.#ground);
         mesh.receiveShadow = true;
-        mesh.castShadow = true;
+        // Đồng bằng chỉ gợn nhẹ, không có bóng nào đáng vẽ.
+        mesh.castShadow = highest(geometry) > HILLY;
         mesh.renderOrder = -4;
         mesh.matrixAutoUpdate = false;
         this.#chunks.set(key, mesh);

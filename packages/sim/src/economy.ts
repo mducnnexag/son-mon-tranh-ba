@@ -3,12 +3,9 @@ import {
   army as armyConfig,
   buildCost,
   type BuildingId,
-  buildSeconds,
   economy,
   healCost,
-  healSeconds,
   hero as heroConfig,
-  type ItemId,
   items,
   MAX_BUILDING_LEVEL,
   raid,
@@ -22,8 +19,11 @@ import {
 } from "@smtb/config";
 import { abandonTarget, isHostile, targetPlayer } from "./armies.ts";
 import type { Player } from "./contract.ts";
+import { stanceOr } from "./duels.ts";
 import type { Commands, Game } from "./game.ts";
+import { buildMs, healMs } from "./household.ts";
 import { clinicCapacity, fail, packResources } from "./rules.ts";
+import { flattenTraps, homeReach, seesTrap } from "./structures.ts";
 import { addTroops, countTroops, hasTroops, subtractTroops } from "./troops.ts";
 
 type Queue = Player["builds"][number];
@@ -44,7 +44,7 @@ export const economyCommands: Commands = {
     if (building !== "main_hall" && level > player.buildings.main_hall) fail("requires_main_hall");
     if (player.builds.length >= economy.buildQueues) fail("queue_full");
     game.spend(player.id, buildCost(building, level));
-    const end = game.now + buildSeconds(building, level) * 1000;
+    const end = game.now + buildMs(game.idleHeroes(player), building, level);
     player.builds.push({ id: game.newId("q"), building, level, start: game.now, end, helpedBy: [] });
     buildsChanged(game, player);
     return null;
@@ -68,7 +68,9 @@ export const economyCommands: Commands = {
 
   "train.start"(game, player, { troop, count }) {
     if (player.training) fail("queue_full");
-    if (troopSpecs[troop].tier === 2 && player.buildings.training < unlocks.secondTier) fail("requires_building");
+    const { branch, tier } = troopSpecs[troop];
+    if (tier === 2 && player.buildings.training < unlocks.secondTier) fail("requires_building");
+    if (branch === "siege" && player.buildings.training < unlocks.siege) fail("requires_building");
     if (count > armyConfig.maxTrainBatch) fail("army_too_big");
     game.spend(player.id, trainCost(troop, count));
     const ms = Math.ceil(trainSeconds(troop, count, player.buildings.training) * 1000);
@@ -93,7 +95,7 @@ export const economyCommands: Commands = {
     if (countTroops(troops) === 0) fail("nothing_to_do");
     if (!hasTroops(player.wounded, troops)) fail("not_enough_troops");
     game.spend(player.id, healCost(troops));
-    const ms = Math.ceil(healSeconds(troops, player.buildings.training) * 1000);
+    const ms = healMs(player.sect, game.idleHeroes(player), troops, player.buildings.training);
     player.wounded = subtractTroops(player.wounded, troops);
     player.healing = { troops: addTroops(troops, {}), start: game.now, end: game.now + ms };
     game.schedulePlayer(player);
@@ -101,14 +103,15 @@ export const economyCommands: Commands = {
     return null;
   },
 
-  "garrison.set"(game, player, { hero }) {
+  "garrison.set"(game, player, { hero, stance }) {
     if (hero !== null) {
       if (!player.heroes[hero]) fail("hero_unknown");
       if (game.whereIsHero(player.id, hero) !== null) fail("hero_busy");
     }
     if (game.state.world.sieges[player.id]) fail("busy");
     player.garrisonHero = hero;
-    game.touch(player.id, "garrisonHero");
+    player.garrisonStance = stanceOr(stance, player.sect);
+    game.touch(player.id, "garrisonHero", "garrisonStance");
     return null;
   },
 
@@ -120,8 +123,8 @@ export const economyCommands: Commands = {
     if (game.armiesOf(player.id).length > 0) fail("busy");
     // Bấm nhầm ngay chỗ đang đứng thì không mất lượt dời.
     if (x === player.x && y === player.y) fail("nothing_to_do");
-    if (!game.land.canPlaceStronghold(game, x, y, player.id)) fail("bad_place");
-    if (useToken) takeItem(game, player, "relocate", 1);
+    if (!game.land.canPlaceStronghold(game, x, y, player.id) || seesTrap(game, player.id, { x, y }, homeReach)) fail("bad_place");
+    if (useToken) game.takeItem(player, "relocate", 1);
     else player.relocations--;
     // Ai đang đi tới, hoặc đang đồn trú ở đây, thì quay về.
     for (const army of [...game.state.armies.values()]) {
@@ -131,13 +134,14 @@ export const economyCommands: Commands = {
     player.x = x;
     player.y = y;
     game.land.addStronghold(player);
+    flattenTraps(game, player, homeReach, player);
     game.touch(player.id, "x", "y", "relocations");
     return null;
   },
 
   "item.use"(game, player, { item, count, on }) {
     if ((player.items[item] ?? 0) < count) fail("not_enough_items");
-    const take = (used: number) => takeItem(game, player, item, used);
+    const take = (used: number) => game.takeItem(player, item, used);
     switch (item) {
       case "speed_5m":
       case "speed_1h": {
@@ -183,15 +187,12 @@ export const economyCommands: Commands = {
         if (player.tracking === null) fail("no_tracking");
         take(count);
         return { reward: game.give(player.id, { fragments: count }) };
+      // Tín Vật chỉ dùng ở Khách Điếm.
+      case "token":
+        return fail("nothing_to_do");
     }
   },
 };
-
-function takeItem(game: Game, player: Player, item: ItemId, count: number): void {
-  player.items[item] = player.items[item]! - count;
-  if (player.items[item] === 0) delete player.items[item];
-  game.touch(player.id, "items");
-}
 
 function attacksPeople(game: Game, player: Player): boolean {
   return game.armiesOf(player.id).some((army) => isHostile(game, army) && !game.player(targetPlayer(game, army.target)!).npc);
@@ -272,7 +273,7 @@ export function admitWounded(game: Game, player: Player, wounded: Player["wounde
 }
 
 /** Bậc cao được ưu tiên giữ lại. */
-function takeUpTo(troops: Player["wounded"], limit: number): Player["wounded"] {
+export function takeUpTo(troops: Player["wounded"], limit: number): Player["wounded"] {
   const out: Player["wounded"] = {};
   let left = Math.max(0, limit);
   for (const id of [...TROOPS].reverse()) {

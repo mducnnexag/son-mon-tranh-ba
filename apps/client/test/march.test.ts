@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { army, sectRules, structures } from "@smtb/config";
 import { Ground, type Terrain } from "@smtb/sim/shared";
-import { alreadyOn, gatherPlan, marchSeconds, nodeCapacity, routeTo, scoutSeconds } from "../src/ui/logic/march.ts";
+import { alreadyOn, demolishSeconds, gatherPlan, marchSeconds, nodeCapacity, routeTo, scoutSeconds } from "../src/ui/logic/march.ts";
 
 function land(size: number, kindAt: (x: number, y: number) => number): Terrain {
   const ground = new Uint8Array(size * size);
@@ -59,4 +60,19 @@ test("đạo đã lo đúng mục tiêu thì không mời điều tới nữa", 
   expect(alreadyOn({ state: "fight", mode: "gather", own: { target: mine } }, mine, "attack")).toBe(true);
   expect(alreadyOn({ state: "march", mode: "attack", own: { target: { kind: "cell", x: 3, y: 4 } } }, { kind: "cell", x: 3, y: 4 }, "attack")).toBe(true);
   expect(alreadyOn({ state: "march", mode: "attack", own: { target: null } }, mine, "attack")).toBe(false);
+});
+
+test("Cái Bang và người giỏi thu thập làm nhanh hơn, cộng dồn với nhau", () => {
+  const base = gatherPlan(50_000, 6_000, "food").seconds;
+  const bonus = sectRules.cai_bang.gatherSpeed;
+  expect(gatherPlan(50_000, 6_000, "food", {}, "cai_bang").seconds).toBeCloseTo(base / (1 + bonus));
+  expect(gatherPlan(50_000, 6_000, "food", { gatherSpeed: 0.2, gatherFood: 0.1 }, "cai_bang").seconds).toBeCloseTo(base / (1.3 + bonus));
+  expect(gatherPlan(50_000, 6_000, "food", {}, "nga_mi").seconds).toBe(base);
+});
+
+test("phá tháp: càng nhiều Cơ Quan càng nhanh", () => {
+  const full = structures.tower.demolishSec;
+  expect(demolishSeconds({ guard1: 100 })).toBe(full);
+  expect(demolishSeconds({ siege1: 100 })).toBeCloseTo(full / (1 + army.siegeWallBreak));
+  expect(demolishSeconds({ guard1: 50, siege1: 50 })).toBeCloseTo(full / (1 + army.siegeWallBreak / 2));
 });

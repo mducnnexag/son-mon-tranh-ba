@@ -73,6 +73,13 @@ export function objectOf<K extends MapObject["kind"]>(target: Target, kind: K): 
   return object?.kind === kind ? (object as Extract<MapObject, { kind: K }>) : null;
 }
 
+/** Bẫy hoặc tháp. Đích hành quân gọi chung là `structure`. */
+export function structureOf(target: Target): Extract<MapObject, { kind: "trap" | "tower" }> | null {
+  void objectsRev.value;
+  const object = target.kind === "structure" ? objects.get(target.id) : undefined;
+  return object?.kind === "trap" || object?.kind === "tower" ? object : null;
+}
+
 const routes = new Map<string, Route | null>();
 /** Đường từ một chỗ tới chỗ khác, mặc định là từ sơn môn của mình. */
 export function routeFrom(to: Place, from: Place | null = me.value): Route | null {

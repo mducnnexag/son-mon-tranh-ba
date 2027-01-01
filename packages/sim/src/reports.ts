@@ -1,5 +1,5 @@
 /** Báo cáo trận gửi cho từng người có quân tham gia. */
-import { type BranchId, BRANCHES, RESOURCES, type Troops } from "@smtb/config";
+import { RESOURCES } from "@smtb/config";
 import type { ReportPlace, SideReport } from "@smtb/protocol";
 import { participants } from "./armies.ts";
 import { type Front, sharesOf, type Unit } from "./battles.ts";
@@ -7,7 +7,7 @@ import { sideReport } from "./combat.ts";
 import type { Game } from "./game.ts";
 import { noResources } from "./rules.ts";
 import type { Gains } from "./raids.ts";
-import { addTroops, armyPower, branchShares, countTroops } from "./troops.ts";
+import { addTroops, armyPower, countTroops, mainBranch } from "./troops.ts";
 
 export function placeOf(game: Game, { target, defenders }: Front): ReportPlace {
   const defender = defenders[0];
@@ -66,7 +66,9 @@ export function reportBattle(
   if (readers.every((id) => game.player(id).npc)) return;
   const me = describe(unit);
   const foe = merge(foes);
-  const log = structuredClone(unit.side.fight.log);
+  const { fight } = unit.side;
+  const log = structuredClone(fight.log);
+  const ambush = fight.ambush || foes.some((other) => other.side.fight.ambush);
   const shares = unit.army ? sharesOf(unit.army) : [];
   for (const id of readers) {
     const share = shares.length > 1 ? shares.reduce((sum, part) => (part.player === id ? sum + part.share : sum), 0) : 1;
@@ -84,6 +86,8 @@ export function reportBattle(
       fragment,
       infamy: gains.infamy.get(id) ?? 0,
       xp: Math.round(xp * share),
+      ...(fight.duel && { duel: { ...fight.duel } }),
+      ...(ambush && { ambush: true }),
       log,
     });
   }
@@ -103,10 +107,4 @@ export function reportBattle(
       foeBranch: mainBranch(foe.troops),
     });
   }
-}
-
-/** Nhánh chiếm từ nửa đạo trở lên, không có thì là quân trộn. */
-function mainBranch(troops: Troops): BranchId | "mixed" {
-  const shares = branchShares(troops);
-  return BRANCHES.find((branch) => shares[branch] >= 0.5) ?? "mixed";
 }

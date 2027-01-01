@@ -258,9 +258,18 @@ export function terrainSpeed(terrain: Terrain, path: readonly (readonly [number,
   return time > 0 ? length / time : 1;
 }
 
+/** Hoàn cảnh của chuyến đi: đang về, đang mang tài nguyên về, đi tiếp viện. */
+export type Trip = { returning?: boolean; laden?: boolean; reinforcing?: boolean };
+
 /** Tốc độ của đạo (ô mỗi giây) chưa tính địa hình; nhân thêm `terrainSpeed` của đường sẽ đi. */
-export function travelSpeed(troops: Troops, modifiers: Modifiers = {}, returning = false): number {
+export function travelSpeed(troops: Troops, modifiers: Modifiers = {}, trip: Trip = {}): number {
+  const shares = branchShares(troops);
   const bonus =
-    branchShares(troops).swift * army.swiftSpeedBonus + (modifiers.marchSpeed ?? 0) + (returning ? (modifiers.returnSpeed ?? 0) : 0);
+    shares.swift * army.swiftSpeedBonus -
+    shares.siege * army.siegeSlow * (1 - Math.min(1, modifiers.siegeHaste ?? 0)) +
+    (modifiers.marchSpeed ?? 0) +
+    (trip.returning ? (modifiers.returnSpeed ?? 0) : 0) +
+    (trip.laden ? (modifiers.ladenSpeed ?? 0) : 0) +
+    (trip.reinforcing ? (modifiers.reinforceSpeed ?? 0) : 0);
   return army.baseSpeed * (1 + bonus);
 }

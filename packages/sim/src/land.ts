@@ -16,7 +16,10 @@ export function terrainOf(seed: number, size: number): Terrain {
   return terrain;
 }
 
-/** Địa hình cùng những ô đã có vật. */
+/**
+ * Địa hình cùng những ô đã có vật. Bẫy không tính là vật: ai bị chặn ở một ô trông như trống thì biết ngay ở đó có bẫy.
+ * Lệnh nào cần tránh bẫy mà người ra lệnh đang thấy thì hỏi `seesTrap`.
+ */
 export class Land {
   readonly terrain: Terrain;
   readonly #occupied = new Set<number>();
@@ -31,6 +34,18 @@ export class Land {
     return isWalkable(this.terrain, x, y);
   }
 
+  groundAt(x: number, y: number): number | undefined {
+    const { size, ground } = this.terrain;
+    return x >= 0 && y >= 0 && x < size && y < size ? ground[y * size + x] : undefined;
+  }
+
+  /** Đặt bẫy hoặc tháp ở ô này được không: đi được, và quanh nó một ô không có gì. */
+  canBuildAt(x: number, y: number): boolean {
+    if (!this.isWalkable(x, y)) return false;
+    for (let cy = y - 1; cy <= y + 1; cy++) for (let cx = x - 1; cx <= x + 1; cx++) if (this.#occupied.has(cellKey(this.terrain, cx, cy))) return false;
+    return true;
+  }
+
   addStronghold(at: Cell): void {
     for (const key of footprint(this.terrain, at, true)) this.#occupied.add(key);
   }
@@ -40,11 +55,11 @@ export class Land {
   }
 
   addObject(object: WorldObject): void {
-    this.#occupied.add(cellKey(this.terrain, object.x, object.y));
+    if (object.kind !== "trap") this.#occupied.add(cellKey(this.terrain, object.x, object.y));
   }
 
   removeObject(object: WorldObject): void {
-    this.#occupied.delete(cellKey(this.terrain, object.x, object.y));
+    if (object.kind !== "trap") this.#occupied.delete(cellKey(this.terrain, object.x, object.y));
   }
 
   /** Dời sơn môn tới đây được không. Chỗ đang ở không tính là vướng. */

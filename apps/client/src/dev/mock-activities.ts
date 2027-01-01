@@ -19,24 +19,30 @@ import {
   guild as guildRules,
   guildDefense,
   HEROES,
+  heroes as heroSpecs,
   scaledGoal,
   scaledReward,
   SECT_HEROES,
+  sects,
   STAGES,
   STANCES,
   TROOPS,
   type HeroId,
   type Objective,
   type Resources,
+  type Modifiers,
   type Reward,
+  type SectId,
   type StanceId,
   type Troops,
 } from "@smtb/config";
-import type { BattleLog, CommandArgs, CommandName, FightResult, GuildView, NoticeCode, PlayerView, RankingRow, ReportView, SideReport, StrongholdView } from "@smtb/protocol";
+import type { CommandArgs, CommandName, FightResult, GuildView, NoticeCode, PlayerView, RankingRow, ReportView, SideReport, StrongholdView } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
+import { simulateBattle } from "../../../../packages/sim/src/combat.ts";
 import { CommandError } from "../net/link.ts";
 import { apply, guild, me, reports, strongholds, worldNow } from "../state/game.ts";
 import { enemyAsSide } from "../ui/activities/odds.ts";
+import { stanceEdge } from "../ui/activities/stance.tsx";
 
 const HOUR = 3_600_000;
 const rnd = Math.random;
@@ -72,7 +78,7 @@ export function seedPlayer(player: PlayerView, stage: Stage, now: number): void 
     player.encounters = [];
     player.campaign = { stars: [], sweeps: 10 };
     player.dungeon = { runs: dungeon.runsPerDay, best: 0, run: null };
-    player.arena = { rank: null, attempts: arena.attemptsPerDay, heroes: [], stances: ["attack", "defend", "break"] };
+    player.arena = { rank: null, attempts: arena.attemptsPerDay, heroes: [], stances: ["attack", "defend", "break"], won: false };
     player.contest = { score: 0 };
     return;
   }
@@ -108,6 +114,8 @@ export function seedGuild(guild: GuildView, others: StrongholdView[], stage: Sta
   guild.roster = others.slice(0, count).map((s, i) => ({
     id: s.id,
     name: i > 0 ? (names[i - 1] ?? s.name) : s.name,
+    sect: s.sect,
+    wounded: [46, 212, 0, 1_340, 78][i % 5]!,
     role: i === 0 ? "leader" : i < 3 ? "deputy" : "member",
     power: stage === "late" ? 1_300_000 - i * 41_500 : s.power,
     online: i % 3 !== 1,
@@ -143,62 +151,80 @@ export function seedGuild(guild: GuildView, others: StrongholdView[], stage: Sta
   if (stage === "late") guild.defense = { wave: 4, nextWaveAt: now + 48_000, points: 21, host: at(1).id };
 }
 
-const side = (name: string, sect: SideReport["sect"], heroes: SideReport["heroes"], troops: Troops, left: number): SideReport => {
-  const initial = countTroops(troops);
-  const dead = Math.round((initial - left) * 0.15);
-  return { name, sect, heroes, troops, initial, left, dead, wounded: initial - left - dead };
-};
-
-/** Trận có lúc giằng co, có lúc ào ạt, để biểu đồ và màn diễn có cái mà xem. */
-export function battleLog(mine: number, theirs: number, myHero: HeroId | null, foeHero: HeroId | null): BattleLog {
-  const seconds = 74;
-  const curve = (end: number, t: number, wobble: number) => Math.max(end, Math.round(1000 - (1000 - end) * (t * 0.7 + t * t * 0.3) - Math.sin(t * 9 + wobble) * 22 * (1 - t) * t * 4));
-  return {
-    points: Array.from({ length: 25 }, (_, i) => [Math.round((seconds * i) / 24), i === 0 ? 1000 : curve(mine, i / 24, 0), i === 0 ? 1000 : curve(theirs, i / 24, 2)] as [number, number, number]),
-    signatures: [
-      ...(myHero ? [{ at: 22, mine: true, hero: myHero }, { at: 51, mine: true, hero: myHero }] : []),
-      ...(foeHero ? [{ at: 36, mine: false, hero: foeHero }] : []),
-    ].sort((a, b) => a.at - b.at),
-  };
+type Battle = Extract<ReportView, { kind: "battle" }>;
+type Setup = Parameters<typeof simulateBattle>[2];
+const force = (name: string, sect: SideReport["sect"], heroes: [HeroId, number][], troops: Troops) => ({ name, sect, troops, heroes: heroes.map(([id, level]) => ({ id, level, techniques: [] })) });
+/** Trận tính bằng đúng công thức giao tranh thật, để chiến báo và màn diễn có số liệu khớp nhau. */
+function clash(mine: ReturnType<typeof force>, foe: ReturnType<typeof force>, setup: Setup = {}): Pick<Battle, "outcome" | "me" | "foe" | "log" | "duel"> {
+  const { won, me: my, foe: their, log } = simulateBattle(mine, foe, setup);
+  const [a, b] = [setup.me?.stance, setup.foe?.stance];
+  return { outcome: won ? "win" : "loss", me: my, foe: their, log, ...(a && b && { duel: { mine: a, theirs: b, result: stanceEdge(a, b) > 0 ? "win" : stanceEdge(a, b) < 0 ? "loss" : "tie" } }) };
 }
+/** Người giỏi nhất của phái có tuyệt kỹ tự tung. */
+const champion = (sect: SectId): HeroId => SECT_HEROES[sect].filter((id) => heroSpecs[id].active).sort((a, b) => heroSpecs[b].rank - heroSpecs[a].rank)[0]!;
 
 const none: Resources = { food: 0, wood: 0, iron: 0, silver: 0 };
 
 export function moreReports(player: PlayerView, others: StrongholdView[], now: number): ReportView[] {
   const foe = others.at(-1)!;
   const mine = { guard1: 520, swift1: 260, ranged1: 180 };
+  const lead = champion(player.sect);
+  const home = { kind: "stronghold" as const, x: player.x, y: player.y, level: player.buildings.main_hall, name: player.name };
+  const host = { kind: "stronghold" as const, x: foe.x, y: foe.y, level: foe.level, name: foe.name };
+  const spoils = { loot: none, fragment: null, infamy: 0, xp: 64 };
   return [
     {
       id: "rb2",
       at: now - 1_200_000,
       read: false,
       kind: "battle",
-      outcome: "loss",
       role: "defend",
-      place: { kind: "stronghold", x: player.x, y: player.y, level: player.buildings.main_hall, name: player.name },
-      me: side(player.name, player.sect, [{ id: "nhat_dau", level: 6 }], mine, 0),
-      foe: side(foe.name, "minh_giao", [{ id: "do_tam_dao", level: 9 }, { id: "quy_tieu_that", level: 7 }], { swift1: 240, ranged1: 980, ranged2: 160 }, 612),
+      place: home,
+      // Sơn môn bị liên quân Ma giáo phá, lại thua cả tỷ võ.
+      ...clash(force(player.name, player.sect, [[lead, 12]], mine), force(foe.name, "minh_giao", [["da_vo_nguyet", 16], ["hong_yen", 11]], { ranged1: 620, ranged2: 420, siege1: 160 }), {
+        me: { home: true, wall: 0.05 * home.level, stance: "attack" },
+        foe: { stance: "defend" },
+      }),
+      ...spoils,
       loot: { food: 3_120, wood: 2_405, iron: 980, silver: 410 },
-      fragment: null,
-      infamy: 0,
       xp: 90,
-      log: battleLog(0, 443, "nhat_dau", "do_tam_dao"),
+    },
+    {
+      id: "rb4",
+      at: now - 1_800_000,
+      read: false,
+      kind: "battle",
+      role: "attack",
+      place: host,
+      ...clash(force(player.name, player.sect, [[lead, 18], ["hoa_tam_nuong", 12]], { guard2: 520, swift2: 480, ranged1: 260, siege2: 240 }), force(foe.name, "thieu_lam", [["vien_dung", 14]], { guard1: 540, guard2: 180, ranged1: 120 }), {
+        me: { stance: "break" },
+        foe: { home: true, wall: 0.05 * host.level, stance: "defend" },
+      }),
+      ...spoils,
+      loot: { food: 8_400, wood: 6_120, iron: 2_240, silver: 905 },
+      fragment: "moc_con_phap",
+      infamy: 4,
+    },
+    {
+      id: "rb5",
+      at: now - 2_100_000,
+      read: true,
+      kind: "battle",
+      role: "defend",
+      place: { kind: "army", x: player.x + 9, y: player.y - 7, name: foe.name },
+      ambush: true,
+      ...clash(force(player.name, player.sect, [[lead, 12]], mine), force(foe.name, "duong_mon", [["duong_vo_anh", 15]], { ranged2: 520, swift1: 240 }), { me: { stance: "defend" }, foe: { ambush: true, stance: "break" } }),
+      ...spoils,
     },
     {
       id: "rb3",
       at: now - 2_400_000,
       read: false,
       kind: "battle",
-      outcome: "win",
       role: "attack",
       place: { kind: "bandit", x: player.x + 4, y: player.y - 2, level: 3 },
-      me: side(player.name, player.sect, [{ id: "giac_hai", level: 8 }], { guard1: 300, swift1: 200 }, 431),
-      foe: side("", null, [], { ranged1: 320 }, 0),
-      loot: none,
-      fragment: null,
-      infamy: 0,
-      xp: 64,
-      log: battleLog(862, 0, "giac_hai", null),
+      ...clash(force(player.name, player.sect, [[lead, 8]], { guard1: 300, swift1: 200 }), force("", null, [], { ranged1: 320 }), { foe: { bandit: true } }),
+      ...spoils,
     },
     {
       id: "rs1",
@@ -211,6 +237,7 @@ export function moreReports(player: PlayerView, others: StrongholdView[], now: n
       heroes: [{ id: SECT_HEROES[foe.sect][0], level: 7 }],
       res: { food: 12_400, wood: 9_800, iron: 3_100, silver: 820 },
       wall: 5,
+      stance: sects[foe.sect].stance,
       reinforcements: 240,
       learned: ["doat_menh_trao"],
     },
@@ -269,19 +296,12 @@ function pay(reward: Reward): { reward: Reward } {
   return { reward };
 }
 
-function fight(name: string, heroes: HeroId[], troops: Troops, foe: SideReport, won: boolean, left: number, reward: Reward): FightResult {
+function fight(name: string, lineup: HeroId[], troops: Troops, foe: ReturnType<typeof force>, reward: Reward, extra: Modifiers = {}): FightResult {
   const player = me.value!;
-  const leaders = heroes.map((id) => ({ id, level: player.heroes.find((h) => h.id === id)?.level ?? 1 }));
-  const mine = side(name, player.sect, leaders, troops, Math.round(countTroops(troops) * left));
-  const foeLeft = won ? 0 : Math.round(foe.initial * 0.35);
-  return {
-    won,
-    stars: won ? (left > 0.6 ? 3 : left > 0.4 ? 2 : 1) : 0,
-    me: mine,
-    foe: { ...foe, left: foeLeft, dead: 0, wounded: foe.initial - foeLeft },
-    log: battleLog(Math.round(left * 1000), won ? 0 : 350, heroes[0] ?? null, foe.heroes[0]?.id ?? null),
-    reward,
-  };
+  const mine = force(name, player.sect, lineup.map((id) => [id, player.heroes.find((h) => h.id === id)?.level ?? 1]), troops);
+  const { won, me: my, foe: their, log } = simulateBattle(mine, { ...foe, extra });
+  const left = my.left / Math.max(1, my.initial);
+  return { won, stars: won ? (left > 0.6 ? 3 : left > 0.4 ? 2 : 1) : 0, me: my, foe: their, log, reward };
 }
 
 function ranks(board: string): { rows: RankingRow[]; me: RankingRow | null } {
@@ -383,20 +403,16 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
       const won = rounds.filter((r) => r.won).length >= 2;
       const rankBefore = player.arena.rank;
       const rankAfter = won ? Math.max(1, (rankBefore ?? 40) - 4) : rankBefore;
-      apply({ t: "me", d: { arena: { rank: rankAfter, attempts: player.arena.attempts - 1, heroes, stances } } });
+      apply({ t: "me", d: { arena: { rank: rankAfter, attempts: player.arena.attempts - 1, heroes, stances, won: player.arena.won || won } } });
       advance("arena");
       return { value: { won, rounds, rankBefore, rankAfter, ...pay(won ? { res: { silver: 260 }, items: { xp_small: 1 } } : { res: { silver: 90 } }) } };
     }
     case "campaign.fight": {
       const { stage, heroes, troops } = a<"campaign.fight">();
       const def = STAGES[stage]!;
-      const mine = countTroops(troops);
-      const enemy = enemyAsSide(def.enemy);
-      const foe = countTroops(enemy.troops);
-      const won = mine > foe * 0.6;
-      const left = won ? Math.min(0.93, Math.max(0.08, 1 - (foe / mine) * 0.55)) : 0;
       const before = player.campaign.stars[stage] ?? 0;
-      const result = fight(player.name, heroes, troops, side("", null, def.enemy.hero ? [{ id: def.enemy.hero, level: def.enemy.heroLevel }] : [], enemy.troops, 0), won, left, {});
+      const { enemy } = def;
+      const result = fight(player.name, heroes, troops, force("", enemy.hero ? heroSpecs[enemy.hero].sect : null, enemy.hero ? [[enemy.hero, enemy.heroLevel]] : [], enemyAsSide(enemy).troops), {}, enemyAsSide(enemy).extra);
       if (result.stars > before) {
         const stars = [...player.campaign.stars];
         stars[stage] = result.stars;
@@ -419,12 +435,14 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
     case "dungeon.fight": {
       const { run, best } = player.dungeon;
       if (!run) throw new CommandError("nothing_to_do");
-      const won = run.floor < 9 || rnd() < 0.5;
-      const foe = side("", null, [], { guard1: 90 * run.floor, swift1: 60 * run.floor, ranged1: 50 * run.floor }, 0);
-      const result = fight(player.name, run.heroes, run.troops, foe, won, won ? 0.9 : 0, {});
+      const tier = run.floor > 6 ? 2 : 1;
+      const foe = force("", null, run.floor % 3 ? [] : [[pick(HEROES.filter((h) => heroSpecs[h].active)), 4 * run.floor]], { [`guard${tier}`]: 60 * run.floor, [`ranged${tier}`]: 40 * run.floor, [`siege${tier}`]: 20 * run.floor });
+      const result = fight(player.name, run.heroes, run.troops, foe, {});
+      const { won } = result;
+      const left = result.me.left / Math.max(1, result.me.initial);
       if (won) advance("dungeon_floor");
       if (won && run.floor < dungeon.floors) {
-        const troops = Object.fromEntries(TROOPS.flatMap((t) => (run.troops[t] ? [[t, Math.round(run.troops[t] * 0.9)]] : []))) as Troops;
+        const troops = Object.fromEntries(TROOPS.flatMap((t) => (run.troops[t] ? [[t, Math.round(run.troops[t] * left)]] : []))) as Troops;
         const offers = [...BOONS].sort(() => rnd() - 0.5).slice(0, 3).map((b) => b.id);
         apply({ t: "me", d: { dungeon: { ...player.dungeon, best: Math.max(best, run.floor), run: { ...run, troops, floor: run.floor + 1, offers } } } });
       } else {
@@ -478,7 +496,7 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
     case "guild.create":
     case "guild.join": {
       const made = name === "guild.create" ? a<"guild.create">() : { name: "Hắc Kỳ Chúng", tag: "HKC" };
-      const roster: GuildView["roster"] = [{ id: player.id, name: player.name, role: name === "guild.create" ? "leader" : "member", power: player.power, online: true }];
+      const roster: GuildView["roster"] = [{ id: player.id, name: player.name, sect: player.sect, wounded: countTroops(player.wounded), role: name === "guild.create" ? "leader" : "member", power: player.power, online: true }];
       apply({ t: "guild", d: { id: "g9", ...made, members: 1, power: player.power, leader: player.name, roster, helps: [], rallies: [], reinforcements: [], defense: null, defenseReadyAt: 0 } });
       apply({ t: "me", d: { guildId: "g9" } });
       return { value: null };

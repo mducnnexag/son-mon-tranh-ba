@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { SECT_HEROES, SECTS, type SectId } from "@smtb/config";
-import { heroes, sects } from "@smtb/text";
+import type { SectId } from "@smtb/config";
+import { sects } from "@smtb/text";
 import { inviteRequired, signIn, signUp } from "../../client.ts";
 import { text } from "../../i18n.ts";
 import { SessionError } from "../../net/session.ts";
 import { previewSect } from "../../render/index.ts";
 import { me, status } from "../../state/game.ts";
-import { Button, Crest, HeroPortrait, Icon } from "../kit/index.tsx";
-import { playSound } from "../sound.ts";
+import { Button, Crest, Icon } from "../kit/index.tsx";
+import { SectPicker } from "./SectPicker.tsx";
 import "./welcome.css";
 
 const words = {
-  sect: "Chọn môn phái",
-  first: "Người đầu tiên theo bạn",
   name: "Danh hiệu",
   nameHint: "2 tới 16 chữ. Cả giang hồ sẽ gọi bạn bằng tên này.",
   namePlaceholder: "Ví dụ: Vân Du Khách",
@@ -67,58 +65,6 @@ function Field(props: { id: string; label: string; hint?: string; error?: string
         {error ?? hint}
       </small>
     </label>
-  );
-}
-
-function SectPicker({ value, onChange }: { value: SectId; onChange: (s: SectId) => void }) {
-  const info = sects[value];
-  const first = SECT_HEROES[value][0];
-  const hero = heroes[first];
-  const list = useRef<HTMLDivElement>(null);
-  const move = (e: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const next = SECTS[(SECTS.indexOf(value) + step + SECTS.length) % SECTS.length]!;
-    onChange(next);
-    list.current?.querySelector<HTMLElement>(`[data-testid="sect-${next}"]`)?.focus();
-  };
-  return (
-    <section class="w-sects">
-      <div ref={list} class="w-tabs" role="radiogroup" aria-label={words.sect} onKeyDown={move}>
-        {SECTS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={s === value}
-            tabIndex={s === value ? 0 : -1}
-            onClick={() => {
-              playSound("tap");
-              onChange(s);
-            }}
-            data-testid={`sect-${s}`}
-          >
-            <Crest sect={s} size={52} />
-            <span>{sects[s].name}</span>
-          </button>
-        ))}
-      </div>
-      <div class="w-sect" key={value} aria-live="polite">
-        <blockquote>{info.motto}</blockquote>
-        <p>
-          {info.style} {info.trait}
-        </p>
-        <div class="w-first">
-          <HeroPortrait hero={first} size={60} />
-          <p>
-            <small>{words.first}</small>
-            <b>{hero.name}</b>
-            <span>{hero.about}</span>
-          </p>
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -180,7 +126,7 @@ export function Welcome() {
   };
 
   return (
-    <main class="welcome" data-sect={sect}>
+    <main class="welcome" data-step={step}>
       <header>
         <h1>{text.title}</h1>
         <p>{text.tagline}</p>

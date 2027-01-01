@@ -1,4 +1,4 @@
-import { encounter, ENCOUNTERS, TROOPS } from "@smtb/config";
+import { encounter, ENCOUNTERS, SECTS, TROOPS } from "@smtb/config";
 import { expect, test } from "vitest";
 import { join, jump, refuse, run, world } from "./helper.ts";
 
@@ -102,6 +102,21 @@ test("chuyện theo ác danh chỉ tới đúng người, và đi hết mới l�
   expect(bad).toContain("e_hunter");
   expect(bad).not.toContain("e_festival");
   expect(bad).toContain("e_cart");
+});
+
+test("chuyện trong nhà chỉ tới khi người ấy đã về, phái nào cũng có ít nhất một chuyện của mình", () => {
+  for (const sect of SECTS) {
+    const game = world();
+    const player = join(game, "p1", { main_hall: 9 }, sect);
+    const ids = new Set<string>();
+    for (let i = 0; i < 2_000; i++) {
+      player.act.encounters.today = 0;
+      game.emit({ type: "scout", player: player.id });
+      for (const entry of player.act.encounters.pending.splice(0)) ids.add(entry.id);
+    }
+    for (const { id, heroes } of ENCOUNTERS) if (heroes) expect(ids.has(id), `${sect} ${id}`).toBe(heroes.some((hero) => player.heroes[hero]));
+    expect(ENCOUNTERS.some(({ id, heroes }) => heroes && ids.has(id)), sect).toBe(true);
+  }
 });
 
 test("kỳ ngộ đang chờ không mất khi sang ngày", () => {

@@ -41,6 +41,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   }),
   heal_done: (p) => ({ text: text.healDone(num(p, "count")), icon: "wounded", tone: "good", sound: "build_done" }),
   hero_joined: (p) => ({ text: `${text.heroJoined(named(heroes, str(p, "hero")) ?? "Một hiệp khách")}.`, icon: "hero", tone: "good", sound: "fanfare" }),
+  hero_recruited: (p) => ({ text: `${text.heroRecruited(named(heroes, str(p, "hero")) ?? "Một hiệp khách")}.`, icon: "hero", tone: "good", sound: "fanfare" }),
   hero_level: (p) => ({ text: text.heroLevel(named(heroes, str(p, "hero")) ?? "Hiệp khách", num(p, "level")), icon: "star", tone: "good", sound: "reward" }),
   fragment_gained: (p) => {
     const name = named(techniques, str(p, "technique"));
@@ -78,6 +79,14 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   defense_wave: (p) => ({ text: num(p, "wave") === 0 ? text.defenseStarted(str(p, "host") ?? text.someone) : text.defenseWave(num(p, "wave")), icon: "shield", tone: "bad", sound: "march" }),
   defense_end: (p) => ({ text: text.defenseEnd(num(p, "waves"), num(p, "points")), icon: "shield", tone: "good", sound: "win" }),
   shield_lost: () => ({ text: text.shieldLost, icon: "shield", tone: "bad", sound: "chat" }),
+  ambushed: (p) => ({ text: text.ambushed(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  ambush_sprung: (p) => ({ text: text.ambushSprung(str(p, "victim", "name") ?? text.foe), icon: "attack", tone: "good", sound: "clash" }),
+  trap_hit: (p) => ({ text: text.trapHit(who(p), num(p, "lost", "count")), icon: "warning", tone: "bad", sound: "alert" }),
+  trap_sprung: (p) => ({ text: text.trapSprung(str(p, "victim", "name") ?? text.someone, num(p, "lost", "count")), icon: "check", tone: "good", sound: "reward" }),
+  trap_lost: (p) => ({ text: text.trapLost(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  tower_attacked: (p) => ({ text: text.towerAttacked(who(p)), icon: "warning", tone: "bad", sound: "alert" }),
+  tower_down: (p) => ({ text: text.towerDown(str(p, "by", "name")), icon: "gate", tone: "bad", sound: "loss" }),
+  aided: (p) => ({ text: text.aided(who(p), num(p, "count")), icon: "wounded", tone: "good", sound: "reward" }),
   army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "build_done" }),
   army_lost: (p) => ({ text: p?.boss ? text.armyStunned : text.armyLost, icon: "wounded", tone: "bad", sound: "loss" }),
   target_gone: () => ({ text: text.targetGone, icon: "info", tone: "info", sound: "chat" }),

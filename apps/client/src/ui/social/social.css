@@ -499,6 +499,73 @@
   font-weight: 600;
   text-align: right;
 }
+.b-opening,
+.b-answer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-opening {
+  border-left: 7px solid var(--line);
+}
+.b-opening[data-result="win"] {
+  border-left-color: var(--dong);
+}
+.b-opening[data-result="loss"] {
+  border-left-color: var(--son);
+}
+.b-opening-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.b-opening-row > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.b-opening-row > div > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.25;
+}
+.b-opening-row [data-won] .portrait {
+  outline: 3px solid var(--hoe);
+}
+.b-surprise {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  font-weight: 600;
+  color: var(--paper);
+  background: var(--son-dark);
+  border-radius: 3px;
+}
+.b-surprise[data-mine] {
+  background: var(--dong-dark);
+}
+.b-foe-trait {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.b-foe-trait .crest {
+  flex: none;
+}
+.b-heal {
+  display: grid;
+  gap: 8px;
+}
+.b-heal-go {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
 .b-why {
   display: grid;
   gap: 10px;

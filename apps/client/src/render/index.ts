@@ -15,6 +15,8 @@ import { Stage } from "./stage.ts";
 export const previewSect = signal<SectId | null>(null);
 
 const WIPE_MS = 260;
+/** Vào sơn môn chừng này rồi mới chuẩn bị bản đồ, để không giành máy với lúc trang vừa mở. */
+const WARM_AFTER_MS = 1_500;
 type Name = "intro" | "home" | "map";
 
 /** Gắn cảnh 3D vào canvas. Cảnh tự đọc trạng thái trong `state/`. */
@@ -44,11 +46,13 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
   let map: MapView | null = null;
   let home: HomeView | null = null;
   let intro: HomeView | null = null;
+  const buildMap = (): MapView => {
+    const info = world.peek()!;
+    return (map ??= new MapView(canvas, labels, generateTerrain(info.seed, info.mapSize)));
+  };
   const open = (name: Name): void => {
     if (name === "map") {
-      const info = world.peek()!;
-      map ??= new MapView(canvas, labels, generateTerrain(info.seed, info.mapSize));
-      stage.show(map);
+      stage.show(buildMap());
     } else if (name === "home") {
       home ??= new HomeView(canvas, labels, "play");
       stage.show(home);
@@ -64,11 +68,16 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
   let shown: Name | null = null;
   let wanted: Name = "intro";
   let wiping = false;
+  const warmMap = (): void => {
+    if (map || !world.peek()) return;
+    stage.warm(buildMap()).catch((error: unknown) => console.error(error));
+  };
   const unveil = (): void => {
     loadMs ||= Math.round(performance.now());
     mist.classList.remove("on");
     wiping = false;
     follow();
+    if (shown === "home" && !map) setTimeout(warmMap, WARM_AFTER_MS);
   };
   /** Đổi cảnh sau một màn sương giấy: phủ kín, đổi, rồi tan ra. */
   const follow = (): void => {

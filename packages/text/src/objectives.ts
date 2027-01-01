@@ -19,6 +19,8 @@ export function describeObjective(objective: Objective, goal: number): string {
       return `Tham ngộ ${n} võ công của phái khác`;
     case "hero_level":
       return `Có một hiệp khách cấp ${n}`;
+    case "heroes":
+      return `Có ${n} hiệp khách trong sơn môn`;
     case "guild":
       return "Vào một bang hội, hoặc tự lập bang";
     case "campaign":
@@ -59,5 +61,13 @@ export function describeObjective(objective: Objective, goal: number): string {
       return `Phân xử ${n} kỳ ngộ`;
     case "boss":
       return `Góp sức đánh ma đầu ${n} lần`;
+    case "recruit":
+      return `Mời ${n} hiệp khách phái khác về sơn môn`;
+    case "duel":
+      return `Thắng ${n} lần tỷ võ đầu trận`;
+    case "ambush":
+      return `Đánh úp ${n} đạo quân địch`;
+    case "trap":
+      return `Đặt ${n} cái bẫy trên bản đồ`;
   }
 }

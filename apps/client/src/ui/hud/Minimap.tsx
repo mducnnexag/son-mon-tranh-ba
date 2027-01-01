@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "preact/hooks";
 import { Ground, type Terrain } from "@smtb/sim/shared";
-import { activity, me, strongholds, strongholdsRev, world } from "../../state/game.ts";
+import { activity, armies, armiesRev, me, objects, objectsRev, strongholds, strongholdsRev, world } from "../../state/game.ts";
 import { cameraAt, cameraTo, panel, selection } from "../../state/ui.ts";
 import { Icon } from "../kit/index.tsx";
-import { getTerrain, myArmies, placeOf, relationOf, type Relation } from "../land.ts";
+import { armyRelation, getTerrain, myArmies, placeOf, relationOf, type Relation } from "../land.ts";
 import { playSound } from "../sound.ts";
 
 const words = { map: "Bản đồ nhỏ. Chạm để tới chỗ đó.", home: "Về chỗ sơn môn của mình", find: "Tìm", findHint: "Tìm đối thủ vừa sức" };
@@ -47,6 +47,53 @@ function mark(context: CanvasRenderingContext2D, relation: Relation, x: number, 
   context.stroke();
 }
 
+type Hide = { kind: "trap" | "tower" | "ambush"; x: number; y: number; relation: Relation };
+/** Bẫy, tháp, quân nấp của mình và của bang. Của mình thì biết hết, của bang thì chỉ những cái máy chủ đã cho thấy. */
+function hideouts(): Hide[] {
+  const list = new Map<string, Hide>();
+  for (const { id, kind, x, y } of me.value?.structures ?? []) list.set(id, { kind, x, y, relation: "mine" });
+  for (const o of objects.values()) {
+    if (o.kind === "trap" || o.kind === "tower") list.set(o.id, { kind: o.kind, x: o.x, y: o.y, relation: relationOf({ id: o.owner, guild: o.guild, npc: false }) });
+  }
+  for (const army of armies.values()) {
+    const at = army.state === "ambush" && placeOf({ kind: "army", id: army.id });
+    if (at) list.set(army.id, { kind: "ambush", ...at, relation: armyRelation(army) });
+  }
+  return [...list.values()].filter((h) => h.relation === "mine" || h.relation === "ally");
+}
+
+/** Bẫy là dấu chéo, tháp là hình nhọn, quân nấp là chiếc lá. Viền giấy để nổi trên rừng. */
+function markHide(context: CanvasRenderingContext2D, kind: Hide["kind"], x: number, y: number, fill: string, edge: string): void {
+  context.beginPath();
+  if (kind === "trap") {
+    context.moveTo(x - 7, y - 7);
+    context.lineTo(x + 7, y + 7);
+    context.moveTo(x + 7, y - 7);
+    context.lineTo(x - 7, y + 7);
+    for (const [style, width] of [[edge, 10], [fill, 5]] as const) {
+      context.strokeStyle = style;
+      context.lineWidth = width;
+      context.stroke();
+    }
+    return;
+  }
+  if (kind === "tower") {
+    context.moveTo(x, y - 12);
+    context.lineTo(x + 10, y + 8);
+    context.lineTo(x - 10, y + 8);
+  } else {
+    context.moveTo(x - 10, y + 10);
+    context.quadraticCurveTo(x - 10, y - 10, x + 11, y - 11);
+    context.quadraticCurveTo(x + 10, y + 10, x - 10, y + 10);
+  }
+  context.closePath();
+  context.strokeStyle = edge;
+  context.lineWidth = 5;
+  context.stroke();
+  context.fillStyle = fill;
+  context.fill();
+}
+
 export function Minimap() {
   const info = world.value;
   const land = useRef<HTMLCanvasElement>(null);
@@ -60,7 +107,7 @@ export function Minimap() {
   const view = cameraAt.value;
   const own = myArmies();
   const boss = activity.value?.boss;
-  void strongholdsRev.value;
+  void [strongholdsRev.value, objectsRev.value, armiesRev.value];
   useEffect(() => {
     const context = marks.current?.getContext("2d");
     if (!context || !info) return;
@@ -72,11 +119,14 @@ export function Minimap() {
     // Vẽ người của mình sau cùng để không bị che.
     const list = [...strongholds.values()].map((s) => ({ s, relation: relationOf(s) }));
     for (const layer of ["npc", "foe", "ally", "mine"] as const) {
+      // Bẫy và tháp hay nằm sát nhà: vẽ trước để không che mất nhà mình.
+      if (layer === "mine") for (const { kind, x, y, relation } of hideouts()) markHide(context, kind, x * k, y * k, fills[relation], paper);
       for (const { s, relation } of list) if (relation === layer) mark(context, relation, s.x * k, s.y * k, fills[relation], relation === "mine" ? paper : ink);
     }
     context.strokeStyle = fills.mine;
     context.lineWidth = 4;
     for (const army of own) {
+      if (army.state === "ambush") continue;
       const at = placeOf({ kind: "army", id: army.id });
       if (!at) continue;
       context.beginPath();

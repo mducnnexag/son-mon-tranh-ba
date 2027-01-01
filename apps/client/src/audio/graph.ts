@@ -1,10 +1,12 @@
 /** Đồ thị âm thanh: nối mẫu tổng hợp vào loa. Chạy được với cả `OfflineAudioContext` để đo. */
-import { renderEffect, type SoundName } from "./effects.ts";
+import { isBattle, renderEffect, type SoundName } from "./effects.ts";
 import { compose, type MusicMode, type Note } from "./music.ts";
 import { drum, MONOCHORD, pitch, pluck, strike, valley, WOOD, type Signal } from "./synth.ts";
 
-/** Số hiệu ứng vang cùng lúc, và khoảng cách tối thiểu giữa hai lần cùng một hiệu ứng (giây). */
-const MAX_EFFECTS = 8;
+/** Số hiệu ứng vang cùng lúc, trong đó tiếng giao chiến chỉ được chiếm một phần để tiếng của giao diện luôn còn chỗ. */
+const MAX_EFFECTS = 10;
+const MAX_BATTLE = 7;
+/** Khoảng cách tối thiểu giữa hai lần cùng một hiệu ứng (giây). */
 const MIN_GAP = 0.05;
 const MUSIC_LEVEL = 0.55;
 /** Trần của loa: tiếng vượt `KNEE` bị nén mềm, không bao giờ quá `CEILING`. */
@@ -74,14 +76,20 @@ export function createGraph(context: BaseAudioContext) {
     prepare: (name: SoundName): void => void effectSample(name),
 
     /** Phát một hiệu ứng. Trả về `false` nếu đang quá nhiều tiếng hoặc vừa phát tiếng này xong. */
-    effect(name: SoundName, at = context.currentTime): boolean {
-      if (active.size >= MAX_EFFECTS || at - (lastPlayed.get(name) ?? -1) < MIN_GAP) return false;
+    effect(name: SoundName, at = context.currentTime, volume = 1): boolean {
+      if (active.size >= (isBattle(name) ? MAX_BATTLE : MAX_EFFECTS) || at - (lastPlayed.get(name) ?? -1) < MIN_GAP) return false;
       lastPlayed.set(name, at);
       const source = context.createBufferSource();
       source.buffer = effectSample(name);
-      source.connect(effects);
+      // Xê dịch cao độ một chút để nhịp đánh lặp lại không nghe như máy.
+      if (isBattle(name)) source.playbackRate.value = 0.95 + Math.random() * 0.1;
+      const level = volume === 1 ? null : gain(volume, effects);
+      source.connect(level ?? effects);
       active.add(source);
-      source.onended = () => active.delete(source);
+      source.onended = () => {
+        active.delete(source);
+        level?.disconnect();
+      };
       source.start(at);
       return true;
     },

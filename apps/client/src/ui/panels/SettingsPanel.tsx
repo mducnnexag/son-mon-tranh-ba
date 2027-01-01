@@ -13,6 +13,8 @@ const words = {
   quality: "Hình ảnh",
   qualityHint: "Máy nóng hoặc giật thì chọn Nhẹ",
   qualities: { auto: "Tự chọn", low: "Nhẹ", high: "Đẹp" },
+  calm: "Giảm chuyển động",
+  calmHint: "Bớt rung, chớp sáng và hình bay lượn",
   fullscreen: "Toàn màn hình",
   fullscreenHint: "Nhìn được nhiều giang hồ hơn",
   on: "Bật",
@@ -72,7 +74,7 @@ function Fullscreen() {
 }
 
 export function SettingsPanel() {
-  const { sound, quality } = settings.value;
+  const { sound, quality, calm } = settings.value;
   const set = (change: Partial<typeof settings.value>) => (settings.value = { ...settings.value, ...change });
   const { saved } = recovery.value;
   return (
@@ -89,6 +91,9 @@ export function SettingsPanel() {
               </button>
             ))}
           </div>
+        </Row>
+        <Row icon="incense" tone="var(--cham)" title={words.calm} hint={words.calmHint}>
+          <Switch on={calm} label={words.calm} onChange={(on) => set({ calm: on })} testid="calm" />
         </Row>
         <Fullscreen />
         <Row icon="key" tone={saved ? "var(--dong)" : "var(--son)"} title={words.recovery} hint={saved ? words.saved : words.unsaved}>

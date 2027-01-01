@@ -1,4 +1,4 @@
-import type { BranchId, BuildingId, HeroId, ResourceId, Resources, TechniqueId } from "../ids.ts";
+import type { BranchId, BuildingId, HeroId, ResourceId, Resources, SectId, TechniqueId } from "../ids.ts";
 import type { ItemId } from "../items.ts";
 import type { Modifiers } from "../heroes.ts";
 
@@ -24,6 +24,8 @@ export type Objective =
   | { kind: "reach"; what: "techniques"; count: number }
   | { kind: "reach"; what: "foreign_techniques"; count: number }
   | { kind: "reach"; what: "hero_level"; level: number }
+  /** Số hiệp khách đang có, cả người trong phái lẫn người mời về. */
+  | { kind: "reach"; what: "heroes"; count: number }
   | { kind: "reach"; what: "guild" }
   | { kind: "reach"; what: "campaign"; stage: number }
   | { kind: "reach"; what: "tracking" }
@@ -43,7 +45,15 @@ export type Objective =
   | { kind: "count"; what: "dungeon_floor"; count: number }
   | { kind: "count"; what: "escort"; count: number }
   | { kind: "count"; what: "encounter"; count: number }
-  | { kind: "count"; what: "boss"; count: number };
+  | { kind: "count"; what: "boss"; count: number }
+  /** Mời hiệp khách phái khác ở Khách Điếm. */
+  | { kind: "count"; what: "recruit"; count: number }
+  /** Thắng tỷ võ đầu trận. */
+  | { kind: "count"; what: "duel"; count: number }
+  /** Đánh úp được địch: chỉ Đường Môn làm được. */
+  | { kind: "count"; what: "ambush"; count: number }
+  /** Đặt bẫy: chỉ Mặc Gia, hoặc người có hiệp khách cho đặt thêm bẫy. */
+  | { kind: "count"; what: "trap"; count: number };
 
 export type QuestDef = { id: string; objective: Objective; reward: Reward };
 
@@ -59,6 +69,8 @@ export type DailyDef = {
   minMainHall: number;
   /** Chỉ xuất hiện khi bang có từ hai người trở lên. */
   guild?: boolean;
+  /** Chỉ giao cho người của phái này. */
+  sect?: SectId;
   reward: Reward;
 };
 
@@ -71,6 +83,8 @@ export type BountyDef = {
   scale: number;
   hours: number;
   minMainHall: number;
+  /** Chỉ dán cho người của phái này. */
+  sect?: SectId;
   reward: Reward;
 };
 
@@ -80,6 +94,8 @@ export type EncounterDef = {
   minMainHall: number;
   /** Chỉ gặp khi ác danh nằm trong khoảng này. */
   infamy?: [number, number];
+  /** Chỉ gặp khi trong nhà có ít nhất một người trong số này. */
+  heroes?: HeroId[];
   choices: {
     id: string;
     /** Tốn trước khi chọn. Không đủ thì không chọn được. */

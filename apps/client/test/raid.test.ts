@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { odds, raidOutlook } from "../src/ui/logic/raid.ts";
+import { odds, raidMood, raidOutlook } from "../src/ui/logic/raid.ts";
 
 const mine = { level: 6, power: 1_000, sect: "thieu_lam" } as const;
 const theirs = { npc: false, level: 6, power: 1_000, wanted: false };
@@ -38,4 +38,12 @@ test("mình chưa có lực chiến thì không chia cho 0", () => {
 
 test("so sức", () => {
   expect([odds(1_300, 1_000), odds(1_000, 1_000), odds(800, 1_000)]).toEqual(["easy", "even", "hard"]);
+});
+
+test("môn phái máy thấp cấp mà mạnh hơn mình thì phải báo mạnh hơn", () => {
+  const npc = { npc: true, power: 3_700 };
+  expect(raidMood("weak", { power: 2_600 }, npc)).toBe("strong");
+  expect(raidMood("weak", { power: 3_700 }, npc)).toBe("lower");
+  expect(raidMood("bully", { power: 9_000 }, npc)).toBe("lowest");
+  expect(raidMood("weak", { power: 9_000 }, { ...npc, npc: false })).toBe("weak");
 });

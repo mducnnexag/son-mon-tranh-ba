@@ -1,16 +1,14 @@
 /** Ngọn núi ba thềm làm nền cảnh sơn môn, và chỗ đặt tám công trình trên đó. */
 import type { BuildingId, SectId } from "@smtb/config";
 import { brazier, rampart } from "./architecture.ts";
-import { guardian, sectTree } from "./buildings.ts";
-import { crag, outline, pine, rock, terrace, type PeakTone } from "./nature.ts";
-import { C, styles } from "./palette.ts";
+import { guardian } from "./buildings/common.ts";
+import { backdrop, extras, lands, LEVEL, tree, type Land } from "./mountain/scenery.ts";
+import { outline, rock, terrace } from "./nature.ts";
+import { styles } from "./palette.ts";
 import type { P, P2, Paint, Sculpt } from "./sculpt.ts";
 
-/** Độ cao mặt ba thềm: chân núi, lưng núi, đỉnh núi. */
-const LEVEL = { foot: 0.7, waist: 3.1, summit: 5.8 } as const;
-
 /**
- * Vị trí đặt công trình, dùng chung cho ba phái. Nhìn từ +z chếch xuống trong khung dọc:
+ * Vị trí đặt công trình, dùng chung cho mọi phái. Nhìn từ +z chếch xuống trong khung dọc:
  * cổng ở chân núi, ruộng và rừng trúc hai bên, hang mỏ tựa vách, lưng núi luyện quân, đỉnh núi là điện và tháp.
  */
 export const strongholdSlots: Record<BuildingId, { x: number; y: number; z: number; rotation: number }> = {
@@ -22,41 +20,6 @@ export const strongholdSlots: Record<BuildingId, { x: number; y: number; z: numb
   clinic: { x: 3.3, y: LEVEL.waist, z: -3.3, rotation: -0.16 },
   main_hall: { x: -1.15, y: LEVEL.summit, z: -8.5, rotation: 0.04 },
   library: { x: 3.35, y: LEVEL.summit, z: -8.3, rotation: -0.14 },
-};
-
-type Land = { tone: PeakTone; cliff: Paint; cliffHigh: Paint; grass: [Paint, Paint, Paint]; lip: Paint; path: Paint; stream: Paint; foam: Paint };
-
-const lands: Record<SectId, Land> = {
-  thieu_lam: {
-    tone: { low: "#7f8a4c", high: "#b09a72", cap: "#ead9ad" },
-    cliff: "#b79a6e",
-    cliffHigh: "#c4a877",
-    grass: ["#a3a457", "#aeab5f", "#b9b168"],
-    lip: "#8a9148",
-    path: "#dccba0",
-    stream: "#7fa9a6",
-    foam: "#dfe9dc",
-  },
-  hoa_son: {
-    tone: { low: "#66805f", high: "#9aa6a8", cap: "#f2efe4" },
-    cliff: "#95a0a2",
-    cliffHigh: "#a9b3b3",
-    grass: ["#86a070", "#8ea67a", "#9db08a"],
-    lip: "#68895f",
-    path: "#d8d6c6",
-    stream: "#7ea6bb",
-    foam: "#eef4f3",
-  },
-  minh_giao: {
-    tone: { low: "#4f4843", high: "#695a54", cap: "#9b4a36" },
-    cliff: "#5d504b",
-    cliffHigh: "#6d5d56",
-    grass: ["#857a58", "#7d7056", "#776858"],
-    lip: "#6a6044",
-    path: "#a8978a",
-    stream: "!#e8662a",
-    foam: "!#ffc24d",
-  },
 };
 
 /** Lối đi lát đá: dải nối các điểm, nhô khỏi mặt thềm một chút. */
@@ -127,11 +90,7 @@ export function mountain(b: Sculpt, sect: SectId): void {
   ];
   terrace(b, summit, LEVEL.waist - 0.05, LEVEL.summit, { ...common, cliff: land.cliffHigh, spread: 0.6, top: land.grass[2], bands: 3 });
 
-  // Núi sau lưng làm phông, hai ngọn cao kẹp Chính Điện.
-  const backs: readonly (readonly [number, number, number, number, number])[] = [
-    [-4.6, -12.4, 2.5, 11.2, 6], [-1.2, -14, 2.8, 9.4, 6], [3.2, -13.6, 2.9, 12.6, 6], [5.9, -11.2, 1.7, 7.6, 5], [-6.5, -9.4, 1.5, 6.6, 5], [6.6, -7, 1.1, 4.6, 4], [-6.6, -4.4, 1.0, 4.2, 4],
-  ];
-  for (const [x, z, r, h, folds] of backs) crag(b, r, h, folds, land.tone, { x, z });
+  backdrop(b, sect);
 
   // Lối đi và bậc đá.
   path(b, [[0, 7.5], [0, 5.2], [-0.25, 3.6], [0, 2.5]], 1.15, LEVEL.foot, land.path);
@@ -176,8 +135,7 @@ export function mountain(b: Sculpt, sect: SectId): void {
   ];
   grove.forEach(([x, y, z, scale], i) => {
     b.at({ x: x + b.range(-0.1, 0.1), y: y - 0.02, z: z + b.range(-0.1, 0.1), s: scale, ry: b.range(0, 6) }, () => {
-      if (i % 3 === 1 && sect !== "minh_giao") pine(b);
-      else sectTree(b, style, {});
+      tree(b, sect, i);
     });
   });
   const stones: readonly (readonly [number, number, number, 1 | 2 | 3])[] = [
@@ -191,10 +149,5 @@ export function mountain(b: Sculpt, sect: SectId): void {
     const r = b.range(0.4, 0.85);
     b.rock(r, r * b.range(0.9, 1.5), land.cliff, { x: Math.sin(a) * 6.7, z: 0.2 + Math.cos(a) * 10.6 }, { sides: 6, top: i % 3 ? land.cliffHigh : land.lip });
   }
-  if (sect === "thieu_lam") {
-    // Ao sen cạnh ruộng.
-    b.lathe([[0.9, 0.03], [0, 0.035]], 9, C.water, { x: -4.9, y: f, z: 1.75, sz: 0.6 });
-    for (const [x, z] of [[-5.2, 1.8], [-4.7, 1.9], [-4.9, 1.6]] as const) b.lathe([[0.15, 0], [0, 0.05]], 6, C.leaf, { x, y: f + 0.035, z });
-    b.lathe([[0.03, 0], [0.09, 0.07], [0, 0.16]], 5, C.blossom, { x: -4.9, y: f + 0.05, z: 1.63 });
-  }
+  extras(b, sect);
 }

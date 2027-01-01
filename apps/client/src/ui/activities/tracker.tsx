@@ -10,7 +10,7 @@ import { tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, freeNow, meanwhile, waitingFor, type Destination, type Waiting } from "./objective.ts";
+import { destination, focusOf, freeNow, meanwhile, waitingFor, type Destination, type Search, type Waiting } from "./objective.ts";
 
 const waitIcon: Record<Waiting["kind"], IconName> = { building: "home", training: "troops", healing: "wounded", army: "attack" };
 
@@ -106,6 +106,17 @@ const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[
 
 // ───────────── Vòng chỉ dẫn ─────────────
 
+/** Trên bản đồ: thứ cần chạm, rồi nút cần bấm ở thẻ của nó. */
+const MAP_STEP: Record<Search["find"], [selected: string, button: string]> = {
+  bandit: ["bandit", "attack"],
+  node: ["node", "gather"],
+  stronghold: ["stronghold", "attack"],
+  ally: ["stronghold", "reinforce"],
+  army: ["army", "attack"],
+  lair: ["cell", "ambush"],
+  yard: ["cell", "trap"],
+};
+
 /** Nút nên bấm kế tiếp, theo `data-testid`. Thử lần lượt, cái nào đang hiện thì khoanh. */
 export function nextButtons(to: Destination | "claim", open: Panel | null, selected: string | null, start = ["quest-tracker"]): string[] {
   if (to === "claim") return open ? ["close"] : start;
@@ -123,8 +134,8 @@ export function nextButtons(to: Destination | "claim", open: Panel | null, selec
   }
   if (open?.kind === "army") return ["army-send"];
   if (open) return ["close"];
-  const wanted = to.search.find === "ally" ? "stronghold" : to.search.find;
-  if (selected === wanted) return [`act-${to.search.find === "node" ? "gather" : to.search.find === "ally" ? "reinforce" : "attack"}`];
+  const [wanted, button] = MAP_STEP[to.search.find];
+  if (selected === wanted) return [`act-${button}`];
   return start;
 }
 

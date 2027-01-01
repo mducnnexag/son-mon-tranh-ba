@@ -234,6 +234,42 @@
   width: 26px;
   height: 26px;
 }
+/* Chuyện của đồng bang: không nhấp nháy, màu chàm của đồng minh. */
+.alarm[data-ally] {
+  background: var(--cham);
+  animation: none;
+}
+.alarm-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+}
+@media (max-width: 420px) {
+  .alarm-detail {
+    column-gap: 7px;
+  }
+  /* Cấp đã có trong lời của chân dung, nhường chỗ cho quân số khỏi xuống dòng. */
+  .alarm-detail > small {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.alarm-detail > small {
+  font-size: 0.75rem;
+}
+.alarm-detail .troop-icon {
+  padding: 2px;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 3px;
+}
+.alarm-detail .icon {
+  width: 1.35em;
+  height: 1.35em;
+}
 @keyframes alarm {
   50% {
     background: var(--son-dark);
@@ -287,10 +323,6 @@
 .states [data-state="infamy"] {
   color: var(--ink);
   --tone: var(--paper);
-}
-.states [data-state="morale"] {
-  color: var(--ink);
-  --tone: var(--hoe);
 }
 .states .paper {
   position: absolute;
@@ -541,6 +573,31 @@
   background: var(--cham);
 }
 
+/* Bẫy, tháp, mai phục: nút thấp, nằm dưới nhiệm vụ. */
+.craft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+}
+.craft button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 11px 0 7px;
+  font-size: 0.875rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 #2a232040;
+}
+.craft button .icon {
+  width: 24px;
+  height: 24px;
+}
+
 .hud-chat {
   grid-area: chat;
   min-width: 0;
@@ -549,6 +606,12 @@
 .hud[data-selected] .hud-chat {
   visibility: hidden;
 }
+/* Đang đặt bẫy, tháp trên điện thoại: dọn bớt HUD để còn chỗ mà nhắm. */
+@media (max-width: 899px) {
+  .hud[data-placing] :is(.hud-left, .armies) {
+    visibility: hidden;
+  }
+}
 
 /* ── Thanh điều hướng ── */
 .nav {
@@ -556,7 +619,8 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 76px repeat(5, minmax(0, 1fr));
+  /* Ô rộng theo chữ: "Hiệp khách" dài gấp đôi "Thêm", chia đều thì chữ dính nhau. */
+  grid-template-columns: 76px repeat(4, auto) minmax(48px, auto);
   align-items: stretch;
   padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
   background: var(--diep), var(--paper);
@@ -572,7 +636,7 @@
   gap: 3px;
   min-height: 60px;
   padding: 4px 0;
-  font: 600 0.6875rem/1.15 var(--font);
+  font: 600 0.7375rem/1.15 var(--font);
   background: none;
   border: 0;
   white-space: nowrap;
@@ -791,11 +855,16 @@
     font-size: 0.75rem;
   }
   .nav {
-    grid-template-columns: 68px repeat(5, minmax(0, 1fr));
+    grid-template-columns: 62px repeat(4, auto) minmax(46px, auto);
+    padding-inline: 6px 2px;
   }
-  .nav button {
-    font-size: max(10px, 0.65rem);
-    letter-spacing: -0.02em;
+  .nav .swap {
+    margin-right: 6px;
+    font-size: 0.7375rem;
+  }
+  /* Chữ không nhỏ hơn 11 px: hẹp thì siết khoảng cách chữ, không thu cỡ. */
+  .nav button:not(.swap) {
+    letter-spacing: -0.025em;
   }
   .drawer[data-open] {
     grid-template-columns: repeat(5, 64px);

@@ -2,20 +2,30 @@ import type { SectId } from "@smtb/config";
 import type { MapObject, StrongholdView } from "@smtb/protocol";
 import { Color, Group, IcosahedronGeometry, InstancedMesh } from "three";
 import { guild, objects, strongholds, units } from "../../state/game.ts";
-import { ModelPool } from "../common/batches.ts";
+import { packStyle } from "../common/act.ts";
+import { MixedPool, type ModelPool } from "../common/batches.ts";
 import { Decal, RELATION_DECAL } from "../common/decals.ts";
+import { NearPicker } from "../common/lod.ts";
 import { inkMaterial, paper, shared } from "../common/materials.ts";
 import { modelSize } from "../common/model-size.ts";
 import { clamp, hash2, hashText, lerp } from "../common/noise.ts";
-import { HOE, PAPER, RELATION_COLOR, SHADOW, SON } from "../common/palette.ts";
+import { HOE, RELATION_COLOR, SHADOW, SON } from "../common/palette.ts";
+import type { Spot } from "../fx/battle-fx.ts";
+import { type Poses, SIEGE_RADIUS } from "./armies.ts";
+import { bossMatrices, bossScale, poseBoss } from "./boss-pose.ts";
 import type { Fighter } from "./fights.ts";
 import type { Flags } from "./flags.ts";
-import { branchesOf, fightSlots } from "./formation.ts";
+import { arcSpot, lineTo } from "./battle-line.ts";
+import { branchesOf, fightSlots, PACE } from "./formation.ts";
+import { Fray } from "./fray.ts";
 import type { Candidate } from "./picking.ts";
 import { sizeOf, strongholdModel, strongholdRelation } from "./relations.ts";
+import type { Rings } from "./rings.ts";
 import { Squad, yawOf } from "./squad.ts";
 import type { Surface } from "./surface.ts";
+import { beatPhase, bossSwing } from "./tempo.ts";
 import { type Frame, inRect, type Rect } from "./view-frame.ts";
+import { isWork, type Work, WorkLayer } from "./works.ts";
 
 const YARD = new Color("#cdb283");
 const SMOKE = new Color("#5d5654");
@@ -64,7 +74,12 @@ function domes(capacity: number): InstancedMesh {
   return mesh;
 }
 
-type Guard = { squad: Squad; yaw: number; left: number; rage: number; seen: number };
+type Guard = { squad: Squad; fray: Fray; seed: number; yaw: number; left: number; rage: number; seen: number };
+/** Người giữ nhà lùi vào trong hàng quân vây chừng này ô. */
+const GUARD_GAP = 0.34;
+const STILL = packStyle("still", 0);
+/** Sơn môn ở quá xa camera thì bản nhẹ cũng đủ chi tiết. */
+const FINE_REACH = 29;
 
 /** Sơn môn, mỏ, trại, trạm tiêu cục và ma đầu. */
 export class PlaceLayer {
@@ -72,9 +87,11 @@ export class PlaceLayer {
   /** Còn khói, giao chiến hay ma đầu trong khung nhìn không. */
   lively = false;
   #surface: Surface;
-  #people: ModelPool;
-  #still = new ModelPool(paper("still"));
-  #boss = new ModelPool(paper("breathe"), { extra: true });
+  #crowd: ModelPool;
+  #figures: MixedPool;
+  #still = new MixedPool(paper("still"), { room: 128 });
+  #fine = new NearPicker();
+  #works: WorkLayer;
   #flags: Flags;
   #domes = domes(64);
   #guards = new Map<string, Guard>();
@@ -82,12 +99,21 @@ export class PlaceLayer {
   #strongholds: StrongholdView[] = [];
   #objects: MapObject[] = [];
   #bossYaw = 0;
+  #bossFight = 0;
+  #poses: Poses = { pose: () => null };
 
-  constructor(surface: Surface, people: ModelPool, flags: Flags) {
+  constructor(surface: Surface, pools: { crowd: ModelPool; figures: MixedPool; rings: Rings; flags: Flags }) {
     this.#surface = surface;
-    this.#people = people;
-    this.#flags = flags;
-    this.group.add(this.#still.group, this.#boss.group, this.#domes);
+    this.#crowd = pools.crowd;
+    this.#figures = pools.figures;
+    this.#flags = pools.flags;
+    this.#works = new WorkLayer(surface, pools.figures, pools.rings);
+    this.group.add(this.#still.mesh, this.#domes);
+  }
+
+  /** Ma đầu đang quay mặt về đâu, để FX đặt vết đao đúng chỗ. */
+  facing(id: string): Pick<Spot, "yaw"> {
+    return objects.get(id)?.kind === "boss" ? { yaw: this.#bossYaw } : {};
   }
 
   /** Sơn môn đứng trên nền bằng, lấy theo chỗ cao nhất trong 3 × 3 ô. */
@@ -97,26 +123,27 @@ export class PlaceLayer {
     return top;
   }
 
-  /** Dựng lại các vật đứng yên trong vùng nhìn. Gọi khi vùng nhìn hoặc dữ liệu đổi. */
-  rebuild(rect: Rect, far: boolean): void {
+  /** Dựng lại các vật đứng yên trong vùng nhìn. Gọi khi vùng nhìn hoặc dữ liệu đổi. `fine`: số sơn môn vẽ nhiều chi tiết. */
+  rebuild(rect: Rect, far: boolean, fine: number, eye: { x: number; y: number; z: number }): void {
     this.#strongholds = [...strongholds.values()].filter((s) => inRect(rect, s.x + 0.5, s.y + 0.5, 4));
     this.#objects = [...objects.values()].filter((o) => inRect(rect, o.x + 0.5, o.y + 0.5, 3));
     const pool = this.#still;
     pool.begin();
     if (!far) {
+      this.#fine.pick(this.#strongholds.map((s) => ({ id: s.id, distance: Math.hypot(s.x + 0.5 - eye.x, eye.y, s.y + 0.5 - eye.z) })), fine, FINE_REACH);
       for (const s of this.#strongholds) {
         const y = this.base(s.x, s.y);
-        pool.add(strongholdModel(s.sect, s.level), s.x + 0.5, y, s.y + 0.5, 0, 1);
-        for (const [dx, dz] of s.level >= 4 ? CORNERS : CORNERS.slice(0, 2)) pool.add("lantern", s.x + 0.5 + dx * 1.12, this.#surface.at(s.x + 0.5 + dx * 1.12, s.y + 0.5 + dz * 1.12), s.y + 0.5 + dz * 1.12, 0, 1);
+        pool.add(strongholdModel(s.sect, s.level), this.#fine.has(s.id) ? "near" : "far", s.x + 0.5, y, s.y + 0.5, 0, 1);
+        for (const [dx, dz] of s.level >= 4 ? CORNERS : CORNERS.slice(0, 2)) pool.add("lantern", "near", s.x + 0.5 + dx * 1.12, this.#surface.at(s.x + 0.5 + dx * 1.12, s.y + 0.5 + dz * 1.12), s.y + 0.5 + dz * 1.12, 0, 1);
       }
       for (const o of this.#objects) {
-        if (o.kind === "boss") continue;
+        if (o.kind === "boss" || isWork(o)) continue;
         const x = o.x + 0.5;
         const z = o.y + 0.5;
         const turnBy = o.kind === "post" ? 0 : (hash2(o.x, o.y, 31) - 0.5) * 0.9;
-        const id = o.kind === "node" ? (`node:${o.resource}` as const) : o.kind === "bandit" ? (`camp:${sizeOf(o.level)}` as const) : "post";
+        const id = o.kind === "node" ? (`node:${o.resource}` as const) : o.kind === "bandit" ? (`camp:${sizeOf(o.level)}` as const) : o.kind;
         const scale = o.kind === "node" ? 0.92 + o.level * 0.04 : 1;
-        pool.add(id, x, this.#surface.at(x, z) - 0.02, z, turnBy, scale);
+        pool.add(id, "near", x, this.#surface.at(x, z) - 0.02, z, turnBy, scale);
       }
     }
     pool.end();
@@ -153,13 +180,15 @@ export class PlaceLayer {
     }
     for (const o of this.#objects) {
       const at = toScreen(o.x + 0.5, this.#surface.at(o.x + 0.5, o.y + 0.5) + (far ? 0 : 0.4), o.y + 0.5);
-      if (at) out.push({ target: { kind: o.kind, id: o.id }, x: at.x, y: at.y, radius: far ? 13 : at.scale * (o.kind === "boss" ? 1.3 : 0.8) });
+      if (at) out.push({ target: { kind: isWork(o) ? "structure" : o.kind, id: o.id }, x: at.x, y: at.y, radius: far ? 13 : at.scale * (o.kind === "boss" ? 1.3 : 0.8) });
     }
   }
 
-  update(frame: Frame, foes: ReadonlyMap<string, Fighter>): void {
+  update(frame: Frame, foes: ReadonlyMap<string, Fighter>, poses: Poses): void {
     this.#turn++;
+    this.#poses = poses;
     this.lively = false;
+    this.#works.begin();
     let dome = 0;
     for (const s of this.#strongholds) {
       if (!inRect(frame.rect, s.x + 0.5, s.y + 0.5, 3)) continue;
@@ -168,9 +197,13 @@ export class PlaceLayer {
     this.#domes.count = dome;
     this.#domes.visible = dome > 0;
     this.#domes.instanceMatrix.needsUpdate = true;
-    this.#boss.begin();
-    for (const o of this.#objects) if (inRect(frame.rect, o.x + 0.5, o.y + 0.5, 2)) this.#drawObject(o, frame, foes);
-    this.#boss.end();
+    for (const o of this.#objects) {
+      if (isWork(o)) {
+        // Tháp che một vùng rộng: thân tháp khuất ngoài khung thì vòng của nó vẫn có thể còn thấy.
+        if (inRect(frame.rect, o.x + 0.5, o.y + 0.5, 6)) this.#works.draw(o, frame);
+      } else if (inRect(frame.rect, o.x + 0.5, o.y + 0.5, 2)) this.#drawObject(o, frame, foes);
+    }
+    this.lively ||= this.#works.lively;
     for (const [id, guard] of this.#guards) if (guard.seen !== this.#turn) this.#guards.delete(id);
   }
 
@@ -244,7 +277,8 @@ export class PlaceLayer {
     let guard = this.#guards.get(id);
     if (!guard) {
       const unit = units.get(id);
-      guard = { squad: new Squad(faction, branchesOf(count, undefined, hashText(id)), hashText(id)), yaw: 0, left: (unit?.left ?? 1000) / 1000, rage: (unit?.rage ?? 0) / 100, seen: 0 };
+      const seed = hashText(id);
+      guard = { squad: new Squad(faction, branchesOf(count, undefined, seed), seed), fray: new Fray(), seed, yaw: 0, left: (unit?.left ?? 1000) / 1000, rage: (unit?.rage ?? 0) / 100, seen: 0 };
       this.#guards.set(id, guard);
     }
     guard.seen = this.#turn;
@@ -253,22 +287,31 @@ export class PlaceLayer {
     const ease = 1 - Math.exp(-frame.dt * 4);
     guard.left = lerp(guard.left, (unit?.left ?? 1000) / 1000, ease);
     guard.rage = lerp(guard.rage, (unit?.rage ?? 0) / 100, ease);
+    const { squad, fray } = guard;
+    fray.update(frame.now, frame.dt, true, unit, this.#poses.pose(id), guard.seed);
+    const standing = fray.standing(unit);
     if (frame.detail === "near") {
-      const slots = fightSlots(guard.squad.count);
-      const sin = Math.sin(guard.yaw);
-      const cos = Math.cos(guard.yaw);
-      slots.forEach((slot, i) => {
-        const ahead = slot.ahead * 0.5 + radius;
-        guard.squad.place(i, x + sin * ahead + cos * slot.side, z + cos * ahead - sin * slot.side, guard.yaw, frame.dt);
-      });
-      guard.squad.draw(this.#people, (px, pz) => this.#surface.at(px, pz), guard.squad.count, 1, 1);
+      const wanted = standing <= 0 ? 0 : Math.max(1, Math.round(squad.count * standing));
+      if (squad.wanted === 0) squad.settle(wanted);
+      squad.wanted = squad.count;
+      squad.reckon(wanted, frame.dt, fray.rush);
+      // Đứng thành vòng cung sát tường, đối mặt từng người với hàng quân đang vây.
+      const slots = fightSlots(squad.mix);
+      const line = lineTo(foe ? { x: foe.x + 0.5, z: foe.y + 0.5 } : { x: x + Math.sin(guard.yaw), z: z + Math.cos(guard.yaw) }, { x, z });
+      const spot = { x: 0, z: 0 };
+      for (let i = 0; i < squad.count; i++) {
+        const slot = slots[squad.slotOf(i)]!;
+        arcSpot({ x, z }, line, radius, slot.side - PACE / 2, slot.ahead * 0.5, spot);
+        squad.place(i, spot.x, spot.z, yawOf(spot.x - x, spot.z - z), frame.dt);
+      }
+      squad.draw(this.#crowd, (px, pz) => this.#surface.at(px, pz), 1, fray.blows);
     }
     return guard;
   }
 
   #siege(s: StrongholdView, frame: Frame, foe: Fighter | undefined, x: number, y: number, z: number, top: number): void {
     this.lively = true;
-    const guard = this.#guard(s.id, s.sect, Math.min(12, frame.quality.troopsPerArmy), frame, foe, x, z, 1.68);
+    const guard = this.#guard(s.id, s.sect, Math.min(12, frame.quality.troopsPerArmy), frame, foe, x, z, SIEGE_RADIUS.stronghold - GUARD_GAP);
     frame.icons.bar(x, top, z, 56, 10, RELATION_COLOR[strongholdRelation(s)], guard.left, guard.rage);
     if (Math.random() < frame.dt * (frame.quality.level > 1 ? 6 : 13)) {
       const px = x + (Math.random() - 0.5) * 1.8;
@@ -279,7 +322,7 @@ export class PlaceLayer {
     if (frame.night > 0.2) frame.decals.add(Decal.glow, x, y + 0.06, z, 3.4, EMBER, 0.45 * frame.night);
   }
 
-  #drawObject(o: MapObject, frame: Frame, foes: ReadonlyMap<string, Fighter>): void {
+  #drawObject(o: Exclude<MapObject, Work>, frame: Frame, foes: ReadonlyMap<string, Fighter>): void {
     const { decals, icons, labels, detail, night } = frame;
     const x = o.x + 0.5;
     const z = o.y + 0.5;
@@ -288,7 +331,7 @@ export class PlaceLayer {
       if (o.kind === "node") icons.icon(NODE_ICON[o.resource], x, y, z, 17);
       else if (o.kind === "bandit") icons.icon("camp", x, y, z, 19);
       else if (o.kind === "post") icons.icon("post", x, y, z, 24);
-      else {
+      else if (o.kind === "boss") {
         icons.icon("boss", x, y, z, 42 + Math.sin(shared.uTime.value * 3) * 2);
         labels.put({ id: `o:${o.id}`, kind: "place", tone: "foe", badge: String(o.level), text: "Ma Đầu", priority: 8, lift: 28 }, x, y, z);
       }
@@ -298,7 +341,7 @@ export class PlaceLayer {
       this.#drawBoss(o, frame, foes.get(o.id), x, y, z);
       return;
     }
-    const id = o.kind === "node" ? (`node:${o.resource}` as const) : o.kind === "bandit" ? (`camp:${sizeOf(o.level)}` as const) : "post";
+    const id = o.kind === "node" ? (`node:${o.resource}` as const) : o.kind === "bandit" ? (`camp:${sizeOf(o.level)}` as const) : o.kind;
     const tall = modelSize(id).y;
     if (frame.shade) decals.add(Decal.shadow, x + frame.shade.x * 0.3, y + 0.02, z + frame.shade.z * 0.3, o.kind === "post" ? 1 : 0.72, SHADOW, 0.36);
     if (o.kind === "bandit") {
@@ -306,7 +349,7 @@ export class PlaceLayer {
       if (night > 0.2) decals.add(Decal.glow, x, y + 0.05, z, 1.9, EMBER, 0.45 * night);
       if (o.fighting) {
         this.lively = true;
-        const guard = this.#guard(o.id, "bandit", 5 + Math.min(7, o.level), frame, foes.get(o.id), x, z, 0.98);
+        const guard = this.#guard(o.id, "bandit", 5 + Math.min(7, o.level), frame, foes.get(o.id), x, z, SIEGE_RADIUS.bandit - GUARD_GAP);
         icons.bar(x, y + tall, z, 42, 10, SON, guard.left, guard.rage);
       }
     } else if (o.kind === "post") {
@@ -314,7 +357,7 @@ export class PlaceLayer {
       if (night > 0.2) decals.add(Decal.glow, x, y + 0.05, z + 0.3, 2, LANTERN, 0.45 * night);
       labels.put({ id: `o:${o.id}`, kind: "army", text: "Trạm tiêu cục", priority: 4, lift: 4 }, x, y + tall, z);
       return;
-    }
+    } else if (o.kind !== "node") return;
     const tone = o.kind === "node" ? (o.by ? "busy" : "") : o.level >= 7 ? "danger" : "";
     if (frame.distance < 62) labels.put({ id: `o:${o.id}`, kind: "level", tone, badge: String(o.level), priority: o.kind === "bandit" ? 3 : 2, lift: o.kind === "bandit" && o.fighting ? 20 : 2 }, x, y + tall, z);
   }
@@ -326,9 +369,17 @@ export class PlaceLayer {
     const fighting = foe?.kind === "army";
     const want = fighting ? yawOf(foe.x + 0.5 - x, foe.y + 0.5 - z) : Math.sin(time * 0.3) * 0.5;
     this.#bossYaw = lerp(this.#bossYaw, want, 1 - Math.exp(-frame.dt * 3));
+    const grow = bossScale(frame.distance);
     const tall = modelSize("boss").y;
-    const grow = clamp(2.5 / Math.max(0.5, tall), 0.8, 3) * clamp(frame.distance / 40, 1, 1.35);
-    this.#boss.add("boss", x, y, z, this.#bossYaw, grow, 0.3, 0, fighting ? 1 : 0);
+    const unit = units.get(o.id);
+    const pose = this.#poses.pose(o.id);
+    // Chưa ai đánh thì chống đao thở, có người đánh thì mỗi nhịp bổ một nhát.
+    this.#bossFight += ((fighting ? 1 : 0) - this.#bossFight) * (1 - Math.exp(-frame.dt * 5));
+    poseBoss(x, y, z, this.#bossYaw, grow, { down: bossSwing(beatPhase(frame.now, unit?.at)), fight: this.#bossFight, power: pose?.cast ?? 0 }, time);
+    const lod = frame.detail === "near" && frame.quality.fineHeroes > 0 ? "near" : "far";
+    this.#figures.place("boss:body", lod, bossMatrices.body, STILL, 0, 0, 0);
+    this.#figures.place("boss:limb", lod, bossMatrices.limb, STILL, 0, 0, 0);
+    this.#figures.place("boss:glaive", lod, bossMatrices.glaive, STILL, 0, 0, 0);
     const pulse = 0.5 + 0.5 * Math.sin(time * 2);
     decals.add(Decal.foe, x, y + 0.03, z, 1.7, BOSS_RED, 0.95, time * 0.15);
     decals.add(Decal.wave, x, y + 0.03, z, 1.7 + (time % 2.4) * 0.5, BOSS_RED, 0.6 * (1 - (time % 2.4) / 2.4));
@@ -341,6 +392,5 @@ export class PlaceLayer {
     const top = y + tall * grow;
     icons.bar(x, top, z, 70, 12, BOSS_RED, o.hp / Math.max(1, o.maxHp), 0);
     labels.put({ id: `o:${o.id}`, kind: "place", tone: "foe", badge: String(o.level), text: "Ma Đầu", priority: 9, lift: 24 }, x, top, z);
-    if (fighting && Math.random() < frame.dt * 4) particles.spark(x + Math.sin(this.#bossYaw) * 1.2, y + 0.5, z + Math.cos(this.#bossYaw) * 1.2, 0.3, PAPER, 0.3);
   }
 }

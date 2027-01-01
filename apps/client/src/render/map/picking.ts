@@ -7,7 +7,7 @@ export type Candidate = { target: Exclude<Target, { kind: "cell" }>; x: number; 
 export const MIN_RADIUS = 22;
 
 /** Khi chồng nhau: thứ nhỏ và di động khó chạm hơn nên được ưu tiên hơn nhà và mỏ. */
-const BONUS: Record<Candidate["target"]["kind"], number> = { army: 0.45, boss: 0.35, stronghold: 0.2, bandit: 0.1, node: 0.05, post: 0 };
+const BONUS: Record<Candidate["target"]["kind"], number> = { army: 0.45, boss: 0.35, stronghold: 0.2, bandit: 0.1, structure: 0.1, node: 0.05, post: 0 };
 
 /** Điểm càng thấp càng dễ được chọn, `null` là chạm trượt. */
 function score(candidate: Candidate, x: number, y: number): number | null {

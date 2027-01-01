@@ -1,13 +1,13 @@
 /** Chiến lợi phẩm, tàn quyển và ác danh sau khi thắng. */
 import {
   bandit as banditSpec,
-  combat as combatConfig,
   escort as escortConfig,
   fragment as fragmentConfig,
   npc as npcConfig,
   raid,
   RESOURCES,
   type Resources,
+  sectRules,
   type SectId,
   TECHNIQUES,
   type TechniqueId,
@@ -45,7 +45,7 @@ function load(game: Game, unit: Unit, offered: Resources): Resources {
 /** Tăng ác danh cho kẻ cướp. Cướp người đang bị truy nã thì không mang tiếng. */
 function disgrace(game: Game, gains: Gains, robber: Player, victim: Player, amount: number): void {
   if (isWanted(victim, game.now)) return;
-  const sect = robber.sect === "minh_giao" ? combatConfig.minhGiaoInfamy : 1;
+  const sect = robber.sect === "minh_giao" ? sectRules.minh_giao.infamy : 1;
   const infamy = amount * sect * (victim.npc ? npcConfig.infamyShare : 1);
   gains.infamy.set(robber.id, infamy);
   game.addInfamy(robber.id, infamy);
@@ -79,7 +79,7 @@ export function raidStronghold(game: Game, victim: Player, winners: readonly Win
     const leader = army.owner === null ? null : game.player(army.owner);
     const ratio = army.fight?.ratio ?? 1;
     const tier = raid.tiers.find((candidate) => ratio >= candidate.ratio)!;
-    const bonus = 1 + (leader?.sect === "minh_giao" ? combatConfig.minhGiaoLoot : 0) + (wanted ? raid.wantedLootBonus : 0);
+    const bonus = 1 + (leader?.sect === "minh_giao" ? sectRules.minh_giao.loot : 0) + (wanted ? raid.wantedLootBonus : 0);
     const offered = noResources();
     for (const key of RESOURCES) offered[key] = Math.min(victim.res[key], exposed[key] * share * tier.loot * bonus);
     const gains = noGains();

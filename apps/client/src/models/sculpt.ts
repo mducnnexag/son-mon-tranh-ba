@@ -1,4 +1,4 @@
-/** Bộ dựng hình low-poly: gom mặt phẳng có màu, rồi gộp thành một `BufferGeometry`. */
+/** Bộ dựng hình: gom mặt phẳng có màu, bo mượt chỗ cần bo, rồi gộp thành một `BufferGeometry`. */
 import { BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from "three";
 
 export type P = readonly [number, number, number];
@@ -58,16 +58,59 @@ const MATTE = 0;
 const GLOW = 1;
 const WARM = 2;
 
+/** `near` là bản đủ chi tiết, `far` là bản nhẹ để vẽ lúc nhìn từ xa. */
+export type Lod = "near" | "far";
+
 export class Sculpt {
   readonly rnd: () => number;
+  /** Đang dựng bản đủ chi tiết. Chi tiết nhỏ chỉ dựng khi `fine`. */
+  readonly fine: boolean;
   #positions: number[] = [];
   /** Mỗi tam giác: r, g, b, kiểu tô (MATTE, GLOW, WARM). */
   #paints: number[] = [];
   #matrix = new Matrix4();
   #flipped = false;
+  /** Nhóm bo mượt của từng tam giác, 0 là để phẳng. Phần tử thứ i của `#creases` là cos góc gấp của nhóm i. */
+  #groups: number[] = [];
+  #creases: number[] = [1];
+  #group = 0;
+  /** Khối sáng của từng tam giác, 0 là không có. Phần tử thứ i của `#domes` là tâm khối và độ mạnh. */
+  #rounds: number[] = [];
+  #domes: { center: Vector3; k: number }[] = [{ center: new Vector3(), k: 0 }];
+  #round = 0;
 
-  constructor(seed: string) {
+  constructor(seed: string, lod: Lod = "near") {
     this.rnd = seeded(seed);
+    this.fine = lod === "near";
+  }
+
+  /** Số cạnh hoặc số đoạn tùy bản đang dựng. */
+  lod(near: number, far: number): number {
+    return this.fine ? near : far;
+  }
+
+  /**
+   * Mọi mặt vẽ trong `draw` được bo mượt với nhau, trừ nếp gấp gắt hơn `crease` độ. Dùng cho mặt, da, vải, thân
+   * người, mái cong. Mỗi lần gọi là một nhóm riêng, hai nhóm chạm nhau vẫn giữ nếp gấp.
+   */
+  smooth(draw: () => void, crease = 50): void {
+    const outer = this.#group;
+    this.#creases.push(Math.cos((crease * Math.PI) / 180));
+    this.#group = this.#creases.length - 1;
+    draw();
+    this.#group = outer;
+  }
+
+  /**
+   * Mọi mặt vẽ trong `draw` nhận sáng như đang nằm trên một khối tròn tâm `center`, thay vì theo từng chỗ lồi lõm.
+   * Dùng cho mặt người: sáng đều, không bị mũi và hốc mắt chia đôi. `k` là độ mạnh, 0 tới 1.
+   */
+  dome(center: P, k: number, draw: () => void): void {
+    const outer = this.#round;
+    this.#domes.push({ center: new Vector3(...center).applyMatrix4(this.#matrix), k });
+    this.#round = this.#domes.length - 1;
+    draw();
+    this.#round = outer;
   }
 
   get triangles(): number {
@@ -121,7 +164,11 @@ export class Sculpt {
       const [a, b, c] = [world[0]!, world[i]!, world[i + 1]!];
       if (ab.subVectors(b, a).cross(ac.subVectors(c, a)).lengthSq() < 1e-14) continue;
       for (const p of [a, b, c]) this.#positions.push(p.x, p.y, p.z);
-      this.#paints.push(rgb[0] * jitter, rgb[1] * jitter, rgb[2] * jitter, kind);
+      // Trong nhóm bo mượt, màu lệch từng mặt sẽ làm lộ lưới tam giác.
+      const tone = this.#group ? 1 : jitter;
+      this.#paints.push(rgb[0] * tone, rgb[1] * tone, rgb[2] * tone, kind);
+      this.#groups.push(this.#group);
+      this.#rounds.push(this.#round);
     }
   }
 
@@ -312,38 +359,95 @@ export class Sculpt {
     });
   }
 
-  /** Gộp thành hình học có `position`, `normal` phẳng, `color` tuyến tính. `contact` là tầm cao còn bị tối ở chân vật. */
-  finish(contact = 0.3): BufferGeometry {
-    const position = new Float32Array(this.#positions);
+  /** Pháp tuyến từng đỉnh: phẳng theo mặt, hoặc trung bình các mặt chung đỉnh trong cùng nhóm bo mượt. */
+  #normals(position: Float32Array): Float32Array {
     const normal = new Float32Array(position.length);
-    const color = new Float32Array(position.length);
     const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    /** Mặt nào chạm đỉnh nào, chỉ ghi cho các nhóm bo mượt. */
+    const around = new Map<string, number[]>();
+    const key = (t: number, i: number): string => {
+      const at = (t * 3 + i) * 3;
+      const snap = (k: number): number => Math.round(position[at + k]! * 2_000);
+      return `${this.#groups[t]}/${snap(0)}/${snap(1)}/${snap(2)}`;
+    };
+    /** Chưa chuẩn hóa: độ dài là hai lần diện tích, nên mặt lớn có tiếng nói lớn hơn. */
+    const areas = new Float32Array(this.triangles * 3);
     for (let t = 0; t < this.triangles; t++) {
-      const v = t * 9;
-      a.fromArray(position, v);
-      b.fromArray(position, v + 3);
-      c.fromArray(position, v + 6);
-      const middle = (a.y + b.y + c.y) / 3;
-      b.sub(a);
-      const n = b.cross(c.sub(a)).normalize();
-      const sun = n.dot(SUN) * 0.5 + 0.5;
-      const ground = contact > 0 ? 0.84 + 0.16 * Math.min(1, Math.max(0, middle / contact)) : 1;
+      a.fromArray(position, t * 9);
+      b.fromArray(position, t * 9 + 3).sub(a);
+      c.fromArray(position, t * 9 + 6).sub(a);
+      b.cross(c).toArray(areas, t * 3);
+      b.normalize();
+      for (let i = 0; i < 3; i++) b.toArray(normal, t * 9 + i * 3);
+      if (this.#groups[t]) {
+        for (let i = 0; i < 3; i++) {
+          const k = key(t, i);
+          const list = around.get(k);
+          if (list) list.push(t);
+          else around.set(k, [t]);
+        }
+      }
+    }
+    const faceNormals = normal.slice();
+    for (let t = 0; t < this.triangles; t++) {
+      const group = this.#groups[t]!;
+      if (!group) continue;
+      a.fromArray(faceNormals, t * 9);
+      for (let i = 0; i < 3; i++) {
+        b.set(0, 0, 0);
+        for (const other of around.get(key(t, i))!) {
+          if (a.dot(c.fromArray(faceNormals, other * 9)) >= this.#creases[group]!) b.add(c.fromArray(areas, other * 3));
+        }
+        if (b.lengthSq() > 0) b.normalize().toArray(normal, (t * 3 + i) * 3);
+      }
+    }
+    for (let t = 0; t < this.triangles; t++) {
+      const { center, k } = this.#domes[this.#rounds[t]!]!;
+      if (!k) continue;
+      for (let i = 0; i < 9; i += 3) {
+        a.fromArray(position, t * 9 + i).sub(center).normalize();
+        b.fromArray(normal, t * 9 + i).lerp(a, k).normalize();
+        // Mặt khuất (gáy, dưới cằm) không được nhận sáng từ phía sau lưng nó.
+        const facing = b.dot(c.fromArray(faceNormals, t * 9));
+        if (facing < 0.05) b.addScaledVector(c, 0.05 - facing).normalize();
+        b.toArray(normal, t * 9 + i);
+      }
+    }
+    return normal;
+  }
+
+  /**
+   * Gộp thành hình học có `position`, `normal`, `color` tuyến tính. `contact` là tầm cao còn bị tối ở chân vật.
+   * Đáy được dời về y = 0, trừ khi `hang`: bộ phận rời giữ gốc ở khớp nối.
+   */
+  finish(contact = 0.3, hang = false): BufferGeometry {
+    const position = new Float32Array(this.#positions);
+    const normal = this.#normals(position);
+    const color = new Float32Array(position.length);
+    const n = new Vector3();
+    for (let v = 0; v < position.length; v += 3) {
+      const t = Math.floor(v / 9);
+      // Mặt phẳng thì cả ba đỉnh cùng một độ tối, mặt bo mượt thì tối dần theo từng đỉnh.
+      const height = this.#groups[t] ? position[v + 1]! : (position[t * 9 + 1]! + position[t * 9 + 4]! + position[t * 9 + 7]!) / 3;
+      // Mặt người chỉ nhận bóng rất nhẹ, phần sáng tối còn lại để đèn trong cảnh lo.
+      const sun = lerp(n.fromArray(normal, v).dot(SUN) * 0.5 + 0.5, 0.94, this.#domes[this.#rounds[t]!]!.k * 0.85);
+      const ground = contact > 0 ? 0.84 + 0.16 * Math.min(1, Math.max(0, height / contact)) : 1;
       const kind = this.#paints[t * 4 + 3];
       const shade = kind === WARM ? WARM_SHADE : SHADE;
       for (let k = 0; k < 3; k++) {
         const light = kind === GLOW ? 1 : lerp(shade[k]!, LIT[k]!, sun) * ground;
-        const value = Math.min(1, this.#paints[t * 4 + k]! * light);
-        for (let i = 0; i < 3; i++) color[v + i * 3 + k] = value;
+        color[v + k] = Math.min(1, this.#paints[t * 4 + k]! * light);
       }
-      for (let i = 0; i < 3; i++) n.toArray(normal, v + i * 3);
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(position, 3));
     geometry.setAttribute("normal", new BufferAttribute(normal, 3));
     geometry.setAttribute("color", new BufferAttribute(color, 3));
     geometry.computeBoundingBox();
-    geometry.translate(0, -geometry.boundingBox!.min.y, 0);
-    geometry.computeBoundingBox();
+    if (!hang) {
+      geometry.translate(0, -geometry.boundingBox!.min.y, 0);
+      geometry.computeBoundingBox();
+    }
     geometry.computeBoundingSphere();
     return geometry;
   }

@@ -6,18 +6,23 @@ import {
   BUILDINGS,
   clinicPerLevel,
   economy,
+  heroes as heroSpecs,
   libraryDiscountPerLevel,
   MAX_BUILDING_LEVEL,
   maxArmies,
   PRODUCES,
   productionPerHour,
+  recruit,
   RESOURCES,
   SECT_HEROES,
   unlocks,
   wallDefensePerLevel,
   type BuildingId,
+  type HeroId,
+  type Modifiers,
   type Resources,
   type SectId,
+  type TroopId,
 } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { heroes } from "@smtb/text";
@@ -54,23 +59,29 @@ export function buildingStats(building: BuildingId, level: number): Stat[] {
   }
 }
 
-/** Những gì mở ra khi Chính Điện đạt cấp, theo thứ tự cấp. */
-export function hallUnlocks(sect: SectId): { level: number; text: string }[] {
-  const [, second, third] = SECT_HEROES[sect];
-  const list = [
+export type HallUnlock = { level: number; text: string; hero?: HeroId };
+/** Những gì mở ra khi Chính Điện đạt cấp, theo thứ tự cấp. Người có sẵn từ đầu không tính. */
+export function hallUnlocks(sect: SectId): HallUnlock[] {
+  const list: HallUnlock[] = [
     { level: unlocks.campaign, text: "Hành Tẩu Giang Hồ" },
     { level: unlocks.bounties, text: "Nhiệm vụ giang hồ" },
-    { level: unlocks.secondHero, text: `${heroes[second].name} gia nhập` },
     { level: unlocks.guild, text: "Lập và vào bang hội" },
+    { level: recruit.minMainHall, text: "Khách Điếm" },
     { level: unlocks.arena, text: "Lôi Đài" },
     { level: unlocks.escort, text: "Áp tiêu" },
     { level: unlocks.dungeon, text: "Bí cảnh" },
     { level: unlocks.armies[1], text: "Đạo quân thứ hai" },
     { level: unlocks.rally, text: "Tập kết cùng bang" },
-    { level: unlocks.thirdHero, text: `${heroes[third].name} gia nhập` },
     { level: unlocks.armies[2], text: "Đạo quân thứ ba" },
+    ...SECT_HEROES[sect].flatMap((hero, i) => (unlocks.heroes[i]! > 1 ? [{ level: unlocks.heroes[i]!, text: `${heroes[hero].name} gia nhập`, hero }] : [])),
   ];
   return list.sort((a, b) => a.level - b.level);
+}
+
+/** Cấp Chính Điện để hiệp khách này tự tới, `null` nếu không phải người của phái. */
+export function joinLevel(sect: SectId, hero: HeroId): number | null {
+  const index = SECT_HEROES[sect].indexOf(hero);
+  return index < 0 ? null : unlocks.heroes[index]!;
 }
 
 export type UpgradeBlock = "max" | "building" | "main_hall" | "queue" | "resources";
@@ -91,3 +102,18 @@ export function suggestBuilding(player: Pick<PlayerView, "buildings" | "builds">
   const open = BUILDINGS.filter((b) => upgradeBlock(player, plenty, b) === null);
   return open.reduce<BuildingId | null>((best, b) => (best === null || player.buildings[b] < player.buildings[best] ? b : best), null);
 }
+
+/** Người không dẫn quân thì giúp việc nhà, kể cả người đang giữ cổng. */
+export const idleHeroes = (player: Pick<PlayerView, "heroes">): HeroId[] => player.heroes.filter((h) => !h.armyId).map((h) => h.id);
+/** Người giỏi việc này nhất trong số đang rảnh, và giúp nhanh hơn bao nhiêu phần. */
+export function helperOf(player: Pick<PlayerView, "heroes">, job: "healSpeed" | "buildSpeed"): { hero: HeroId; share: number } | null {
+  let best: { hero: HeroId; share: number } | null = null;
+  for (const hero of idleHeroes(player)) {
+    const share = (heroSpecs[hero].passive as Modifiers | undefined)?.[job] ?? 0;
+    if (share > (best?.share ?? 0)) best = { hero, share };
+  }
+  return best;
+}
+
+/** Cấp Diễn Võ Trường để luyện được loại quân này. */
+export const trainLevel = (troop: TroopId): number => Math.max(troop.startsWith("siege") ? unlocks.siege : 1, troop.endsWith("2") ? unlocks.secondTier : 1);

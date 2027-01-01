@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { PgStore } from "../src/pg-store.ts";
-import type { NewAccount, SaveBatch, Table } from "../src/store.ts";
+import { SaveVersionError, type NewAccount, type SaveBatch, type Table } from "../src/store.ts";
 import { adminUrl, createDatabase } from "./database.ts";
 import { emptyState } from "./fake-game.ts";
 
@@ -40,7 +40,7 @@ describe.skipIf(!adminUrl)("lưu trữ bằng PostgreSQL", () => {
     const other = await createDatabase("migrate");
     const [a, b] = [new PgStore(other.url, () => {}), new PgStore(other.url, () => {})];
     const applied = await Promise.all([a.migrate(), b.migrate()]);
-    expect(applied.map((list) => list.length).sort()).toEqual([0, 2]);
+    expect(applied.map((list) => list.length).sort()).toEqual([0, 3]);
     await Promise.all([a.close(), b.close()]);
     await other.drop();
   });
@@ -76,6 +76,16 @@ describe.skipIf(!adminUrl)("lưu trữ bằng PostgreSQL", () => {
     await expect(store.save(batch(2_000))).rejects.toThrow("máy chủ khác");
     await newer.save(batch(3_000));
     expect((await newer.load())!.state.world.now).toBe(3_000);
+    await newer.close();
+  });
+
+  test("bản lưu của phiên bản khác thì không nạp, và không đụng tới máy chủ đang dùng nó", async () => {
+    await database.db.query("UPDATE world SET save_version = 0");
+    const before = (await database.db.query("SELECT * FROM world")).rows;
+    const newer = open();
+    await expect(newer.load()).rejects.toThrow(SaveVersionError);
+    expect((await database.db.query("SELECT * FROM world")).rows).toEqual(before);
+    await store.save(batch(4_000));
     await newer.close();
   });
 

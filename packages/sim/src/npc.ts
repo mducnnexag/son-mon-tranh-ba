@@ -1,6 +1,8 @@
 /** Môn phái do máy điều khiển: luôn có mục tiêu vừa sức trên bản đồ, kể cả khi ít người online. */
 import {
   armySizePerLevel,
+  type BranchId,
+  BRANCHES,
   BUILDINGS,
   hero as heroConfig,
   type HeroId,
@@ -10,15 +12,18 @@ import {
   SECT_HEROES,
   SECTS,
   type SectId,
+  sects,
   TECHNIQUES,
   techniques,
   type Troops,
+  troops as troopSpecs,
   unlocks,
   world as worldConfig,
 } from "@smtb/config";
 import type { Target } from "@smtb/protocol";
 import { armiesOut, dispatch, gatherer, prepareArmy, takeForce } from "./armies.ts";
 import { GameError, type Player } from "./contract.ts";
+import { npcStance } from "./duels.ts";
 import type { Game } from "./game.ts";
 import { perHour } from "./rules.ts";
 import { canSettle, type Cell, footprint } from "./spawn.ts";
@@ -32,12 +37,24 @@ const PLACES = [
 ] as const;
 const KINDS: Record<SectId, readonly string[]> = {
   thieu_lam: ["Am", "Viện", "Tự"],
+  vo_dang: ["Quán", "Cung", "Đạo Viện"],
+  nga_mi: ["Tịnh Am", "Vân Đài", "Thủy Các"],
   hoa_son: ["Kiếm Quán", "Phong", "Các"],
+  cai_bang: ["Phân Đà", "Miếu", "Xóm"],
+  duong_mon: ["Bảo", "Lâu", "Trúc Viện"],
   minh_giao: ["Trại", "Đàn", "Động"],
+  mac_gia: ["Xưởng", "Lò Rèn", "Thành"],
 };
 
-/** Hai phần một nhánh sở trường, hai nhánh kia mỗi nhánh một phần. */
-const FAVOURITE: Record<SectId, "guard" | "swift" | "ranged"> = { thieu_lam: "guard", hoa_son: "swift", minh_giao: "ranged" };
+/**
+ * Nhánh sở trường là nhánh của đệ tử đặc biệt: một nửa quân, hai nhánh kia chia đôi phần còn lại. Riêng Cơ Quan yếu khi
+ * bị đánh giáp mặt, nên Mặc Gia chỉ để một phần năm, đủ cho người do thám thấy mà nhà vẫn vững.
+ */
+function troopShares(sect: SectId, level: number): Partial<Record<BranchId, number>> {
+  const { branch } = troopSpecs[sects[sect].elite];
+  if (branch !== "siege") return { guard: 0.25, swift: 0.25, ranged: 0.25, [branch]: 0.5 };
+  return level < unlocks.siege ? { guard: 0.5, swift: 0.25, ranged: 0.25 } : { guard: 0.35, swift: 0.2, ranged: 0.25, siege: 0.2 };
+}
 
 // ───────────── Dựng ─────────────
 
@@ -84,10 +101,7 @@ export function addNpc(game: Game, at: Cell, index: number): Player {
   const level = levelAt(game, at);
   const player = game.addPlayer({ id: game.newId("npc"), name: nameFor(game, sect), sect, npc: true, at });
   for (const building of BUILDINGS) player.buildings[building] = level;
-  const [first, second, third] = SECT_HEROES[sect];
-  const roster: HeroId[] = [first];
-  if (level >= unlocks.secondHero) roster.push(second);
-  if (level >= unlocks.thirdHero) roster.push(third);
+  const roster = SECT_HEROES[sect].filter((_, i) => level >= unlocks.heroes[i]!);
   const heroLevel = Math.min(heroConfig.maxLevel, Math.max(1, Math.round(level * config.heroLevelShare)));
   for (const hero of roster) player.heroes[hero] = { level: heroLevel, xp: 0, slots: {} };
   player.garrisonHero = roster[roster.length - 1]!;
@@ -110,10 +124,11 @@ function fullTroops(player: Player): Troops {
   const share = low + ((high - low) * (level - 1)) / (config.maxLevel - 1);
   const count = Math.round(armySizePerLevel * level * share);
   const tier = level >= 7 ? 2 : 1;
-  const favourite = FAVOURITE[player.sect];
-  const quarter = Math.floor(count / 4);
-  const troops: Troops = { [troopId("guard", tier)]: quarter, [troopId("swift", tier)]: quarter, [troopId("ranged", tier)]: quarter };
-  troops[troopId(favourite, tier)] = count - 2 * quarter;
+  const shares = troopShares(player.sect, level);
+  const troops: Troops = {};
+  let left = count;
+  for (const branch of BRANCHES) if (shares[branch]) left -= troops[troopId(branch, tier)] = Math.floor(count * shares[branch]);
+  troops[troopId("guard", tier)]! += left;
   return troops;
 }
 
@@ -164,7 +179,7 @@ function march(game: Game, player: Player, mode: "attack" | "gather", target: Ta
   if (heroes.length === 0) heroes.push(Object.keys(player.heroes)[0] as HeroId);
   try {
     const level = player.heroes[heroes[0]!]!.level;
-    const army = prepareArmy(game, { owner: player.id, mode, heroes, heroLevel: level, troops, target, from: player, to });
+    const army = prepareArmy(game, { owner: player.id, mode, heroes, heroLevel: level, troops, target, stance: npcStance(game, player.sect), from: player, to });
     takeForce(game, player, heroes, troops);
     dispatch(game, army);
     return true;

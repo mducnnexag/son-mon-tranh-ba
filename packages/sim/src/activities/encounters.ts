@@ -15,7 +15,10 @@ export function maybeEncounter(game: GameCore, player: Player, event: ActivityEv
 
   const infamy = game.infamyOf(player.id);
   const open = ENCOUNTERS.filter(
-    ({ minMainHall, infamy: range }) => player.buildings.main_hall >= minMainHall && (!range || (infamy >= range[0] && infamy <= range[1])),
+    ({ minMainHall, infamy: range, heroes }) =>
+      player.buildings.main_hall >= minMainHall &&
+      (!range || (infamy >= range[0] && infamy <= range[1])) &&
+      (!heroes || heroes.some((id) => player.heroes[id])),
   );
   // Đi hết các chuyện hợp cảnh rồi mới lặp lại.
   let fresh = open.filter((def) => !state.seen.includes(def.id));

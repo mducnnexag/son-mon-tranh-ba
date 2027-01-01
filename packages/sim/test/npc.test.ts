@@ -1,8 +1,8 @@
-import { npc as config, raid } from "@smtb/config";
+import { npc as config, raid, SECT_HEROES, SECTS, sects, troops as specs, unlocks } from "@smtb/config";
 import { describe, expect, test } from "vitest";
 import { Game } from "../src/game.ts";
 import { isWalkable } from "../src/terrain.ts";
-import { scoreTroops } from "../src/troops.ts";
+import { branchShares, scoreTroops } from "../src/troops.ts";
 import { newWorld } from "../src/world.ts";
 import { count, fakeActivities, HOUR, join, MINUTE, run, setup } from "./helpers.ts";
 
@@ -16,11 +16,11 @@ describe("thế giới mới", () => {
     expect(newWorld({ seed: 78, mapSize: 128, now: 0 }, modules).players).not.toEqual(state.players);
   });
 
-  test("đủ trạm, mỏ, sơn tặc và môn phái máy của cả ba phái, không đè lên nhau", () => {
+  test("đủ trạm, mỏ, sơn tặc và môn phái máy của cả tám phái, không đè lên nhau", () => {
     const game = new Game(structuredClone(state), modules);
     const walkable = game.land.terrain.ground.reduce((sum, _, i) => sum + (isWalkable(game.land.terrain, i % 128, Math.floor(i / 128)) ? 1 : 0), 0);
     expect(state.players.length).toBe(Math.round(walkable / config.cellsPerSect));
-    expect(new Set(state.players.map((player) => player.sect)).size).toBe(3);
+    expect(new Set(state.players.map((player) => player.sect)).size).toBe(SECTS.length);
     expect(new Set(state.players.map((player) => player.name)).size).toBe(state.players.length);
     const kinds = (kind: string) => state.objects.filter((object) => object.kind === kind).length;
     expect(kinds("post")).toBeGreaterThanOrEqual(6);
@@ -38,6 +38,22 @@ describe("thế giới mới", () => {
     expect(mean(big.filter((player) => ring(player) < 60))).toBeGreaterThan(mean(big.filter((player) => ring(player) > 90)) + 2);
     expect(Math.max(...big.map((player) => player.buildings.main_hall))).toBeLessThanOrEqual(config.maxLevel);
     for (const player of big) expect(player.res.silver).toBeGreaterThan(400 * player.buildings.main_hall);
+  });
+
+  test("mỗi phái đúng hiệp khách theo cấp, đông nhất là nhánh sở trường; Mặc Gia có Cơ Quan mà vẫn đủ người giữ nhà", () => {
+    for (const player of state.players) {
+      const level = player.buildings.main_hall;
+      expect(Object.keys(player.heroes)).toEqual(SECT_HEROES[player.sect].filter((_, i) => level >= unlocks.heroes[i]!));
+      expect(player.heroes[player.garrisonHero!]).toBeDefined();
+      const shares = branchShares(player.troops);
+      if (player.sect === "mac_gia") {
+        expect(shares.siege > 0).toBe(level >= unlocks.siege);
+        expect(shares.siege).toBeLessThan(0.25);
+      } else expect(shares[specs[sects[player.sect].elite].branch]).toBeGreaterThan(0.45);
+    }
+    const habitual = state.players.filter((player) => player.garrisonStance === sects[player.sect].stance).length;
+    expect(habitual / state.players.length).toBeGreaterThan(0.35);
+    expect(habitual).toBeLessThan(state.players.length);
   });
 
   test("người mới có mỏ, sơn tặc vừa sức và có khiên", () => {

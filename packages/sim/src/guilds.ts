@@ -1,12 +1,15 @@
 /** Bang hội: thành viên, giúp đỡ, tập kết. Thủ Sơn do hoạt động lo. */
-import { guild as config, unlocks } from "@smtb/config";
+import { guild as config, sectRules, unlocks } from "@smtb/config";
 import type { Target } from "@smtb/protocol";
-import { abandonTarget, aim, checkDeparture, dispatch, dropShield, prepareArmy, takeForce } from "./armies.ts";
+import { abandonTarget, aim, checkDeparture, dispatch, dropShield, prepareArmy, takeForce, touchListeners } from "./armies.ts";
 import { type Army, GameError, type Guild, type Player, type Rally } from "./contract.ts";
+import { stanceOr } from "./duels.ts";
+import { takeUpTo } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
 import { fail } from "./rules.ts";
-import { addTroops } from "./troops.ts";
+import { addTroops, countTroops, subtractTroops } from "./troops.ts";
 import { targetName } from "./views.ts";
+import { touchSecrets } from "./watch.ts";
 
 const fold = (text: string): string => text.normalize("NFC").toLocaleLowerCase("vi");
 
@@ -102,7 +105,31 @@ export const guildCommands: Commands = {
     return { helped };
   },
 
-  "rally.create"(game, player, { target: wanted, heroes, troops, waitSec }) {
+  /** Nga Mi chữa ngay cho đồng bang, tốn bạc của người chữa. Người nặng nhất được chữa trước. */
+  "guild.aid"(game, player, { player: id }) {
+    const guild = guildOf(game, player);
+    if (player.sect !== "nga_mi") fail("wrong_sect");
+    const patient = game.player(memberOf(guild, id).id);
+    if (patient === player) fail("bad_target");
+    if (player.aidReadyAt > game.now) fail("on_cooldown");
+    if (countTroops(patient.wounded) === 0) fail("nothing_to_do");
+    // Đang bị đánh thì Dược Lư không mở cửa: quân khỏe lại giữa trận sẽ làm sai số quân đã vào trận.
+    if (game.state.world.sieges[patient.id]) fail("busy");
+    const healed = takeUpTo(patient.wounded, sectRules.nga_mi.aidPerClinic * player.buildings.clinic);
+    const count = countTroops(healed);
+    game.spend(player.id, { silver: count * sectRules.nga_mi.aidSilverPerTroop });
+    player.aidReadyAt = game.now + sectRules.nga_mi.aidCooldownMs;
+    patient.wounded = subtractTroops(patient.wounded, healed);
+    patient.troops = addTroops(patient.troops, healed);
+    game.touch(player.id, "aidReadyAt");
+    game.touch(patient.id, "wounded", "troops");
+    game.notify(patient.id, { code: "aided", params: { by: player.name, count } });
+    game.emit({ type: "help", player: player.id, count: 1 });
+    game.track(player.id, "aid", { count });
+    return { healed: count };
+  },
+
+  "rally.create"(game, player, { target: wanted, heroes, troops, waitSec, stance }) {
     const guild = guildOf(game, player);
     if (player.buildings.main_hall < unlocks.rally) fail("requires_main_hall");
     const target = rallyTarget(game, player, wanted);
@@ -112,6 +139,7 @@ export const guildCommands: Commands = {
       guildId: guild.id,
       leader: player.id,
       target,
+      stance: stanceOr(stance, player.sect),
       startsAt: game.now + waitSec * 1000,
       parts: [{ player: player.id, heroes, troops: addTroops(troops, {}) }],
     };
@@ -166,22 +194,24 @@ function enter(game: Game, guild: Guild, player: Player, role: "leader" | "membe
   player.guildId = guild.id;
   game.touch(player.id, "guildId", "incoming");
   game.touchGuild(guild.id);
-  touchArmies(game, guild);
+  touchShared(game, guild);
   game.emit({ type: "guild_join", player: player.id, guild: guild.id });
   game.track(player.id, "guild_join");
 }
 
-/** Ai là đồng minh vừa đổi, nên phần chỉ đồng minh thấy trên mỗi đạo cũng đổi. */
-function touchArmies(game: Game, guild: Guild): void {
+/** Ai là đồng minh vừa đổi, nên phần chỉ đồng minh thấy trên mỗi đạo, mỗi bẫy cũng đổi. */
+function touchShared(game: Game, guild: Guild): void {
   const ids = new Set(guild.members.map((member) => member.id));
   for (const army of game.state.armies.values()) if (army.owner !== null && ids.has(army.owner)) game.touchArmy(army);
+  touchSecrets(game, guild.id, ids);
+  touchListeners(game, guild.id);
 }
 
 function leave(game: Game, guild: Guild, player: Player): void {
   for (const rally of [...game.state.rallies.values()]) {
     if (rally.guildId === guild.id && rally.parts.some((part) => part.player === player.id)) withdraw(game, rally, player.id);
   }
-  touchArmies(game, guild);
+  touchShared(game, guild);
   const leaver = memberOf(guild, player.id);
   guild.members = guild.members.filter((member) => member !== leaver);
   player.guildId = null;
@@ -237,6 +267,7 @@ export function startRally(game: Game, rally: Rally): void {
       heroLevel: leader.heroes[rally.parts[0]!.heroes[0]!]!.level,
       troops: rally.parts.reduce((sum, part) => addTroops(sum, part.troops), {}),
       target: rally.target,
+      stance: rally.stance,
       from: leader,
       to,
       extra: { parts: rally.parts },

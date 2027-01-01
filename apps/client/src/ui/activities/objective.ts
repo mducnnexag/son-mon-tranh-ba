@@ -7,6 +7,8 @@ import {
   economy,
   MAX_BUILDING_LEVEL,
   RESOURCES,
+  recruit,
+  structures,
   techniques,
   trainCost,
   troops as troopSpecs,
@@ -17,7 +19,7 @@ import {
   type Resources,
   type SectId,
 } from "@smtb/config";
-import { countTroops, positionAt, type Moving } from "@smtb/sim/shared";
+import { canPlaceStronghold, countTroops, Ground, isWalkable, positionAt, type Moving, type Terrain } from "@smtb/sim/shared";
 import type { ArmyView, MapObject, PlayerView, QuestView, StrongholdView, Target } from "@smtb/protocol";
 import type { Panel } from "../../state/ui.ts";
 import { upgradeBlock } from "../logic/buildings.ts";
@@ -29,7 +31,10 @@ export type Search =
   | { find: "node"; resource: ResourceId | null }
   | { find: "stronghold"; sect: SectId | null }
   | { find: "ally" }
-  | { find: "army" };
+  | { find: "army" }
+  /** Ô rừng hoặc đèo để nấp, và ô trống gần nhà để đặt bẫy. */
+  | { find: "lair" }
+  | { find: "yard" };
 
 /** `panel`: mở bảng. `map`: bay tới mục tiêu hợp nhất rồi chọn nó. */
 /** `job`: tới công trình để luyện quân hay chữa thương, không phải để nâng cấp. */
@@ -51,6 +56,7 @@ export function destination(o: Objective, me: Me): Destination {
   const building = (id: BuildingId) => open({ kind: "building", building: id });
   const work = (id: BuildingId): Destination => ({ go: "panel", panel: { kind: "building", building: id }, job: true });
   const map = (search: Search): Destination => ({ go: "map", search });
+  const inn = () => (me.buildings.main_hall < recruit.minMainHall ? building("main_hall") : open({ kind: "heroes", tab: "inn" }));
   if (o.kind === "reach") {
     switch (o.what) {
       case "building":
@@ -66,6 +72,8 @@ export function destination(o: Objective, me: Me): Destination {
         return open({ kind: "library" });
       case "hero_level":
         return open({ kind: "heroes" });
+      case "heroes":
+        return inn();
       case "guild":
         return me.buildings.main_hall < unlocks.guild ? building("main_hall") : open({ kind: "guild" });
       case "campaign":
@@ -86,6 +94,13 @@ export function destination(o: Objective, me: Me): Destination {
       return map({ find: "node", resource: o.resource ?? null });
     case "bandit":
       return map({ find: "bandit", minLevel: o.minLevel ?? 1 });
+    case "recruit":
+      return inn();
+    case "ambush":
+      return map({ find: "lair" });
+    case "trap":
+      return map({ find: "yard" });
+    case "duel":
     case "raid":
     case "scout":
       return map({ find: "stronghold", sect: me.tracking && o.what === "raid" ? techniques[me.tracking].sect : null });
@@ -132,11 +147,15 @@ export function rankFoes(me: Pick<Seeker, "id" | "x" | "y" | "power">, all: Iter
   return scored.sort((a, b) => a.score - b.score || (a.foe.id < b.foe.id ? -1 : 1));
 }
 
+/** Tìm chỗ nấp và chỗ đặt bẫy trong chừng này ô quanh nhà, hợp nhất là cách nhà `SPOT_BEST` ô. */
+const SPOT_REACH = Math.min(18, structures.reach);
+const SPOT_BEST = 7;
+
 /** Mục tiêu hợp nhất cho nhiệm vụ: gần, và vừa sức. */
 export function findTarget(
   search: Search,
   me: Seeker,
-  world: { objects: Iterable<MapObject>; strongholds: Iterable<StrongholdView>; armies: Iterable<Moving & { id: string; owner: string | null; guild: string | null; mode: string }>; guildTag: string | null; now: number },
+  world: { terrain?: Terrain | null; objects: Iterable<MapObject>; strongholds: Iterable<StrongholdView>; armies: Iterable<Moving & { id: string; owner: string | null; guild: string | null; mode: string }>; guildTag: string | null; now: number },
 ): Found | null {
   let best: { score: number; found: Found } | null = null;
   const offer = (score: number, target: Target, x: number, y: number) => {
@@ -171,6 +190,24 @@ export function findTarget(
         offer(far(at.x, at.y) + (a.mode === "gather" ? -10 : 0), { kind: "army", id: a.id }, Math.round(at.x), Math.round(at.y));
       }
       break;
+    case "lair":
+    case "yard": {
+      const { terrain } = world;
+      if (!terrain) break;
+      const homes = [...world.strongholds];
+      const taken = [...world.objects];
+      const lair = search.find === "lair";
+      for (let y = Math.max(0, me.y - SPOT_REACH); y <= Math.min(terrain.size - 1, me.y + SPOT_REACH); y++) {
+        for (let x = Math.max(0, me.x - SPOT_REACH); x <= Math.min(terrain.size - 1, me.x + SPOT_REACH); x++) {
+          const ground = terrain.ground[y * terrain.size + x];
+          const fits = lair ? (ground === Ground.forest || ground === Ground.pass) && isWalkable(terrain, x, y) : canPlaceStronghold(terrain, x, y);
+          if (!fits || homes.some((s) => Math.hypot(s.x - x, s.y - y) <= structures.clear) || taken.some((o) => Math.hypot(o.x - x, o.y - y) < 1.5)) continue;
+          // Cách nhà chừng vài ô: gần quá thì địch thấy nhà trước, xa quá thì không ai đi qua.
+          offer(Math.abs(far(x, y) - SPOT_BEST), { kind: "cell", x, y }, x, y);
+        }
+      }
+      break;
+    }
   }
   return (best as { found: Found } | null)?.found ?? null;
 }
@@ -213,7 +250,7 @@ export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Fo
   return next ? { kind: "do", quest: next.quest } : { kind: "none" };
 }
 
-export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "away"; end: number | null };
+export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "ambush" | "demolish" | "away"; end: number | null };
 
 /** Đạo quân đang đi làm đúng việc ấy, hoặc mọi đạo đều ở ngoài nên phải đợi một đạo về. */
 function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonly Sent[]): Waiting | null {
@@ -227,6 +264,8 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
       gather: mode === "gather",
       raid: mode === "attack" && aim === "stronghold",
       fragment: mode === "attack" && aim === "stronghold",
+      duel: mode === "attack" && (aim === "stronghold" || aim === "army"),
+      ambush: mode === "ambush",
       field_win: mode === "attack" && aim === "army",
       scout: mode === "scout",
       reinforce: mode === "reinforce",
@@ -235,7 +274,7 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
   }
   // Chim câu không chiếm chỗ của đạo quân nào.
   const out = armies.filter((a) => a.mode !== "scout");
-  if (o.what === "scout" || !out[0] || out.length < me.maxArmies) return null;
+  if (o.what === "scout" || o.what === "trap" || !out[0] || out.length < me.maxArmies) return null;
   const arrival = (a: Sent) => (a.state === "return" ? a.own?.arriveAt : null) ?? Infinity;
   const first = out.reduce((a, b) => (arrival(b) < arrival(a) ? b : a), out[0]!);
   return { kind: "army", id: first.id, state: "away", end: Number.isFinite(arrival(first)) ? arrival(first) : null };

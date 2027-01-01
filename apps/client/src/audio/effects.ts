@@ -1,4 +1,5 @@
 /** Hiệu ứng âm thanh. Nốt nhạc nằm trên cung Rê ngũ cung (Rê Mi Sol La Si) để hòa với nhạc nền. */
+import { battle } from "./battle.ts";
 import { BELL, blend, drum, flute, GONG, level, MONOCHORD, pitch, pluck, STEEL, strike, whoosh, WOOD, type Signal } from "./synth.ts";
 
 const [D4, E4, G4, A4, B4, D5, E5, G5, A5, D6] = [62, 64, 67, 69, 71, 74, 76, 79, 81, 86] as const;
@@ -11,6 +12,7 @@ const run = (rate: number, notes: readonly number[], gap: number, gain: number, 
 
 /** Đỉnh âm lượng và cách dựng từng hiệu ứng. */
 const recipes = {
+  ...battle,
   /** Chạm nút: gõ mõ rất khẽ. */
   tap: [0.16, (r) => wood(r, 1180)],
   /** Mở bảng: lật giấy và hai tiếng gảy. */
@@ -77,6 +79,8 @@ const recipes = {
 
 export type SoundName = keyof typeof recipes;
 export const SOUND_NAMES = Object.keys(recipes) as readonly SoundName[];
+/** Tiếng giao chiến nhường chỗ cho tiếng của giao diện khi quá nhiều tiếng cùng lúc. */
+export const isBattle = (name: SoundName): boolean => name in battle;
 
 export function renderEffect(name: SoundName, rate: number): Signal {
   const [peak, draw] = recipes[name];

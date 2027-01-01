@@ -8,6 +8,11 @@ services:
       POSTGRES_USER: smtb
       POSTGRES_DB: smtb
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Đặt DB_PASSWORD trong deploy/.env}
+    # Máy chủ báo "Bản lưu trong cơ sở dữ liệu có phiên bản …" rồi dừng: bản lưu do phiên bản khác của game ghi.
+    # Muốn giữ thế giới cũ thì chạy lại bản game cũ. Muốn bỏ hẳn và mở thế giới mới, MẤT HẾT tài khoản và tiến độ:
+    #   docker compose -f deploy/compose.yaml down
+    #   docker volume rm son-mon-tranh-ba_db
+    #   docker compose -f deploy/compose.yaml up -d --build
     volumes:
       - db:/var/lib/postgresql
     healthcheck:

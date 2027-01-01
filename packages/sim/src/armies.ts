@@ -1,29 +1,38 @@
-/** Quân ngoài bản đồ: xuất phát, đổi hướng, rút, tới nơi, thu thập, đuổi theo, về nhà, chim câu do thám. */
+/** Quân ngoài bản đồ: xuất phát, đổi hướng, rút, tới nơi, nấp, thu thập, đuổi theo, về nhà, chim câu do thám. */
 import {
   army as armyConfig,
+  auraRadius,
   combat as combatConfig,
   escort as escortConfig,
   guild as guildConfig,
   type HeroId,
+  heroes as heroSpecs,
   maxArmies,
   maxScouts,
   type Modifiers,
   RESOURCES,
   type Resources,
+  sectRules,
+  type StanceId,
   type TechniqueId,
   type Troops,
 } from "@smtb/config";
 import type { ArmyMode, NoticeCode, Target } from "@smtb/protocol";
 import { engage, joinDefense, leaveFight } from "./battles.ts";
-import { standUp } from "./combat.ts";
+import { isHeld, standUp } from "./combat.ts";
 import type { Army, Player, WorldObject } from "./contract.ts";
+import { stanceOr } from "./duels.ts";
 import { admitWounded } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
+import { bestOf } from "./household.ts";
 import { heroModifiers, type EquippedHero } from "./modifiers.ts";
 import { findPath, terrainSpeed, travelSpeed } from "./path.ts";
 import { fail, HOUR, noResources, resourcesAt, sumResources } from "./rules.ts";
 import { pathLength, positionAt } from "./shared.ts";
+import { finishDemolish, startDemolish } from "./structures.ts";
+import { Ground } from "./terrain.ts";
 import { addTroops, carryCapacity, countTroops, splitTroops, subtractTroops } from "./troops.ts";
+import { updateSight, watchTick } from "./watch.ts";
 import { queueRespawn } from "./world.ts";
 
 type Point = { x: number; y: number };
@@ -39,7 +48,7 @@ const SCOUT_REACH = 3;
 // ───────────── Tra cứu ─────────────
 
 const isScout = (army: Army): boolean => army.mode === "scout";
-const isAssault = (mode: ArmyMode): boolean => mode === "attack" || mode === "rally";
+export const isAssault = (mode: ArmyMode): boolean => mode === "attack" || mode === "rally";
 
 export function locate(army: Army, now: number): { x: number; y: number; angle: number } {
   return positionAt(army, now);
@@ -49,10 +58,11 @@ export function arriveAt(army: Army): number {
   return army.start + Math.ceil((pathLength(army.path) / army.speed) * 1000);
 }
 
-/** Người đang bị đạo này nhắm vào sơn môn hoặc quân. */
+/** Người đang bị đạo này nhắm vào sơn môn, quân hoặc tháp. */
 export function targetPlayer(game: Game, target: Target | null): string | null {
   if (target?.kind === "stronghold") return target.id;
   if (target?.kind === "army") return game.state.armies.get(target.id)?.owner ?? null;
+  if (target?.kind === "structure") return game.structures.get(target.id)?.owner ?? null;
   return null;
 }
 
@@ -77,13 +87,21 @@ export function armyModifiers(game: Game, army: Army): Modifiers {
 
 /** Quân tập kết đi theo đạo chậm nhất. */
 function paceOf(game: Game, army: Army, returning: boolean): number {
-  if (isScout(army)) return armyConfig.scoutSpeed;
-  const own = travelSpeed(army.troops, armyModifiers(game, army), returning);
+  if (isScout(army)) return armyConfig.scoutSpeed * (1 + bestOf(game.idleHeroes(game.player(army.owner!)), "scoutSpeed"));
+  const trip = { returning, laden: returning && sumResources(army.cargo) >= 1, reinforcing: army.mode === "reinforce" };
+  const own = travelSpeed(army.troops, armyModifiers(game, army), trip) * (1 - approachSlow(game, army));
   if (army.escort) return own * escortConfig.tiers[army.escort.tier]!.speed;
   if (!army.parts) return own;
   return Math.min(
-    ...army.parts.map((part) => travelSpeed(part.troops, heroModifiers(equip(game.player(part.player), part.heroes)), returning)),
-  );
+    ...army.parts.map((part) => travelSpeed(part.troops, heroModifiers(equip(game.player(part.player), part.heroes)), trip)),
+  ) * (1 - approachSlow(game, army));
+}
+
+/** Tô Cẩm Tú trấn giữ thì quân địch kéo tới đi chậm lại, tính cho cả chuyến theo người trấn giữ lúc nó lên đường. */
+function approachSlow(game: Game, { mode, target }: Army): number {
+  if (!isAssault(mode) || target?.kind !== "stronghold") return 0;
+  const keeper = game.state.players.get(target.id)?.garrisonHero;
+  return keeper ? (heroSpecs[keeper].passive?.approachSlow ?? 0) : 0;
 }
 
 /** Đạo đồn trú đang ở trong sơn môn này, kể cả khi đang cùng thủ. */
@@ -92,6 +110,12 @@ export function isStationedAt(army: Army, host: Player): boolean {
   if (army.state !== "station" && army.state !== "fight") return false;
   const [at] = army.path;
   return army.path.length === 1 && at![0] === host.x && at![1] === host.y;
+}
+
+/** Đạo viện binh đang cùng thủ trong sơn môn nó tới giúp. */
+function isInside(game: Game, army: Army): boolean {
+  const host = army.target?.kind === "stronghold" ? game.state.players.get(army.target.id) : undefined;
+  return host !== undefined && isStationedAt(army, host);
 }
 
 // ───────────── Đường đi ─────────────
@@ -158,10 +182,14 @@ function plot(game: Game, army: Army, from: Point, to: Point, stop: number, retu
   return { path, speed: pace * terrainSpeed(game.land.terrain, path) };
 }
 
+/** Đang kẹt trong bẫy: chưa tới giờ đi tiếp. Nhờ `start` nằm ở tương lai mà `positionAt` cho đứng yên tới lúc đó. */
+export const isStuck = (game: Game, army: Army): boolean => army.start > game.now;
+
 function setCourse(game: Game, army: Army, course: Course): void {
   army.path = course.path;
   army.speed = course.speed;
-  army.start = game.now;
+  // Đổi hướng hay rút lui thì vẫn phải gỡ xong bẫy đã.
+  army.start = Math.max(army.start, game.now);
   scheduleArmy(game, army);
   game.touchArmy(army);
 }
@@ -175,11 +203,30 @@ export function halt(game: Game, army: Army): void {
   game.touchArmy(army);
 }
 
+/** Giữ chân đạo đang đi tại chỗ chừng này, rồi nó tự đi tiếp đúng đường cũ. */
+export function holdBack(game: Game, army: Army, ms: number): void {
+  const { x, y } = locate(army, game.now);
+  let left = ((game.now - army.start) / 1000) * army.speed;
+  let next = 1;
+  for (; next < army.path.length - 1; next++) {
+    const [[ax, ay], [bx, by]] = [army.path[next - 1]!, army.path[next]!];
+    left -= Math.hypot(bx - ax, by - ay);
+    if (left < 0) break;
+  }
+  army.path = [[x, y], ...army.path.slice(next)];
+  army.start = game.now + ms;
+  scheduleArmy(game, army);
+  game.touchArmy(army);
+  touchTarget(game, army.target);
+}
+
 /** Đặt lại giờ hẹn của đạo theo trạng thái hiện tại. */
 export function scheduleArmy(game: Game, army: Army): void {
   let at: number | null = null;
   if (army.state === "gather") at = gatherEndsAt(game, army);
   else if (army.state === "return") at = arriveAt(army);
+  else if (army.state === "ambush") at = army.ambushAt! + sectRules.duong_mon.ambushMaxMs;
+  else if (army.state === "demolish") at = army.demolishAt!;
   // Đuổi theo quân đang đi thì xét mỗi giây, không hẹn giờ.
   else if (army.state === "march" && (army.target?.kind !== "army" || isScout(army))) at = arriveAt(army);
   game.timers.set(`army:${army.id}`, at);
@@ -190,10 +237,18 @@ export function runWarning(game: Game, army: Army): void {
   touchTarget(game, army.target);
 }
 
-/** Danh sách kẻ đang tới của người bị nhắm vào vừa đổi. */
+/** Danh sách kẻ đang tới của người bị nhắm vào vừa đổi. Cái Bang trong bang họ cũng thấy danh sách ấy. */
 export function touchTarget(game: Game, target: Target | null): void {
   const victim = targetPlayer(game, target);
-  if (victim !== null && game.state.players.has(victim)) game.touch(victim, "incoming");
+  const player = victim === null ? undefined : game.state.players.get(victim);
+  if (!player) return;
+  game.touch(player.id, "incoming");
+  if (target!.kind === "stronghold" && player.guildId !== null) touchListeners(game, player.guildId);
+}
+
+/** Người Cái Bang trong một bang: họ nghe ngóng được quân đang kéo tới đồng bang. */
+export function touchListeners(game: Game, guild: string): void {
+  for (const { id } of game.state.guilds.get(guild)?.members ?? []) if (game.player(id).sect === "cai_bang") game.touch(id, "incoming");
 }
 
 // ───────────── Chọn mục tiêu ─────────────
@@ -203,6 +258,12 @@ type Aim = { mode: ArmyMode; target: Target; to: Point };
 /** Kiểm tra lệnh xuất quân có hợp lệ không. `self` là đạo đang đổi hướng. */
 export function aim(game: Game, player: Player, mode: ArmyMode, target: Target, self?: Army): Aim {
   const { players, armies, objects } = game.state;
+  if (mode === "ambush") {
+    if (player.sect !== "duong_mon") fail("wrong_sect");
+    if (target.kind !== "cell") fail("bad_target");
+    const ground = game.land.groundAt(target.x, target.y);
+    if (ground !== Ground.forest && ground !== Ground.pass) fail("bad_place");
+  }
   switch (target.kind) {
     case "cell":
       if (!game.land.isWalkable(target.x, target.y)) fail("no_path");
@@ -224,6 +285,7 @@ export function aim(game: Game, player: Player, mode: ArmyMode, target: Target, 
     case "army": {
       if (!isAssault(mode)) fail("bad_target");
       const foe = armies.get(target.id) ?? fail("target_gone");
+      if (!game.canSee(player.id, foe.id)) fail("target_gone");
       if (foe.owner === player.id || foe.parts?.some((part) => part.player === player.id)) fail("bad_target");
       if (foe.owner !== null && game.allies(player.id, foe.owner)) fail("bad_target");
       if (isScout(foe) || countTroops(foe.troops) === 0) fail("bad_target");
@@ -250,6 +312,14 @@ export function aim(game: Game, player: Player, mode: ArmyMode, target: Target, 
       const object = objects.get(target.id);
       if (object?.kind !== target.kind) fail("target_gone");
       return { mode, target, to: object };
+    }
+    case "structure": {
+      const structure = game.structures.get(target.id);
+      if (!structure || !game.canSee(player.id, structure.id)) fail("target_gone");
+      // Bẫy thì chỉ có tránh, không phá được.
+      if (mode !== "attack" || structure.kind !== "tower") fail("bad_target");
+      if (structure.owner === player.id || game.allies(player.id, structure.owner)) fail("bad_target");
+      return { mode, target, to: structure };
     }
     case "post":
       return fail("bad_target");
@@ -309,6 +379,8 @@ type Launch = {
   heroLevel?: number;
   troops: Troops;
   target: Target;
+  /** Thế tỷ võ. Bỏ trống là thế quen tay của phái. */
+  stance?: StanceId | null | undefined;
   from: Point;
   to: Point;
   /** Phần cố định của riêng vài loại đạo. */
@@ -316,8 +388,9 @@ type Launch = {
 };
 
 /** Tạo một đạo và cho lên đường. Quân phải được lấy ra khỏi sơn môn từ trước. Ném lỗi nếu không có đường. */
-export function prepareArmy(game: Game, { owner, mode, heroes = [], heroLevel = 0, troops, target, from, to, extra }: Launch): Army {
+export function prepareArmy(game: Game, { owner, mode, heroes = [], heroLevel = 0, troops, target, stance, from, to, extra }: Launch): Army {
   const clean = addTroops(troops, {});
+  const sect = owner === null || mode === "scout" ? null : game.player(owner).sect;
   const army: Army = {
     id: "",
     owner,
@@ -336,6 +409,7 @@ export function prepareArmy(game: Game, { owner, mode, heroes = [], heroLevel = 
     speed: 1,
     gatherAt: null,
     home: { x: from.x, y: from.y },
+    stance: sect && stanceOr(stance, sect),
     ...extra,
   };
   const course = plot(game, army, from, to, stopDistance(army, target)) ?? fail("no_path");
@@ -355,7 +429,7 @@ export function dispatch(game: Game, army: Army): void {
 }
 
 export const armyCommands: Commands = {
-  "army.send"(game, player, { heroes, troops, target: wanted, mode: wantedMode }) {
+  "army.send"(game, player, { heroes, troops, target: wanted, mode: wantedMode, stance }) {
     const { mode, target, to } = aim(game, player, wantedMode, wanted);
     checkDeparture(game, player, heroes, troops);
     const army = prepareArmy(game, {
@@ -365,6 +439,7 @@ export const armyCommands: Commands = {
       heroLevel: player.heroes[heroes[0]!]!.level,
       troops,
       target,
+      stance,
       from: player,
       to,
     });
@@ -380,9 +455,10 @@ export const armyCommands: Commands = {
     const army = ownArmy(game, player, id);
     if (army.mode === "rally" || army.mode === "escort" || isScout(army)) fail("bad_target");
     if (countTroops(army.troops) === 0) fail("army_empty");
+    if (isHeld(army.fight, game.now)) fail("busy");
     const { mode, target, to } = aim(game, player, wantedMode, wanted, army);
     const from = locate(army, game.now);
-    const course = plot(game, { ...army, mode }, from, to, stopDistance({ mode }, target)) ?? fail("no_path");
+    const course = plot(game, { ...army, mode, target }, from, to, stopDistance({ mode }, target)) ?? fail("no_path");
     if (isAssault(mode)) dropShield(game, player, target);
     leavePlace(game, army);
     // Trúng đòn cuối lúc rút mà tan cả đạo thì không đi đâu được nữa.
@@ -400,6 +476,7 @@ export const armyCommands: Commands = {
   "army.recall"(game, player, { army: id }) {
     const army = ownArmy(game, player, id);
     if (army.state === "return") fail("nothing_to_do");
+    if (isHeld(army.fight, game.now)) fail("busy");
     leavePlace(game, army);
     if (countTroops(army.troops) > 0 || isScout(army)) sendHome(game, army);
     return null;
@@ -408,7 +485,7 @@ export const armyCommands: Commands = {
   "scout.send"(game, player, { target }) {
     if (target.kind !== "stronghold" && target.kind !== "army") fail("bad_target");
     const victim = targetPlayer(game, target);
-    if (target.kind === "army" && !game.state.armies.has(target.id)) fail("target_gone");
+    if (target.kind === "army" && !(game.state.armies.has(target.id) && game.canSee(player.id, target.id))) fail("target_gone");
     if (victim === null) fail("bad_target");
     if (!game.state.players.has(victim)) fail("target_gone");
     if (victim === player.id || game.allies(player.id, victim)) fail("bad_target");
@@ -425,9 +502,17 @@ function ownArmy(game: Game, player: Player, id: string): Army {
   return army;
 }
 
-/** Thôi việc đang làm ở chỗ hiện tại: dừng khai thác, rời trận (chịu thêm một đòn), rời nơi đồn trú. */
+/** Thôi nấp, thôi phá tháp. */
+export function stopWork(army: Army): void {
+  delete army.ambushAt;
+  delete army.seenBy;
+  delete army.demolishAt;
+}
+
+/** Thôi việc đang làm ở chỗ hiện tại: dừng khai thác, rời trận (chịu thêm một đòn), rời nơi đồn trú, rời chỗ nấp. */
 function leavePlace(game: Game, army: Army): void {
   const previous = army.target;
+  stopWork(army);
   if (army.state === "fight") leaveFight(game, army);
   if (army.gatherAt !== null) stopGathering(game, army);
   if (army.mode === "reinforce") touchHost(game, previous);
@@ -449,6 +534,7 @@ export function sendHome(game: Game, army: Army): void {
   army.target = null;
   army.state = "return";
   standUp(army);
+  stopWork(army);
   delete army.fight;
   delete army.escort;
   const back = plot(game, army, from, army.home, 0, true);
@@ -457,8 +543,16 @@ export function sendHome(game: Game, army: Army): void {
   for (const id of participants(army)) game.touch(id, "heroes");
 }
 
-/** Mục tiêu không còn đánh hoặc giúp được nữa: báo cho chủ quân rồi về. */
+/** Mục tiêu không còn đánh hoặc giúp được nữa: báo cho chủ quân rồi về. Đang bị chặn đánh giữa đường thì đánh xong mới về. */
 export function abandonTarget(game: Game, army: Army, notice: NoticeCode = "target_gone"): void {
+  if (army.state === "fight" && !army.fight?.attacking && army.gatherAt === null && !isInside(game, army)) {
+    for (const id of participants(army)) game.notify(id, { code: notice });
+    const previous = army.target;
+    if (army.mode === "reinforce") touchHost(game, previous);
+    army.target = null;
+    game.touchArmy(army);
+    return touchTarget(game, previous);
+  }
   leavePlace(game, army);
   if (countTroops(army.troops) === 0 && !isScout(army)) return;
   for (const id of participants(army)) game.notify(id, { code: notice });
@@ -530,6 +624,8 @@ export function stationAt(game: Game, army: Army): void {
 
 export function runArmyTimer(game: Game, army: Army): void {
   if (army.state === "return") disband(game, army);
+  else if (army.state === "ambush") sendHome(game, army);
+  else if (army.state === "demolish") finishDemolish(game, army);
   else if (army.state === "gather") {
     stopGathering(game, army);
     sendHome(game, army);
@@ -584,11 +680,25 @@ function arrive(game: Game, army: Army): void {
     }
     case "cell":
       halt(game, army);
-      stationAt(game, army);
+      if (army.mode === "ambush") hide(game, army);
+      else stationAt(game, army);
+      return;
+    case "structure":
+      startDemolish(game, army);
       return;
     case "army":
       return;
   }
+}
+
+/** Vào chỗ nấp. Từ lúc này chỉ người cùng bang và ai nhận ra được mới thấy, nên xét ngay để người đang thấy không bị chớp mất. */
+function hide(game: Game, army: Army): void {
+  army.state = "ambush";
+  army.ambushAt = game.now;
+  updateSight(game, [army]);
+  scheduleArmy(game, army);
+  game.touchArmy(army);
+  for (const id of participants(army)) game.touch(id, "heroes");
 }
 
 // ───────────── Thu thập ─────────────
@@ -598,11 +708,54 @@ function gatherPlan(game: Game, army: Army): { node: WorldObject & { kind: "node
   if (node?.kind !== "node") return null;
   const modifiers = armyModifiers(game, army);
   const room = Math.max(0, carryCapacity(army.troops, modifiers) - sumResources(army.cargo));
-  return {
-    node,
-    perHour: armyConfig.gatherPerHour * (1 + (node.resource === "iron" ? (modifiers.gatherIron ?? 0) : 0)),
-    limit: Math.min(room, node.left),
-  };
+  const beggar = army.owner !== null && game.player(army.owner).sect === "cai_bang";
+  const bonus =
+    (beggar ? sectRules.cai_bang.gatherSpeed : 0) +
+    (modifiers.gatherSpeed ?? 0) +
+    (node.resource === "food" ? (modifiers.gatherFood ?? 0) : 0) +
+    (node.resource === "iron" ? (modifiers.gatherIron ?? 0) : 0) +
+    (army.aura ?? 0);
+  return { node, perHour: armyConfig.gatherPerHour * (1 + bonus), limit: Math.min(room, node.left) };
+}
+
+/** Hà Bán Thành giúp quanh chỗ đạo của ông đang đứng yên: đang thu thập hoặc đóng quân. */
+const auraOf = (army: Army): number =>
+  (army.state === "gather" || army.state === "station") && army.heroes[0] ? (heroSpecs[army.heroes[0]].passive?.gatherAura ?? 0) : 0;
+
+/** Phần nhanh hơn mà đạo này được hưởng từ các đạo đang giúp quanh nó. Không cộng dồn. */
+function auraAt(game: Game, army: Army, helpers: readonly Army[]): number {
+  let best = 0;
+  const [x, y] = army.path[0]!;
+  for (const helper of helpers) {
+    if (helper.owner === null || army.owner === null || (helper.owner !== army.owner && !game.allies(helper.owner, army.owner))) continue;
+    const [hx, hy] = helper.path[0]!;
+    if (Math.hypot(hx - x, hy - y) <= auraRadius) best = Math.max(best, auraOf(helper));
+  }
+  return best;
+}
+
+/** Người giúp vừa tới hoặc vừa đi thì tốc độ của các đạo quanh đó đổi từ lúc này. */
+function refreshAuras(game: Game, armies: readonly Army[]): void {
+  const helpers = armies.filter((army) => auraOf(army) > 0);
+  for (const army of armies) {
+    if (army.state !== "gather" || (helpers.length === 0 && !army.aura)) continue;
+    const aura = auraAt(game, army, helpers);
+    if (aura === (army.aura ?? 0)) continue;
+    changeGathering(game, army, () => setAura(army, aura));
+  }
+}
+
+function setAura(army: Army, aura: number): void {
+  if (aura > 0) army.aura = aura;
+  else delete army.aura;
+}
+
+/** Đổi thứ gì đó làm tốc độ thu thập đổi theo: phần đã khai thác tính theo tốc độ cũ, từ đây tính theo tốc độ mới. */
+export function changeGathering(game: Game, army: Army, change: () => void): void {
+  bankGathered(game, army);
+  change();
+  scheduleArmy(game, army);
+  game.touchArmy(army);
 }
 
 export function gatherEndsAt(game: Game, army: Army): number {
@@ -627,23 +780,35 @@ export function startGathering(game: Game, army: Army): void {
   army.state = "gather";
   army.gatherAt = game.now;
   halt(game, army);
+  const helpers = [...game.state.armies.values()].filter((other) => auraOf(other) > 0);
+  setAura(army, auraAt(game, army, helpers));
+  scheduleArmy(game, army);
   plan.node.by = army.owner;
   game.touchObject(plan.node);
   for (const id of participants(army)) game.touch(id, "heroes");
 }
 
-/** Cộng phần đã khai thác vào hàng mang theo. Vẫn giữ mỏ. */
-export function settleGathering(game: Game, army: Army): void {
+/** Cộng phần đã khai thác tới lúc này vào hàng mang theo, chưa báo cáo. */
+function bankGathered(game: Game, army: Army): void {
   const plan = army.state === "gather" ? gatherPlan(game, army) : null;
-  if (!plan || army.owner === null) return;
+  if (!plan) return;
   const amount = gathered(game, army, plan);
   const { node } = plan;
   army.cargo[node.resource] += amount;
+  army.dug = (army.dug ?? 0) + amount;
   army.gatherAt = game.now;
   node.left -= amount;
   game.touchArmy(army);
   game.touchObject(node);
-  const whole = Math.floor(amount);
+}
+
+/** Chốt phần đã khai thác và báo cáo. Vẫn giữ mỏ. */
+export function settleGathering(game: Game, army: Army): void {
+  const node = army.target?.kind === "node" ? game.state.objects.get(army.target.id) : undefined;
+  if (army.state !== "gather" || node?.kind !== "node" || army.owner === null) return;
+  bankGathered(game, army);
+  const whole = Math.floor(army.dug ?? 0);
+  delete army.dug;
   if (whole <= 0) return;
   const owner = game.player(army.owner);
   owner.stats.gathered += whole;
@@ -656,6 +821,7 @@ export function settleGathering(game: Game, army: Army): void {
 export function stopGathering(game: Game, army: Army): void {
   settleGathering(game, army);
   army.gatherAt = null;
+  delete army.aura;
   const node = army.target?.kind === "node" ? game.state.objects.get(army.target.id) : undefined;
   if (node?.kind !== "node") return;
   node.by = null;
@@ -670,16 +836,20 @@ export function stopGathering(game: Game, army: Army): void {
 // ───────────── Đuổi theo ─────────────
 
 export function armyTick(game: Game): void {
-  for (const army of [...game.state.armies.values()]) {
-    if (army.state === "march" && army.target?.kind === "army" && !isScout(army)) chase(game, army, army.target.id);
+  const armies = [...game.state.armies.values()];
+  for (const army of armies) {
+    if (army.state === "march" && army.target?.kind === "army" && !isScout(army) && !isStuck(game, army)) chase(game, army, army.target.id);
   }
+  refreshAuras(game, armies);
+  watchTick(game);
 }
 
 function chase(game: Game, army: Army, targetId: string): void {
   const foe = game.state.armies.get(targetId);
   const host = foe?.target?.kind === "stronghold" ? game.state.players.get(foe.target.id) : undefined;
   const allied = foe?.owner != null && army.owner !== null && game.allies(army.owner, foe.owner);
-  if (!foe || allied || countTroops(foe.troops) === 0 || (host && isStationedAt(foe, host))) return abandonTarget(game, army);
+  const lost = !foe || (army.owner !== null && !game.canSee(army.owner, foe.id));
+  if (lost || allied || countTroops(foe.troops) === 0 || (host && isStationedAt(foe, host))) return abandonTarget(game, army);
 
   const me = locate(army, game.now);
   const at = locate(foe, game.now);
@@ -719,7 +889,7 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
   const foe = target.kind === "army" ? game.state.armies.get(target.id) : undefined;
   const victimId = targetPlayer(game, target);
   const victim = victimId === null ? undefined : game.state.players.get(victimId);
-  if (!at || !victim || (target.kind === "army" && !foe)) return abandonTarget(game, bird);
+  if (!at || !victim || (target.kind === "army" && !(foe && game.canSee(spy.id, foe.id)))) return abandonTarget(game, bird);
 
   const me = locate(bird, game.now);
   if (Math.hypot(at.x - me.x, at.y - me.y) > SCOUT_REACH) {
@@ -742,6 +912,7 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
       heroes: levels(victim, foe.heroes),
       res: floor(foe.cargo),
       wall: null,
+      stance: foe.stance,
       reinforcements: 0,
       learned: [],
     });
@@ -755,12 +926,16 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
       heroes: levels(victim, victim.garrisonHero === null ? [] : [victim.garrisonHero]),
       res: floor(resourcesAt(victim, game.now)),
       wall: victim.buildings.wall,
+      stance: victim.garrisonHero === null ? null : victim.garrisonStance,
       reinforcements: guests.reduce((sum, army) => sum + countTroops(army.troops), 0),
       learned: [...victim.learned],
     });
   }
-  game.report(victim.id, { kind: "scouted", byName: spy.name });
-  game.notify(victim.id, { code: "scouted", params: { by: spy.name } });
+  // Hắc Nha đang ở nhà lo chim câu thì không ai hay.
+  if (bestOf(game.idleHeroes(spy), "quietScout") < 1) {
+    game.report(victim.id, { kind: "scouted", byName: spy.name });
+    game.notify(victim.id, { code: "scouted", params: { by: spy.name } });
+  }
   game.emit({ type: "scout", player: spy.id });
   sendHome(game, bird);
 }

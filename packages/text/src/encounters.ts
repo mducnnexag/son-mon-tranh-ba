@@ -425,4 +425,448 @@ export const encounters: Texts = {
       },
     },
   },
+
+  // ───────── Người quen trên giang hồ ─────────
+
+  e_twins: {
+    title: "Hai người một khuôn mặt",
+    story: "Ngã ba có hai người giống nhau như đúc, một người đứng yên, một người đi vòng quanh người kia. Hai anh em song sinh họ Đường cùng hỏi bạn một câu: “Tới trước là giỏi, hay trúng trước là giỏi?”",
+    choices: {
+      hit: {
+        label: "Trúng trước là giỏi",
+        outcomes: { bow: "Đường Cô Hồng gật đầu, sửa lại cho bạn cách cầm cung. Đường Song Phi giận dỗi bỏ đi trước, và vì thế hôm ấy vẫn tới trước." },
+      },
+      first: {
+        label: "Tới trước là giỏi",
+        outcomes: { shortcut: "Đường Song Phi chỉ cho bạn một lối tắt rồi biến mất giữa câu chào. Lối ấy ngắn thật, chỉ hơi nhiều vách đá." },
+      },
+      swap: {
+        label: "Thử đổi việc cho nhau một hôm",
+        outcomes: {
+          learned: "Cô Hồng chạy, Song Phi ngắm. Chiều về hai người im lặng rất lâu, rồi mỗi người bứt nửa chiếc khuy áo, ghép lại đưa bạn làm tin.",
+          stray: "Song Phi ngắm đúng ba nhịp thở thì chán, buông đại một mũi. Mũi tên bay qua nón của cả đoàn, và cả đoàn nằm rạp tới tối.",
+        },
+      },
+    },
+  },
+  e_letter: {
+    title: "Lá thư gói cánh hoa",
+    story: "Thuyền của Tống Hành Chu buộc ở bến từ sáng mà chưa đi. Anh nhờ bạn cầm sang bờ bên kia một lá thư cho Liễu Như Sương. “Tại hôm nay nước ngược,” anh nói. Nước đang xuôi.",
+    choices: {
+      deliver: {
+        label: "Cầm thư sang giao",
+        outcomes: { smile: "Liễu Như Sương đọc xong, hỏi có đúng là nước đang ngược không. Nghe bạn đáp, cô cười, gửi về một cành hoa và chút quà cho người đưa thư." },
+      },
+      peek: {
+        label: "Mở ra xem trước",
+        outcomes: {
+          petal: "Trong thư chỉ có một cánh hoa khô và hai chữ: “Còn nợ.” Bạn dán lại thật khéo, và hiểu ra thư hay không cần dài.",
+          stuck: "Cánh hoa bay ra dính vào mũi bạn, gỡ thế nào cũng không rơi. Ai gặp trên đường cũng biết bạn vừa làm gì.",
+        },
+      },
+      push: {
+        label: "Tháo dây, đẩy thuyền ra sông",
+        outcomes: {
+          across: "Thuyền trôi thẳng sang bờ bên kia, vì nước đúng là đang xuôi. Tối ấy có người mang tới cho bạn một đôi đũa khắc hoa, nhắn rằng hôm cưới nhớ cầm theo.",
+          adrift: "Anh quên mang mái chèo. Thuyền trôi qua bến Nga Mi, qua luôn cả chợ huyện, và đệ tử của bạn phải lội theo mà vớt.",
+        },
+      },
+    },
+  },
+  e_bridge: {
+    title: "Cây cầu một người đi",
+    story: "Hai đoàn người đứng ở hai đầu cầu từ sáng. Bên này Loan Ngọc Dao nhường cho bên kia qua trước. Bên kia Dạ Vô Nguyệt cũng nhường. Xe hàng ùn dài ba dặm, và không ai dám hỏi hai người quen nhau từ bao giờ.",
+    choices: {
+      her: {
+        label: "Mời Loan Ngọc Dao qua trước",
+        outcomes: { pause: "Tới giữa cầu nàng bước chậm lại một nhịp, rồi đi tiếp. Dân chờ cầu mừng rỡ chia quà cho bạn. Bên kia sông, trời tối sớm hơn thường lệ." },
+      },
+      him: {
+        label: "Mời Dạ Vô Nguyệt qua trước",
+        outcomes: { flower: "Ngài đi ngang, để lại trên lan can một bông hoa còn sương và một túi bạc cho bạn. Thiên hạ thì chỉ kể rằng bạn bắt tay với Minh Giáo." },
+      },
+      plank: {
+        label: "Bắc thêm một cây cầu",
+        outcomes: {
+          both: "Hai đoàn qua sông cùng lúc, mỗi bên một cầu, không ai nhìn sang, mà tới giữa dòng thì cùng bước chậm. Hôm sau có hai sứ giả tới, mang hai món quà giống hệt nhau.",
+          polite: "Cầu mới đẹp quá, hai bên lại nhường nhau thêm nửa ngày nữa. Bạn ngồi xem và hiểu ra: có những thế giằng co không ai muốn thắng.",
+        },
+      },
+    },
+  },
+  e_porridge: {
+    title: "Bát cháo của vợ cũ",
+    story: "Tiêu Bất Y ngồi nấp sau gốc cây, cách hàng cháo của Hoa Tam Nương đúng hai mươi bước. “Vợ cũ ta bán cho cả thiên hạ, trừ ta.” Ông dúi cho bạn ba đồng. “Mua hộ một bát. Đừng bảo là cho ai.”",
+    choices: {
+      honest: {
+        label: "Nói thật là mua cho ông ấy",
+        outcomes: {
+          scold: "Hoa Tam Nương mắng vọng qua vai bạn tròn một nén nhang, rồi múc đầy bát, thêm hai quả trứng. “Bảo là cháo thừa. Không thì ông ấy lại tưởng.”",
+          scarf: "Bà im lặng, bọc bát cháo bằng tấm khăn cũ. Tiêu Bất Y nhìn tấm khăn, tỉnh rượu hẳn, tháo miếng ngọc bên hông đưa cho bạn.",
+        },
+      },
+      lie: {
+        label: "Bảo là mua cho mình",
+        outcomes: { spicy: "Bà múc cho bạn bát cay nhất nồi, rồi đứng xem bạn ăn hết. Sau gốc cây có người cười tới đánh đổ cả rượu." },
+      },
+      drag: {
+        label: "Trả nợ cũ, lôi ông ra ngồi bàn",
+        outcomes: {
+          dishes: "Hai người cãi nhau từ nồi cháo ngược về chuyện hai mươi năm trước, cãi xong thì cùng rửa bát. Anh em Cái Bang dúi cho bạn một tấm thẻ tre: có việc cứ gọi.",
+          flee: "Vừa thấy cây gậy trúc, ông say lại ngay tức khắc rồi biến mất. Bạn ở lại đền cái bàn gãy, được bà dạy cho ba thế gậy.",
+        },
+      },
+    },
+  },
+  e_empty_chair: {
+    title: "Chiếc ghế trống",
+    story: "Thẩm Trường Phong hẹn đấu với Đường Vô Ảnh ở tửu lâu, đợi đã ba canh giờ. Ghế đối diện vẫn trống, chỉ có chén trà trước ghế là cứ vơi dần. Ông quay sang bạn: “Ngươi có thấy ai ngồi đó không?”",
+    choices: {
+      tea: {
+        label: "Chỉ vào chén trà",
+        outcomes: { refill: "Thẩm Trường Phong bật cười, rót đầy chén ấy. “Vậy là đã tới, và đã ngồi nghe ta nói xấu suốt ba canh giờ.” Ông dạy bạn cách nhìn bằng tai." },
+      },
+      nobody: {
+        label: "Bảo là không thấy ai",
+        outcomes: { thanks: "Ông thở dài ra về. Chiếc ghế trống nói khẽ: “Cảm ơn.” Lúc đứng dậy, bạn thấy trong túi có thêm một thứ không phải của mình." },
+      },
+      sit: {
+        label: "Kéo ghế ngồi thử",
+        outcomes: {
+          warm: "Ghế còn ấm mà không có ai. Trên bàn có hàng chữ viết bằng nước trà: “Hẹn năm sau.” Thẩm Trường Phong đãi bạn uống nốt cả ấm.",
+          taken: "Ghế không trống. Hai vị cao thủ nhìn bạn, rồi lần đầu tiên trong đời đồng ý với nhau: đánh người này trước đã.",
+        },
+      },
+    },
+  },
+  e_rice_carts: {
+    title: "Ba đao trước xe gạo",
+    story: "Đồ Tam Đao chặn mười xe gạo giữa đường. Đứng chắn chỉ có Hà Bán Thành, tay cầm mỗi cái muôi. “Năm xưa nhà ngươi phát cho ta bát cháo nguội,” Đồ Tam Đao nói. “Nay ta tới đòi bát nóng.”",
+    choices: {
+      stand: {
+        label: "Ra đứng cạnh Hà Bán Thành",
+        outcomes: {
+          ladle: "Đồ Tam Đao đếm người bên bạn, đếm lại đao của mình, rồi chỉ xin đúng một bát cháo nóng. Hà Bán Thành tặng bạn cái muôi: cả vùng này thấy nó là mở cửa.",
+          spill: "Đánh nhau một trận ra trò, gạo đổ trắng đường. Dân quanh đó chạy ra, vừa nhặt gạo vừa băng bó cho người của bạn.",
+        },
+      },
+      ransom: {
+        label: "Bỏ tiền chuộc đoàn xe",
+        outcomes: { ledger: "Đồ Tam Đao cắn thử từng đồng rồi cho xe đi. Hà Bán Thành ghi tên bạn vào sổ, chia cho bạn một xe, vì ghi thế thì sổ mới cân." },
+      },
+      share: {
+        label: "Bàn với Đồ Tam Đao chia đôi",
+        outcomes: { halves: "Mỗi bên năm xe. Hà Bán Thành không mắng, chỉ đưa bạn cái muôi: “Nhà đông người thì cần thứ này hơn ta.” Cái muôi nặng tay lạ thường." },
+      },
+    },
+  },
+  e_maze: {
+    title: "Tám lối vào, một mâm cơm",
+    story: "Giữa đường mọc lên một trận đá. Ngồi trong là Mặc Diễn, mải vẽ máy tới quên đói. Đứng ngoài là học trò ông, Cơ Thanh Ly, tay bưng mâm cơm: “Thầy chưa ăn thì thầy chưa ra.” Cả hai cùng nhìn sang bạn.",
+    choices: {
+      carry: {
+        label: "Bưng cơm vào trận",
+        outcomes: {
+          found: "Bạn rẽ bừa bốn lần mà tới đúng chỗ. Mặc Diễn ăn ba bát, vẽ tặng bạn một kiểu đòn bẩy ngay trên tờ giấy gói cơm.",
+          lost: "Bạn vòng lại chỗ cũ sáu lần, mâm cơm vơi dần vì bạn đói. Cơ Thanh Ly ghi chép rất kỹ: chưa ai từng lạc kiểu này.",
+        },
+      },
+      draw: {
+        label: "Vẽ thêm cái bàn ăn vào bản vẽ",
+        outcomes: {
+          supper: "Mặc Diễn nhìn cỗ máy phá thành tự dưng có chỗ đặt mâm, nghĩ một lúc, rồi đứng dậy đi ăn thật. Hai thầy trò gửi bạn một bánh răng đồng làm tin.",
+          legs: "Ông khen ý hay, chê chân bàn yếu, rồi ngồi vẽ lại chân bàn tới nửa đêm. Cơm nguội ngắt, còn bạn thì giờ rất rành về chân bàn.",
+        },
+      },
+      dismantle: {
+        label: "Dỡ bớt một tảng đá",
+        outcomes: { collapse: "Bạn dỡ đúng tảng giữ nhịp, cả trận đổ rầm rầm. Mặc Diễn mừng rỡ chia cho bạn gỗ sắt thừa. Cơ Thanh Ly không nói gì, chỉ nhìn bạn rất lâu." },
+      },
+    },
+  },
+  e_seven_dishes: {
+    title: "Bữa cơm nhà họ Đường",
+    story: "Ôn Nhược Lan giữ bạn lại ăn cơm. Bảy món thơm lừng, bà dặn có một món chớ đụng tới, rồi ngẩn ra vì quên mất là món nào. Từ chiếc ghế trông như bỏ trống, Đường Vô Ảnh khẽ cười.",
+    choices: {
+      rice: {
+        label: "Chỉ ăn cơm trắng",
+        outcomes: { plain: "Ôn Nhược Lan khen bạn dễ nuôi, xới tới bát thứ tư. Ra khỏi cổng bạn mới nghe bà reo lên: “Nhớ rồi, không phải món nào cả, là cái nồi cơm!”" },
+      },
+      follow: {
+        label: "Đợi ông chủ gắp món nào trước",
+        outcomes: {
+          leaf: "Một đôi đũa tự bay lên gắp miếng cá. Bạn gắp theo, ngon tới mức xin thêm cơm. Lúc dọn mâm, cạnh bát bạn có một chiếc lá trúc bằng bạc.",
+          teased: "Đôi đũa gắp đủ bảy món, lần nào cũng dừng ngay trước miệng. Bạn chờ tới lúc dọn mâm, và hiểu thế nào là mai phục.",
+        },
+      },
+      taste: {
+        label: "Nếm mỗi món một miếng",
+        outcomes: {
+          immune: "Bạn nếm đủ bảy món mà vẫn ngồi thẳng. Ôn Nhược Lan mừng quá, lấy sổ ra hỏi từng món vị gì, rồi tặng bạn ba viên đan.",
+          asleep: "Món thứ năm ngon lạ, sau đó bạn ngủ một ngày. Mấy đệ tử ăn vụng phần thừa thì ngủ hai ngày.",
+        },
+      },
+    },
+  },
+  e_gate: {
+    title: "Cái cổng nửa sắt nửa gỗ",
+    story: "Lão Thiết và Lỗ Đại Chùy nhận chung một cái cổng làng. Một người bảo cổng phải bằng sắt, một người bảo phải bằng gỗ, và cả hai toàn nói chuyện bằng búa. Làng mất ngủ ba đêm rồi.",
+    choices: {
+      iron: {
+        label: "Góp sắt cho Lão Thiết",
+        outcomes: { clang: "Cổng sắt dựng xong, đóng một cái là cả làng giật mình. Lão Thiết chia lại cho bạn mớ quặng tốt ông vẫn giấu dưới gầm giường." },
+      },
+      wood: {
+        label: "Góp gỗ cho Lỗ Đại Chùy",
+        outcomes: { sturdy: "Cổng gỗ chắc tới mức nhà bên cạnh xin dựa nhờ. Lỗ Đại Chùy vác cho bạn cả đống gỗ thừa, tiện tay sửa luôn cái xe." },
+      },
+      both: {
+        label: "Bảo mỗi ông làm một cánh",
+        outcomes: {
+          nail: "Một cánh sắt, một cánh gỗ, khép lại khít như đúc. Hai ông già ngồi chê nhau tới tối, rồi cùng khắc tên lên một cái đinh tặng bạn.",
+          crooked: "Hai cánh lệch nhau đúng một gang. Hai ông bảo chỗ ấy chừa cho mèo đi, và cả làng gật đầu để được ngủ.",
+        },
+      },
+    },
+  },
+  e_wooden_bird: {
+    title: "Con chim gỗ lạc đường",
+    story: "Một con chim gỗ rơi trúng vai bạn, cánh gãy, chân buộc mẩu giấy: “Xe tiến một.” Nghe nói Huyền Vi Chân Nhân và Mặc Diễn đánh một ván cờ đã mười năm, cách nhau nghìn dặm, mỗi nước một con chim.",
+    choices: {
+      mend: {
+        label: "Chắp cánh rồi thả cho nó bay",
+        outcomes: {
+          flew: "Nó bay hơi nghiêng nhưng đúng hướng. Ít lâu sau có hai con chim cùng đậu xuống sân bạn, mỗi con mang nửa lời cảm ơn và một nửa miếng ngọc.",
+          stayed: "Nó bay một vòng rồi đậu lại vai bạn, không chịu đi nữa. Mặc Diễn nhắn: “Thế thì nuôi giúp ta. Nó biết đưa đồ cho thợ đấy.”",
+        },
+      },
+      change: {
+        label: "Sửa thành một nước hay hơn",
+        outcomes: {
+          genius: "Nửa tháng sau có thư từ Võ Đang: “Nước này không phải của lão Mặc. Mời người đi hộ tới uống trà.” Bạn uống trà, và thua mười ván liền.",
+          scandal: "Bạn nhớ nhầm luật, cho xe đi chéo. Hai vị cao nhân viết thư cãi nhau suốt mùa, rồi cùng nhau tìm ra thủ phạm.",
+        },
+      },
+      open: {
+        label: "Tháo ra xem bên trong",
+        outcomes: { gears: "Bên trong có bốn mươi bánh răng và một hạt lạc. Bạn lắp lại thì thừa ba bánh răng. Hạt lạc thì thiếu, nhưng chuyện đó chỉ bạn biết." },
+      },
+    },
+  },
+  e_sleeper: {
+    title: "Người ngủ giữa hai đạo quân",
+    story: "Hai đạo quân dàn hàng từ trưa mà chưa đánh được, vì Lạc Vân Tử đang ngủ ngay chính giữa. Không ai nỡ gọi, cũng không ai dám bước qua. Hai vị tướng cùng vẫy tay nhờ bạn.",
+    choices: {
+      wake: {
+        label: "Lay ông dậy",
+        outcomes: {
+          lunch: "Ông mở một mắt, hỏi đã tới giờ cơm chưa, rồi dắt cả hai đạo quân đi ăn. Ăn xong không ai nhớ ra mình định đánh nhau vì chuyện gì.",
+          ditch: "Vừa chạm vào vai ông thì bạn thấy mình nằm dưới mương. Mấy đệ tử chạy tới đỡ bạn cũng nằm dưới mương nốt.",
+        },
+      },
+      carry: {
+        label: "Khiêng ông sang bên đường",
+        outcomes: { rolled: "Mười người khiêng không nổi, một đứa bé đẩy nhẹ thì ông lăn đi. Bạn nghĩ về chuyện ấy suốt đường về." },
+      },
+      nap: {
+        label: "Nằm xuống ngủ cạnh ông",
+        outcomes: {
+          peace: "Một lúc sau, cả hai đạo quân cũng nằm ngủ. Chiều tỉnh dậy, hai vị tướng bẻ đôi một mũi tên tặng bạn, bảo lâu lắm rồi mới được ngủ ngon.",
+          dream: "Bạn mơ thấy mình đánh quyền với gió, và thua. Tỉnh dậy thì trời đã tối, chẳng còn ai, chỉ có một tấm áo đắp trên người.",
+        },
+      },
+    },
+  },
+
+  // ───────── Chuyện trong nhà ─────────
+
+  e_mushroom: {
+    title: "Cây nấm đang giận",
+    story: "Giữa lối mòn mọc một cây nấm to bằng cái nón. Bạch Thạch giơ tay chặn cả đoàn, bảo rằng nó đang giận. Nhất Đậu đứng bên cạnh, tay đã cầm sẵn cái nồi.",
+    choices: {
+      sorry: {
+        label: "Xin lỗi cây nấm rồi đi vòng",
+        outcomes: { patch: "Đi vòng nửa dặm thì gặp cả một vạt nấm không giận ai. Nhất Đậu gánh về hai thùng đầy, không rơi cái nào." },
+      },
+      cook: {
+        label: "Bảo Nhất Đậu nổi lửa",
+        outcomes: {
+          feast: "Nồi canh ngọt hơn canh gà, ăn xong ai cũng thấy người nhẹ bẫng. Riêng Bạch Thạch ngồi ăn cơm không, và lần lượt nhìn từng người.",
+          visions: "Nửa đoàn ngồi nói chuyện với gốc cây tới sáng. Gốc cây chắc có trả lời, vì ai cũng ngộ ra một ít.",
+        },
+      },
+      ask: {
+        label: "Hỏi xem nó giận chuyện gì",
+        outcomes: {
+          keepsake: "Bạch Thạch áp tai nghe rồi chỉ xuống rễ: có cái hũ chôn đè lên chân nó. Trong hũ là chiếc vòng gỗ của một vị khách giang hồ, đủ để nhận nhau.",
+          savings: "Bạch Thạch áp tai nghe rồi chỉ xuống rễ: có hũ tiền chôn đè lên chân nó. Nhìn mặt đồng tiền thì người chôn chắc không quay lại nữa.",
+        },
+      },
+    },
+  },
+  e_tiger: {
+    title: "Con hổ bỏ nhà đi",
+    story: "Con hổ giữ kho gạo của Giác Không bỏ đi từ đêm qua. Giác Hải bảo tại nó phải ăn chay nhiều quá. Giác Không bảo tại anh mình quét sân ồn quá. Trong kho, lũ chuột đã đi lại giữa ban ngày.",
+    choices: {
+      porridge: {
+        label: "Đặt nồi cháo ngoài cổng mà đợi",
+        outcomes: {
+          home: "Canh ba nó về, ăn hết cháo, liếm sạch nồi rồi vào kho nằm như chưa có chuyện gì. Hai anh em thôi cãi nhau, quay ra xin phần cháo cháy.",
+          travellers: "Hổ chưa về, nhưng có ba người khách đói bụng ghé ăn. Họ để lại một thẻ gỗ khắc tên, dặn rằng đã ăn cháo nhà này thì là người quen.",
+        },
+      },
+      track: {
+        label: "Lần theo dấu chân vào rừng",
+        outcomes: {
+          cubs: "Dấu chân dừng trước một cái hang có tiếng meo meo, giọng hơi trầm. Từ nay kho gạo có bốn con giữ cửa.",
+          stranger: "Bạn tìm thấy một con hổ. Không phải con ấy.",
+        },
+      },
+      cat: {
+        label: "Mượn tạm một con mèo",
+        outcomes: { stare: "Con mèo vào kho, nhìn quanh, rồi nằm đúng chỗ con hổ hay nằm. Sáng ra chuột dọn đi sạch. Nó chưa làm gì cả." },
+      },
+    },
+  },
+  e_hot_tea: {
+    title: "Chén trà còn nóng",
+    story: "Sinh nhật Hàn Bích Vân, A Linh muốn mời sư phụ một chén trà còn nóng. Khổ nỗi thứ gì vào tay cô ấy cũng nguội ngay. A Linh đã thử chín cách, và đang nhìn bạn như nhìn cách thứ mười.",
+    choices: {
+      stone: {
+        label: "Nung hòn đá thả vào chén",
+        outcomes: {
+          sips: "Hòn đá giữ nóng được đúng ba ngụm. Hàn Bích Vân uống đủ ba ngụm, quay mặt đi rất lâu, rồi đưa bạn chiếc trâm phủ sương không bao giờ tan.",
+          ice: "Chén nứt làm đôi, trà đông lại thành một miếng băng hình cái chén. Hàn Bích Vân bảo đó là món quà khéo nhất cô từng nhận.",
+        },
+      },
+      ginger: {
+        label: "Cho thật nhiều gừng",
+        outcomes: { blush: "Trà vẫn nguội, nhưng cay tới nóng cả tai. Hàn Bích Vân ho một tiếng, và lần đầu tiên người ta thấy má cô ửng hồng." },
+      },
+      tell: {
+        label: "Nói thẳng với Hàn Bích Vân",
+        outcomes: { gloves: "Cô không nói gì, đeo hai lớp găng rồi đi tìm học trò. Chiều ấy hai người ngồi uống trà tới tối, trà nguội cũng chẳng ai để ý." },
+      },
+    },
+  },
+  e_rooftop: {
+    title: "Hai bóng người trên mái",
+    story: "Nửa đêm, đệ tử gác kho báo có người trèo tường: một người trèo ra, một người trèo vào, đụng nhau trên nóc. Thẩm Tiểu Lâu lấy tay áo che mặt. Hồng Yên lấy cây đàn che mặt.",
+    choices: {
+      cats: {
+        label: "Bảo đó là hai con mèo",
+        outcomes: { thanks: "Sáng ra cả sơn môn gật gù bàn chuyện mèo. Trên bàn bạn có một túi bạc kèm mẩu giấy: “Mèo đội ơn.”" },
+      },
+      open_gate: {
+        label: "Mở cổng chính, pha trà",
+        outcomes: {
+          fret: "Hai người lần đầu vào bằng cổng nên đi đứng vụng hẳn. Uống xong, Hồng Yên gỡ một phím đàn đưa bạn: nhà nào mở cổng thì nàng còn quay lại.",
+          silence: "Ba người ngồi uống hết ấm trà mà không ai nói câu nào. Lúc về, họ vẫn trèo tường, bảo là quen chân.",
+        },
+      },
+      broom: {
+        label: "Phạt cả hai quét sân",
+        outcomes: {
+          spotless: "Họ quét tới sáng mà không ai kêu mệt, sân sạch bóng như gương. Đệ tử dậy thấy sân đẹp quá nên tập hăng hơn hẳn.",
+          letter: "Quét được ba nhát thì họ ngồi xuống nói chuyện. Hôm sau Thẩm Trường Phong gửi thư, hỏi thăm rất kỹ về cái sân nhà bạn.",
+        },
+      },
+    },
+  },
+  e_footsteps: {
+    title: "Ba mươi đôi chân",
+    story: "A Phúc bắt chước thầy Mạc Thiên Lý áp tai xuống đất, rồi chạy về báo: có ba mươi người đang tới, đi chậm, một người đau chân trái, và hình như ai cũng đói.",
+    choices: {
+      pot: {
+        label: "Nhóm bếp nấu sẵn",
+        outcomes: { helpers: "Đúng ba mươi người chạy lụt, đúng một người đau chân trái. Ăn xong họ xin ở lại mấy hôm, xẻ gỗ đập đá trả bữa cơm." },
+      },
+      hide: {
+        label: "Cho quân nấp hai bên đường",
+        outcomes: {
+          robbers: "Ba mươi tên cướp đang khiêng của đi giấu, một tên bị hòm rơi trúng chân. Chúng bỏ lại tất cả, kể cả một chiếc giày.",
+          tears: "Bạn nhảy ra hét một tiếng, ba mươi người chạy lụt òa khóc. A Phúc không nói chuyện với bạn tới tận chiều.",
+        },
+      },
+      ask: {
+        label: "Sai A Phúc chạy ra hỏi",
+        outcomes: {
+          troupe: "Bạn chưa dặn xong cậu đã về tới nơi: đó là một gánh hát đang tìm chỗ diễn. Tối ấy cả sơn môn được xem hát không mất tiền.",
+          cousins: "Cậu về với cái bánh trong miệng và một thẻ tre trong tay. Hóa ra là anh em Cái Bang đi ăn giỗ, đau chân vì giày mới.",
+        },
+      },
+    },
+  },
+  e_crow: {
+    title: "Con quạ mang hoa",
+    story: "Con quạ của Hắc Nha thả vào tay bạn một bó hoa tím, gói trong khăn của Ôn Nhược Lan. Hắc Nha lùi ba bước: “Hoa này bà trồng để tặng người bà ghét. Hoặc người bà quý. Quên mất rồi.”",
+    choices: {
+      smell: {
+        label: "Ngửi thử một cái",
+        outcomes: {
+          morning: "Thơm như một buổi sáng hồi bạn lên bảy. Bạn đứng đó tới trưa, nhớ lại được một chiêu sư phụ dạy mà mình tưởng đã quên.",
+          yawn: "Bạn ngủ. Đệ tử tới lay bạn cũng ngủ. Người tới lay đệ tử cũng ngủ. Hắc Nha phải sai quạ bay đi xin thuốc giải.",
+        },
+      },
+      send_back: {
+        label: "Gói lại, sai quạ mang trả",
+        outcomes: {
+          button: "Hôm sau quạ mang tới một chiếc khuy bạc và lời nhắn: “Người biết cẩn thận thì đáng kết bạn.” Hắc Nha thở phào.",
+          again: "Hôm sau quạ mang tới đúng bó hoa ấy, tươi hơn, kèm một chữ: “Ngửi.” Bạn học được thêm khá nhiều cách từ chối.",
+        },
+      },
+      plant: {
+        label: "Đem trồng ngoài cổng",
+        outcomes: { purse: "Từ hôm ấy, khách không mời mà tới đều ngáp một cái rồi quay về. Có người ngáp to quá, đánh rơi cả túi tiền." },
+      },
+    },
+  },
+  e_lock: {
+    title: "Cái khóa nhớ nhà",
+    story: "Quỷ Tiểu Thất muốn trả lại cái khóa hắn trộm năm ngoái. Đêm nào nó cũng kêu lách cách, hắn nghe ra là nhớ nhà. Phiền một nỗi, từ hôm mất khóa, nhà ấy canh kho rất kỹ.",
+    choices: {
+      front: {
+        label: "Dắt hắn tới gõ cửa chính",
+        outcomes: {
+          laugh: "Chủ nhà ôm cái khóa cười chảy nước mắt: kho có mất gì đâu, chỉ nhớ mỗi nó. Quỷ Tiểu Thất lần đầu tiên bước ra bằng cửa chính, cứ đi giật lùi.",
+          dogs: "Chủ nhà thả chó trước, hỏi chuyện sau. Cái khóa thì trả được rồi, bằng cách ném qua tường.",
+        },
+      },
+      sneak: {
+        label: "Để hắn lẻn vào trả",
+        outcomes: {
+          habit: "Khóa thì trả rồi, nhưng tay hắn không quen về không. Bạn nhìn túi bạc trên bàn, hắn nhìn lên trần nhà.",
+          parcel: "Hắn trả khóa thật, còn lau bụi giúp cả kho. Sáng ra trước cổng nhà ấy treo một gói quà, đề bốn chữ: “Gửi kẻ trộm khóa.”",
+        },
+      },
+      keep: {
+        label: "Giữ lại khóa kho nhà mình",
+        outcomes: { lullaby: "Có kho để giữ, cái khóa thôi kêu. Đêm nào Quỷ Tiểu Thất cũng ra chúc nó ngủ ngon rồi mới đi ngủ." },
+      },
+    },
+  },
+  e_eighth_trap: {
+    title: "Cái bẫy thứ tám",
+    story: "Mặc Linh mời bạn vào phòng uống trà. Bảy cái bẫy đầu thì bạn đã thuộc. Cô bé ngồi tít cuối phòng, rót sẵn hai chén, mắt nhìn trần nhà với vẻ vô cùng ngây thơ.",
+    choices: {
+      crawl: {
+        label: "Bò sát đất mà vào",
+        outcomes: {
+          chili: "Bạn tới nơi, khát khô cả cổ, uống luôn một hơi. Mặc Linh vỗ tay: bẫy thứ tám chính là chén trà. Trong trà có ớt.",
+          upside: "Bẫy thứ tám nằm dưới sàn. Bạn treo ngược giữa phòng và uống trà bằng ống trúc, cũng là một cách luyện công.",
+        },
+      },
+      hat: {
+        label: "Ném cái mũ vào trước",
+        outcomes: { scraps: "Cái mũ bị cắt làm ba, nhuộm xanh, rồi được trả lại kèm lời khen là bạn khôn. Mặc Linh đền cho bạn ít gỗ với sắt." },
+      },
+      invite: {
+        label: "Mời cô bé ra ngoài uống",
+        outcomes: {
+          latch: "Mặc Linh ngẩn ra: chưa ai nghĩ tới cách ấy. Cô bé bước ra, tự vấp phải cái bẫy thứ tám, cười ngặt nghẽo rồi tặng bạn một cái lẫy đồng.",
+          ninth: "Cô bé ra thật, mang theo ấm trà, và cả cái bẫy thứ chín.",
+        },
+      },
+    },
+  },
 };

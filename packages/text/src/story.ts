@@ -1,5 +1,5 @@
 /** Cốt truyện chính tuyến: vì sao tàn quyển võ công lại bay khắp giang hồ. */
-import type { ChapterId, QuestId, SectId } from "@smtb/config";
+import { type ChapterId, type QuestId, recruit, type SectId } from "@smtb/config";
 
 export const chapters: Record<ChapterId, { title: string; intro: string; bySect: Record<SectId, string>; outro: string }> = {
   c1: {
@@ -8,8 +8,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Sư phụ xuống núi đã ba tháng, trên bàn chỉ để lại một mẩu giấy: “Ta đi mua giấy. Cơm đừng để phần.” Ghế chưởng môn phủ bụi, mái Chính Điện dột ba chỗ, và mọi người đang nhìn bạn. Ông Mõ gác cổng gõ một tiếng rồi tuyên bố: từ hôm nay, bạn là chưởng môn.",
     bySect: {
       thieu_lam: "Chuông sớm vẫn ngân dù chẳng thấy ai đánh. Ông Mõ bảo chuông cũng biết nhớ người.",
+      vo_dang: "Bàn cờ sư phụ bày dở vẫn còn nguyên, đang tới lượt quân trắng. Bạch Thạch chặn mỗi quân một hòn sỏi, phòng khi gió đi hộ.",
+      nga_mi: "Nồi thuốc sư phụ sắc dở, A Linh vẫn giữ lửa suốt ba tháng. Giờ nó đặc và đen tới mức không ai dám mở vung.",
       hoa_son: "Thanh kiếm của sư phụ vẫn nằm trên giá. Người đi mua giấy mà không mang kiếm thì hoặc rất yên tâm, hoặc rất vội.",
+      cai_bang: "Cái bát mẻ của sư phụ vẫn úp trên giàn tre. Bữa nào A Phúc cũng dọn thừa một đôi đũa, rồi bảo là mình đếm nhầm.",
+      duong_mon: "Ở Đường Môn, không thấy ai là chuyện thường, nên phải ba hôm cả nhà mới biết sư phụ đã đi. Con quạ của Hắc Nha biết trước tiên, nhưng chẳng ai hỏi nó.",
       minh_giao: "Đài lửa trước sân cháy nhỏ hẳn đi từ hôm sư phụ rời núi. Bé Hạt Tiêu nói nó đang dỗi.",
+      mac_gia: "Con gà gỗ sư phụ đóng vẫn gáy đúng giờ mỗi sáng. Mộc Đinh muốn tháo ra xem bên trong, nhưng sợ lắp lại rồi nó gáy giọng khác.",
     },
     outro:
       "Mái đã lợp, bếp đã có khói. Lúc quét phòng sư phụ, bé Hạt Tiêu lôi từ gầm giường ra một chồng giấy nháp, tờ nào cũng chép dở một chiêu thức, cuối dòng nào cũng có một dấu chấm thừa. Lạ ở chỗ không tờ nào là chiêu của phái mình.",
@@ -20,8 +25,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Dạo này những trang võ công rách bay khắp giang hồ như lá mùa thu. Sơn tặc nhặt về luyện, luyện sai, rồi đi đánh người khác cho đỡ đau. Toán đông nhất đóng ở Quạ Lĩnh, cầm đầu là một kẻ không biết chữ nhưng rất chăm xem hình. Muốn biết ai đang xé sách thì phải bắt đầu từ chúng.",
     bySect: {
       thieu_lam: "Trong số giấy nhặt được có một trang dạy gánh nước. Nhất Đậu đọc xong, lẳng lặng gánh thêm hai thùng.",
+      vo_dang: "Bạch Thạch nhặt được trang dạy đứng tấn trên lưng rùa. Con rùa dưới ao từ hôm ấy không chịu lên bờ.",
+      nga_mi: "Một trang giấy rơi đúng vào nồi thuốc của A Linh. Người uống bát ấy khỏi bệnh, lại tự dưng thuộc nửa bài quyền.",
       hoa_son: "Lão Thiết soi một trang dưới ánh lò rồi lắc đầu: giấy tốt, mực tốt, chỉ có người xé là không biết tiếc.",
+      cai_bang: "A Phúc đuổi theo một trang giấy qua ba cánh đồng mới chụp được. Mặt sau dính nửa cái bánh nướng, nên cậu bảo thế là không uổng.",
+      duong_mon: "Quạ của Hắc Nha tha giấy về lót tổ. Đó là cái tổ nhiều võ công nhất vùng này, và cũng khó trèo nhất.",
       minh_giao: "Quỷ Tiểu Thất thề rằng lần này không phải do hắn. Hắn thề nhanh quá nên chẳng ai tin.",
+      mac_gia: "Mộc Đinh gấp thử một trang thành con chim. Nó bay được thật, rồi bay đi mất, mang theo nửa chiêu chưa ai kịp chép.",
     },
     outro:
       "Đám cướp khai rằng sách không phải chúng lấy trộm. Đêm nào cũng có một người đi ngang đèo, vừa đi vừa rải. “Áo dài, hai ống tay đen sì những mực,” Tư Còi kể. “Tụi tôi tưởng đám ma, còn cúi đầu chào.”",
@@ -32,8 +42,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Tin sơn môn có chủ mới lan nhanh hơn người đưa tin. Láng giềng gửi thiệp mừng, kèm theo một toán người đi đếm thử xem kho nhà bạn có mấy gian. Ông Mõ khuyên nên sang thăm lại cho phải phép, và nhớ mang theo quân. Ngoài chợ người ta đang dựng lôi đài; ở bến xe, tiêu cục đang thiếu người hộ tống.",
     bySect: {
       thieu_lam: "Giác Hải vừa quét xong sân đã xin đi. Cây chổi trong tay ông nặng hơn chổi thường chừng bốn mươi cân.",
+      vo_dang: "Tống Hành Chu vừa về đã hỏi nhà láng giềng có gần sông không. Hỏi kỹ thì ra anh chỉ muốn biết đường thủy xuống Nga Mi.",
+      nga_mi: "Liễu Như Sương nhận việc tiễn khách. Đám khách về tới nhà mới thấy trên mỗi cái mũ cài một cánh hoa, và không ai nhớ nó ở đó từ lúc nào.",
       hoa_son: "Thẩm Tiểu Lâu xung phong dẫn đường. Lúc mọi người còn đang gật đầu thì cậu ta đã tới nơi.",
+      cai_bang: "Hoa Tam Nương mời đám khách ăn cháo trước, hỏi chuyện sau. Tới bát thứ hai họ khai hết, tới bát thứ ba thì xin ở lại.",
+      duong_mon: "Đường Cô Hồng chỉ bắn một mũi tên tiễn khách. Về tới nhà, cả toán mới biết năm cái mũ cùng thủng một lỗ, thẳng hàng.",
       minh_giao: "Đồ Tam Đao mài xong cả ba thanh đao, rồi hỏi lần này có cần chào hỏi trước không.",
+      mac_gia: "Lỗ Đại Chùy vỗ vai chào từng người khách, ai được vỗ cũng lún xuống nửa tấc. Ông hẹn hôm nào sẽ sang vỗ thử tường nhà họ.",
     },
     outro:
       "Trong số đồ mang về có một trang chép tay, nét chữ rất đẹp, cuối dòng có một dấu chấm thừa. Hạt Tiêu nghiêng đầu nhìn hồi lâu: “Chưởng môn ơi, nhà mình cũng có người hay chấm thừa như thế.”",
@@ -44,8 +59,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Ghép đủ ba mảnh thì thành một chiêu, mà chiêu nhà người bao giờ trông cũng oai hơn chiêu nhà mình. Trưởng lão các phái còn đang cãi nhau xem ai ăn trộm của ai. Trong lúc họ cãi, Hạt Tiêu lần theo mùi mực xuống một cái hang sau núi, nơi vách đá khắc đầy bóng người luyện võ. Có cái bóng vừa quay đầu lại.",
     bySect: {
       thieu_lam: "Trên vách có một bóng ngồi thiền, dưới chân là bát cơm còn nóng. Nhất Đậu nhìn bát cơm lâu hơn nhìn cái bóng.",
+      vo_dang: "Một cái bóng đang đi bài quyền theo nhịp nước nhỏ từ trần hang. Tống Hành Chu xem một lúc, rồi cúi chào nó trước.",
+      nga_mi: "Trong đám bóng có một cái đi tập tễnh. A Linh hỏi mượn đèn, định xuống xem bóng thì băng bó kiểu gì.",
       hoa_son: "Một cái bóng cầm kiếm bằng tay trái, giống hệt thói quen của sư phụ mỗi khi mỏi tay phải.",
+      cai_bang: "Có cái bóng ngồi khom lưng gõ bát. A Phúc ném cho nó nửa cái bánh, và tới giờ vẫn không chịu kể là nó có bắt hay không.",
+      duong_mon: "Người Đường Môn vào hang mà không cần đèn. Mấy cái bóng trên vách nép sang một bên, như nhận ra người cùng nghề.",
       minh_giao: "Mấy cái bóng cũng biết sợ lửa. Ít ra là ở chỗ này, người Minh Giáo cũng được nể.",
+      mac_gia: "Mộc Đinh gõ vách ba cái để đoán xem đá dày bao nhiêu. Phía bên kia gõ trả bốn cái.",
     },
     outro:
       "Cuối hang có một chỗ ngồi còn ấm và nửa ấm trà gừng. Người Chép Sách đã ở ngay sau núi nhà bạn suốt mấy tháng mà không ai hay. Ông Mõ thì có hay, nhưng ông tưởng bạn biết rồi.",
@@ -56,8 +76,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Luyện theo sách thiếu trang thì mạnh lên rất nhanh, cho tới một đêm nghe thấy sách gọi tên mình. Giang hồ gọi những người ấy là ma đầu. Mỗi ngày vài bận, họ hiện ra giữa đồng, khỏe hơn cả một đạo quân và không còn nhận ra ai. Chẳng môn phái nào tự lo nổi chuyện này, nên đã tới lúc gọi bạn bè.",
     bySect: {
       thieu_lam: "Viên Dung Đại Sư gửi thư về, vỏn vẹn một dòng: “Đánh cho tỉnh, đừng đánh cho ngã.”",
-      hoa_son: "Cố Kiếm Nô nghe tin, chỉ hỏi kẻ ấy có còn nhớ tên thanh kiếm của mình không. Nếu còn thì vẫn cứu được.",
+      vo_dang: "Diệp Tĩnh bảo luyện sai phần nhiều là do thở sai. Nếu kẻ ấy chịu đứng yên một lát, cô xin dạy lại từ hơi thở đầu tiên.",
+      nga_mi: "Tô Cẩm Tú giăng chỉ ở cả ba ngả đường. Không phải để bắt người, chỉ để biết người ta đang lạc về hướng nào.",
+      hoa_son: "Cố Kiếm Nô ở xa nghe tin, chỉ nhắn về một câu hỏi: kẻ ấy có còn nhớ tên thanh kiếm của mình không? Nếu còn thì vẫn cứu được.",
+      cai_bang: "Hà Bán Thành nhận ra một ma đầu là người từng cho ông vay gạo lúc khó. Ông xin đi trước, mang theo cả gạo để trả.",
+      duong_mon: "Đường Song Phi đã ghé xem ma đầu rồi về, trước khi ai kịp cản. Tin mang về: kẻ ấy vừa đọc sách vừa khóc, và đọc sai gần hết.",
       minh_giao: "Người đời hay gọi nhầm đệ tử Minh Giáo là ma đầu. Lần này các đệ tử quyết đi chỉ cho họ thấy ma đầu thật trông ra sao.",
+      mac_gia: "Mặc Linh xin đào một cái hố cho ma đầu ngã xuống. Trong hố, cô bé đã lót sẵn hai lớp chăn.",
     },
     outro:
       "Ma đầu ngã xuống rồi tỉnh lại, việc đầu tiên là xin một bát cháo. Trong tay áo ông ta còn trang sách rách, thiếu đúng dòng cuối. Bạn đã thấy dòng ấy rồi, trong chồng giấy nháp dưới gầm giường sư phụ.",
@@ -67,9 +92,14 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
     intro:
       "Giờ bạn đã biết mình đang tìm ai, chỉ chưa biết vì sao người ấy làm vậy. Dấu mực dẫn qua chợ nổi Vân Sa, nơi thứ gì cũng bán và không ai hỏi hàng từ đâu tới. Đường xa, đệ tử Ngoại Môn không còn đủ sức: đã đến lúc mở cửa Nội Môn.",
     bySect: {
-      thieu_lam: "Viên Dung Đại Sư gật đầu một cái. Cả sơn môn hiểu rằng lần này được phép đi xa.",
-      hoa_son: "Trên vách Chính Điện, trăm thanh kiếm khẽ ngân. Cố Kiếm Nô bảo chúng đang nhớ người từng lau chúng.",
-      minh_giao: "Dạ Vô Nguyệt chọn lên đường vào đêm ba mươi. Người quen nói đó là đêm đẹp trời nhất của ngài.",
+      thieu_lam: "Thư Viên Dung Đại Sư gửi về không có chữ nào, chỉ vẽ một cái gật đầu. Cả sơn môn hiểu rằng lần này được phép đi xa.",
+      vo_dang: "Diệp Tĩnh gói cho mỗi người một nhúm trà, dặn chỉ được uống khi thấy mình bắt đầu vội.",
+      nga_mi: "Liễu Như Sương hỏi chợ nổi có thuyền từ Võ Đang xuống không. Hỏi xong thì cô đi thay áo, dù áo đang mặc vẫn mới.",
+      hoa_son: "Đêm nào trăm thanh kiếm trên vách cũng khẽ ngân. Lão Thiết bảo chúng nhớ người hay lau chúng, và người ấy đã ở trên đường về.",
+      cai_bang: "Anh em ăn mày ở Vân Sa đã giữ sẵn cho bạn một chỗ dưới gầm cầu, trông được cả ba cổng chợ. Theo lời họ, đó là phòng hạng nhất.",
+      duong_mon: "Hắc Nha xin đi cùng vì nghe nói quạ ở Vân Sa nói giọng khác. Tập giọng ấy suốt đêm, sáng ra thì quạ nhà không hiểu nữa.",
+      minh_giao: "Dạ Vô Nguyệt nhắn về: muốn đi thì đi đêm ba mươi. Người quen nói đó là đêm đẹp trời nhất của ngài.",
+      mac_gia: "Mộc Đinh đóng xong chiếc thuyền trong một đêm. Thuyền chạy êm, rẽ khéo, chỉ tội mái chèo cứ thích tự chèo.",
     },
     outro:
       "Chủ chợ Vân Sa nhận ra nét chữ ngay: “Ông ấy in ở đây, trả tiền bằng thơ. Thơ dở, nhưng có một câu tôi nhớ mãi: võ công khóa trong tủ thì chỉ nuôi được mối.”",
@@ -77,11 +107,16 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
   c7: {
     title: "Người không chịu ký tên",
     intro:
-      "Sách rải ra thì người nghèo cũng được học, mà kẻ học dở cũng đông thêm. Trưởng lão ba phái họp lại, lần đầu tiên đồng ý với nhau một điều: phải bắt cho được Người Chép Sách. Họ cử bạn đi. Bạn gật đầu, và không nói rằng mình biết người ấy thích trà đặc và ngáy rất to.",
+      "Sách rải ra thì người nghèo cũng được học, mà kẻ học dở cũng đông thêm. Trưởng lão tám phái họp lại, lần đầu tiên đồng ý với nhau một điều: phải bắt cho được Người Chép Sách. Họ cử bạn đi. Bạn gật đầu, và không nói rằng mình biết người ấy thích trà đặc và ngáy rất to.",
     bySect: {
       thieu_lam: "Trước lúc đi, có người đặt vào tay nải của bạn một chiếc chuông nhỏ, loại dùng để gọi người về ăn cơm.",
+      vo_dang: "Bạn bỏ vào tay áo một quân trắng lấy từ ván cờ dở. Ván ấy đợi đã lâu, mà nước kế tiếp thì chỉ sư phụ mới đi được.",
+      nga_mi: "A Linh rót nồi thuốc năm xưa vào ống tre đưa bạn. Thuốc đã đặc như mật, nhưng người già xa nhà thì thế nào cũng có chỗ đau.",
       hoa_son: "Bạn mang theo thanh kiếm sư phụ bỏ lại trên giá. Trả kiếm cũng là một lý do tử tế để lên núi.",
+      cai_bang: "A Phúc gói cái bát mẻ vào tay nải cho bạn. Cậu dặn nhớ mang cả người lẫn bát về, vì đũa thì nhà vẫn để sẵn một đôi.",
+      duong_mon: "Bạn lên đường lúc không ai hay, đúng nếp nhà. Vậy mà trong tay nải đã có sẵn một nắm cơm, và hỏi ai cũng bảo không biết.",
       minh_giao: "Bạn mồi một ngọn đuốc từ đài lửa trước sân mang theo. Đường lên núi tối, mà người già thì hay sợ lạnh.",
+      mac_gia: "Bạn ôm theo con gà gỗ. Đường xa, không nghe nó gáy thì chẳng biết giờ nào ở nhà đang dọn cơm.",
     },
     outro:
       "Dưới chân đỉnh Tuyệt Bút, một chú bé mài mực đã đứng đợi sẵn. “Thầy bảo hôm nay người nhà tới,” chú nói, “nên dặn con nấu thêm cơm.”",
@@ -92,8 +127,13 @@ export const chapters: Record<ChapterId, { title: string; intro: string; bySect:
       "Sư phụ ở trên đỉnh, giữa chín tủ sách trống và một trang giấy chưa viết. Người muốn chép trọn võ học thiên hạ rồi trả lại cho thiên hạ, nhưng quyển nào cũng thiếu một dòng, vì dòng ấy phải do người học tự viết. Trước khi chịu về nhà, người muốn xem bạn đã viết được những gì.",
     bySect: {
       thieu_lam: "“Ta dạy con ngồi yên,” sư phụ nói, “để có ngày con biết lúc nào phải đứng dậy.”",
+      vo_dang: "Sư phụ xoay quân cờ trong tay: “Nước này ta nghĩ mãi không ra, mới phải bỏ nhà đi tìm. Hóa ra là phải đợi con.”",
+      nga_mi: "Sư phụ nhấp một ngụm trong ống tre, nhăn mặt rất lâu: “Đúng thuốc nhà mình rồi. Mà ta khỏi từ lúc thấy con bước vào.”",
       hoa_son: "“Kiếm mang trả ta đấy à?” Sư phụ cười. “Giữ lấy. Ta cầm bút quen tay rồi.”",
+      cai_bang: "Sư phụ cầm cái bát, sờ đúng chỗ mẻ: “Ăn cơm trăm họ thì phải trả lại cho trăm họ thứ gì chứ. Ta trả bằng chữ.”",
+      duong_mon: "“Con đứng sau cửa từ lúc nào?” sư phụ hỏi mà không ngoảnh lại. “Ta rót hai chén rồi. Nấp giỏi là để biết lúc nào nên bước ra.”",
       minh_giao: "Sư phụ hơ tay bên ngọn đuốc bạn mang tới: “Lửa không hỏi củi từ đâu tới. Chữ cũng vậy thôi con.”",
+      mac_gia: "Con gà gỗ bỗng gáy vang giữa trưa. “Không hỏng đâu,” sư phụ cười. “Ta lắp thêm cho nó một cái chốt: gặp đủ người nhà thì được gáy sai giờ.”",
     },
     outro:
       "Bạn đặt tờ giấy trắng xuống bàn. Sư phụ ngắm rất lâu rồi cười: “Chừa chỗ thế này là phải, còn nhiều người chưa viết.” Hôm ấy ông Mõ gõ đủ ba hồi, cơm dọn đủ bát. Giang hồ ngoài kia vẫn ồn ào như cũ, chỉ khác là từ nay người ta hỏi nhau đường tới sơn môn của bạn.",
@@ -157,7 +197,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c2_7: {
     title: "Thêm một tầng mái",
-    about: "Lên cấp 3, vị hiệp khách thứ hai sẽ tìm về. Lôi Đài, Áp Tiêu và bang hội cũng mở cửa đón bạn.",
+    about: "Lên cấp 3, vị hiệp khách thứ hai sẽ tìm về. Lôi Đài, Áp Tiêu, Khách Điếm và bang hội cũng mở cửa đón bạn.",
   },
 
   c3_1: {
@@ -180,11 +220,19 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
     title: "Một cây làm chẳng nên non",
     about: "Xin vào một bang, hoặc tự lập bang rồi rủ người khác. Có bang thì xây nhà nhanh hơn, và nửa đêm bị đánh cũng có người để gọi.",
   },
+  c3_7: {
+    title: "Chào nhau bằng một chiêu",
+    about: "Hai đạo đều có hiệp khách dẫn thì chủ tướng so thế trước khi quân xông vào. Do thám để biết chủ nhà quen thế nào, rồi chọn thế khắc lại lúc xuất quân. Thắng thì cả đạo đánh hăng tới hết trận.",
+  },
   c3_6: {
     title: "Nhà lớn gió lớn",
     about: "Lên cấp 4, bạn có đạo quân thứ hai và tìm ra lối xuống hang sau núi. Đổi lại, khiên người mới sẽ hết. Gia cố Sơn Môn trước thì yên tâm hơn.",
   },
 
+  c4_7: {
+    title: "Ghế này còn trống",
+    about: `Khách Điếm có những người đang đợi một lời mời tử tế. Mang Tín Vật tới, mời một người của phái khác về; bậc Hiệp Sĩ chỉ cần ${recruit.cost[1]} cái. Nhà ai có người quen của họ thì hai người đi cùng đánh càng hăng.`,
+  },
   c4_1: {
     title: "Xuống hang xem bóng",
     about: "Vào Bí Cảnh, thắng mỗi tầng được chọn một phúc duyên. Rời hang lúc còn khỏe thì giữ trọn phần thưởng; tham thêm một tầng mà thua thì mất một nửa.",
@@ -207,7 +255,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c4_6: {
     title: "Tụ nghĩa dưới hiên",
-    about: "Lên cấp 5, bạn gọi được anh em trong bang cùng tập kết đánh một mục tiêu.",
+    about: "Lên cấp 5, vị hiệp khách thứ ba tìm về, và bạn gọi được anh em trong bang cùng tập kết đánh một mục tiêu.",
   },
 
   c5_1: {
@@ -231,8 +279,8 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
     about: "Tàng Kinh Các càng cao, tham ngộ càng đỡ tốn ngân lượng. Sư phụ mà thấy giá sách đầy thế này chắc sẽ mừng, hoặc sẽ mượn.",
   },
   c5_6: {
-    title: "Người cuối cùng trở về",
-    about: "Lên cấp 6, vị hiệp khách lừng danh nhất của phái sẽ về đứng cạnh bạn.",
+    title: "Cánh cửa khóa trái",
+    about: "Cửa Nội Môn khóa từ hôm sư phụ rời núi. Lên cấp 6 thì Diễn Võ Trường mới lên theo được, và chìa khóa nằm ở đó.",
   },
 
   c6_1: {
@@ -261,7 +309,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c6_7: {
     title: "Nhìn thấy núi xa",
-    about: "Lên cấp 7. Hôm trời quang, đứng trước Chính Điện nhìn về phía bắc sẽ thấy một đỉnh núi trắng như giấy.",
+    about: "Lên cấp 7, vị hiệp khách thứ tư về tới cổng. Hôm trời quang, đứng trước Chính Điện nhìn về phía bắc sẽ thấy một đỉnh núi trắng như giấy.",
   },
 
   c7_1: {
@@ -279,6 +327,10 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   c7_4: {
     title: "Người đi trước mở đường",
     about: "Đưa một hiệp khách lên cấp 12. Ngộ Đan để dành lâu không ngon hơn đâu.",
+  },
+  c7_7: {
+    title: "Kê thêm hai cái ghế",
+    about: "Có đủ sáu hiệp khách, người trong phái hay người mời về đều tính. Đường lên núi cần người biết đánh, mà bữa cơm cũng cần người biết kể chuyện.",
   },
   c7_5: {
     title: "Khóa cổng cẩn thận",
@@ -309,8 +361,12 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
     title: "Năm nghìn đôi đũa",
     about: "Nuôi đủ năm nghìn đệ tử lành lặn. Nhà bếp đã xin nghỉ phép.",
   },
+  c8_7: {
+    title: "Mâm này đủ chín người",
+    about: "Có đủ chín hiệp khách. Sư phụ sắp về, ông Mõ muốn hôm ấy ngồi kín một mâm, không ai phải ăn sau.",
+  },
   c8_6: {
     title: "Nóc nhà giang hồ",
-    about: "Đưa Chính Điện lên cấp 10. Ông Mõ vẫn cất kỹ ba cái chậu năm xưa, phòng khi trời mưa.",
+    about: "Lên cấp 9, người lừng danh nhất của phái sẽ về đứng cạnh bạn; lên cấp 10 là tới nóc. Ông Mõ vẫn cất kỹ ba cái chậu năm xưa, phòng khi trời mưa.",
   },
 };

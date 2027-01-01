@@ -7,7 +7,7 @@ import { Gateway } from "./gateway.ts";
 import { registerHttp, sessionToken, trustFirstHop } from "./http.ts";
 import { PgStore } from "./pg-store.ts";
 import { Rankings } from "./ranking.ts";
-import { MemoryStore, type Store } from "./store.ts";
+import { MemoryStore, SaveVersionError, type Store } from "./store.ts";
 import { GameWorld } from "./world.ts";
 
 const env = readEnv();
@@ -30,7 +30,11 @@ if (env.databaseUrl) {
   store = new MemoryStore();
 }
 
-let saved = await store.load();
+let saved = await store.load().catch((error: unknown) => {
+  if (!(error instanceof SaveVersionError)) throw error;
+  app.log.fatal(error.message);
+  process.exit(1);
+});
 if (!saved) {
   const state = newWorld({ seed: env.worldSeed, mapSize: env.mapSize, now: 0 });
   await store.create(state);

@@ -1,4 +1,5 @@
 /** Chữ của phần nhiệm vụ, hoạt động và xã hội. Tên và cốt truyện của nội dung nằm ở `@smtb/text`. */
+import { combat, sectRules, type SectId, structures } from "@smtb/config";
 import type { ArmyMode, GuildRole, RankingBoard } from "@smtb/protocol";
 import { compact, full } from "./kit/format.ts";
 
@@ -31,7 +32,7 @@ export const tracker = {
   building: "Đang xây",
   training: "Đang luyện",
   healing: "Đang chữa",
-  army: { march: "Đang trên đường", gather: "Đang thu thập", fight: "Đang giao chiến", away: "Đợi đạo quân về" },
+  army: { march: "Đang trên đường", gather: "Đang thu thập", fight: "Đang giao chiến", ambush: "Đang nấp", demolish: "Đang phá tháp", away: "Đợi đạo quân về" },
   meanwhile: "Trong lúc chờ",
   meanwhileTrain: "Luyện thêm đệ tử",
   meanwhileBuild: (name: string, level: number) => `Nâng ${name} lên cấp ${level}`,
@@ -44,6 +45,8 @@ export const tracker = {
     stronghold: "Chưa có sơn môn nào hợp sức. Thử do thám quanh vùng.",
     ally: "Bang chưa có ai để viện trợ.",
     army: "Chưa thấy đạo quân nào quanh đây.",
+    lair: "Quanh nhà không có rừng hay đèo để nấp. Kéo bản đồ sang vùng khác xem sao.",
+    yard: "Quanh nhà chưa có chỗ trống để đặt bẫy.",
   },
 };
 
@@ -75,6 +78,21 @@ export const quests = {
   accept: "Nhận việc",
   tone: { 1: "var(--neutral)", 2: "var(--cham)", 3: "var(--son)" } as Record<number, string>,
   claimable: (n: number) => `Có ${n} phần thưởng chờ nhận`,
+};
+
+export const tokenText = {
+  have: (n: string) => `Có ${n} Tín Vật`,
+  about: "Dùng để mời hiệp khách phái khác. Hôm nay kiếm được ở:",
+  locked: (level: number) => `Chính Điện cấp ${level} thì mời được hiệp khách phái khác. Gom trước ở:`,
+  inn: "Mời hiệp khách",
+  daily: "Mở các rương việc hằng ngày",
+  bounty: (name: string) => `Việc giang hồ: ${name}`,
+  arena: "Thắng trận đầu trong ngày ở Lôi Đài",
+  dungeon: (floors: number) => `Qua ${floors} tầng Bí Cảnh rồi rời hang`,
+  boss: "Góp sức hạ Ma Đầu",
+  encounter: "Gặp kỳ ngộ khi xuất quân",
+  encounterWaiting: "Nghe chuyện kỳ ngộ đang đợi",
+  maybe: "Có thể",
 };
 
 export const activities = {
@@ -115,6 +133,7 @@ export const activities = {
     name: "Lôi Đài",
     about: "So tài ba hiệp, đoán thế đối phương",
     each: "Thắng mỗi trận",
+    first: "Thắng trận đầu hôm nay",
     rank: "Hạng của bạn",
     unranked: "Chưa có hạng",
     lineup: "Đội hình của bạn",
@@ -248,6 +267,11 @@ export const fight = {
   replay: "Xem lại trận",
   skip: "Bỏ qua",
   faster: "Nhanh hơn",
+  normal: "Chậm lại",
+  ambush: "Đánh úp!",
+  duel: "Tỷ võ đầu trận",
+  duelTie: "Hai bên cùng thế, không ai được lợi.",
+  duelWon: (up: string, down: string, mine: boolean, bonus: string) => `${up} thắng ${down}: ${mine ? "quân ta" : "quân địch"} đánh mạnh ${bonus} cả trận`,
   you: "Quân ta",
   foe: "Quân địch",
   left: "Còn lại",
@@ -292,12 +316,26 @@ export const notice = {
   armyReturned: (cargo?: number) => (cargo ? `Quân về núi, mang theo ${compact(cargo)} sản vật.` : "Một đạo quân đã về tới sơn môn."),
   armyStunned: "Ma Đầu đánh bật đạo quân của bạn. Không ai chết, phần lớn tự đứng dậy theo về.",
   armyLost: "Một đạo quân đã tan. Người sống sót đang về Dược Lư.",
+  heroRecruited: (name: string) => `${name} nhận Tín Vật, từ nay về với bạn`,
+  ambushed: (name: string) => `${name} đánh úp đạo quân của bạn!`,
+  ambushSprung: (name: string) => `Đánh úp ${name} rồi! Ra tay thật nhanh khi họ chưa kịp quay lại.`,
+  trapHit: (name: string, lost?: number) => `Đạo quân sập bẫy của ${name}${lost ? `: ${full(lost)} đệ tử bị thương` : ""}, kẹt lại ${structures.trap.holdSec} giây.`,
+  trapSprung: (name: string, lost?: number) => `${name} vừa sập bẫy của bạn${lost ? `: ${full(lost)} người bị thương` : ""}.`,
+  towerAttacked: (name: string) => `${name} đang phá Tháp Canh của bạn!`,
+  towerDown: (name?: string) => (name ? `${name} đã phá Tháp Canh của bạn.` : "Tháp Canh của bạn đã bị phá."),
+  trapLost: (by: string) => `${by} dựng nhà cửa đè lên, một bẫy của bạn đã hỏng.`,
+  aided: (name: string, count?: number) => (count ? `${name} vừa chữa lành ${full(count)} đệ tử của bạn.` : `${name} vừa chữa giúp đệ tử của bạn.`),
+  thank: "Cảm ơn",
+  thanked: "Đã cảm ơn",
+  thanks: (name: string) => `Cảm ơn ${name} đã chữa giúp!`,
   targetGone: "Mục tiêu không còn ở đó. Quân đang quay về.",
   wanted: "Ác danh quá cao: bạn đang bị truy nã, ai cũng thấy vị trí của bạn!",
   wantedOther: (name: string) => `${name} đang bị truy nã. Hạ được thì cướp thêm 10%.`,
   message: "Có tin từ giang hồ.",
   learned: (name: string) => `Tham ngộ ${name}`,
   learnedHint: "Gắn cho một hiệp khách ở Tàng Kinh Các để dùng ngay.",
+  heroRecruitedHint: "Bao ngày gom Tín Vật, nay người ấy đã tới trước cổng núi.",
+  toHero: "Xem và trao võ công",
   heroHint: "Từ nay người này cùng bạn giữ sơn môn.",
   toLibrary: "Gắn võ công",
   toHeroes: "Xem hiệp khách",
@@ -348,6 +386,14 @@ export const guildText = {
   underAttack: "Đang bị đánh",
   online: "Đang chơi",
   offline: "Vắng mặt",
+  wounded: (n: number) => `${full(n)} bị thương`,
+  healTitle: "Chữa giúp đồng bang",
+  healAbout: (n: number) => `Mỗi lần chữa lành tối đa ${full(n)} đệ tử, ngay tức thì.`,
+  healWait: "Dược Lư đang nghỉ, chữa tiếp sau",
+  healNone: "Không ai trong bang bị thương.",
+  heal: (n: number) => `Chữa ${full(n)} người`,
+  healed: (name: string, n: number) => `Đã chữa lành ${full(n)} đệ tử của ${name}.`,
+  healBusy: "Đang bị đánh, chưa chữa được",
   leave: "Rời bang",
   leaveTitle: "Rời khỏi bang?",
   leaveBody: "Quân bạn đang gửi giúp bang sẽ quay về. Muốn vào lại thì phải xin.",
@@ -458,7 +504,31 @@ export const reportText = {
   learned: "Võ công đã học",
   noTroops: "Không có quân giữ nhà",
   unknown: "Chim câu không đếm được",
+  duel: "Tỷ võ đầu trận",
+  duelWon: (pct: number) => `Bạn thắng, quân ta đánh mạnh thêm ${pct}% cả trận`,
+  duelLost: (pct: number) => `Địch thắng, quân địch đánh mạnh thêm ${pct}% cả trận`,
+  duelTie: "Hai thế như nhau, không bên nào được thêm sức",
+  beats: (up: string, down: string) => `${up} thắng ${down}`,
+  ambushMine: (sec: number) => `Đánh úp từ chỗ nấp, mạnh hơn trong ${sec} giây đầu`,
+  ambushFoe: (sec: number) => `Bị đánh úp, địch mạnh hơn trong ${sec} giây đầu`,
+  stance: "Thế tỷ võ của người trấn giữ",
+  stanceAnswer: (name: string) => `Ra thế ${name} thì thắng.`,
+  stanceBonus: (pct: number) => `Thắng tỷ võ, quân bạn đánh mạnh thêm ${pct}% cả trận. Chỉ tỷ võ khi đạo quân có hiệp khách dẫn.`,
+  foeTrait: "Cần biết về phái này",
   places: { stronghold: "sơn môn", army: "đạo quân", node: "quân giữ mỏ", bandit: "sơn tặc", boss: "Ma Đầu" },
+};
+
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+/** Đặc điểm phái của đối thủ ảnh hưởng gì tới người định đánh họ. Một câu cho danh sách, đủ ý để quyết định. */
+export const foeTraits: Record<SectId, { short: string; advice: string }> = {
+  thieu_lam: { short: "Giữ nhà lì hơn", advice: "Quân giữ nhà bị thương sẽ đứng dậy dần ngay trong trận. Mang đủ quân để đánh nhanh, đừng đánh lâu." },
+  vo_dang: { short: "Dội lại tuyệt kỹ", advice: `Tuyệt kỹ đánh vào họ bị dội lại ${pct(sectRules.vo_dang.reflect)} sát thương. Dẫn quân bằng người che chở hay hồi quân thì đỡ thiệt.` },
+  nga_mi: { short: "Hồi sức nhanh", advice: `Họ chữa thương nhanh hơn ${pct(sectRules.nga_mi.healSpeed)}. Muốn đánh tiếp thì đánh sớm, đừng để họ kịp chữa.` },
+  hoa_son: { short: "Giỏi tỷ võ", advice: `Họ thắng tỷ võ thì mạnh thêm gấp ${sectRules.hoa_son.duelTimes} người khác. Do thám để biết thế của họ rồi ra thế khắc lại.` },
+  cai_bang: { short: "Thấy quân bạn từ xa", advice: `Họ thấy quân kéo tới từ sớm và nhận ra quân nấp trong vòng ${sectRules.cai_bang.detect} ô. Đừng trông vào đánh úp.` },
+  duong_mon: { short: "Hay đánh úp", advice: `Quân họ nấp trong rừng và đèo, ${combat.backstabSec} giây đầu đánh úp mạnh hơn ${pct(sectRules.duong_mon.ambushBonus)}. Chọn đường xa rừng.` },
+  minh_giao: { short: "Cướp nhiều hơn", advice: `Nếu họ đánh trả, họ cướp nhiều hơn ${pct(sectRules.minh_giao.loot)}. Đánh xong nhớ giữ quân ở nhà.` },
+  mac_gia: { short: "Có bẫy quanh nhà", advice: `Đường tới nhà họ có thể có bẫy: ${pct(structures.trap.hurt)} quân bị thương và kẹt ${structures.trap.holdSec} giây. Gần tháp canh, họ chịu ít đòn hơn ${pct(structures.tower.guard)}.` },
 };
 
 export const explain = {
@@ -468,8 +538,32 @@ export const explain = {
   moreBad: (pct: number) => `Địch đông hơn ${pct}% lúc vào trận.`,
   tierGood: "Bạn có nhiều đệ tử Nội Môn hơn, người nào cũng cứng cáp hơn.",
   tierBad: "Địch có nhiều đệ tử Nội Môn hơn, người nào cũng cứng cáp hơn.",
-  signatureGood: (hero: string, skill: string, n: number) => `${hero} tung ${skill} ${n} lần, xoay hẳn thế trận.`,
-  signatureBad: (hero: string, skill: string, n: number) => `${hero} bên địch tung ${skill} ${n} lần mà bạn không có đòn đáp lại tương xứng.`,
+  signatureGood: (hero: string, skill: string, n: number, effect: string) => `${hero} tung ${skill} ${n} lần, mỗi lần ${effect}.`,
+  signatureBad: (hero: string, skill: string, n: number, effect: string) => `${hero} bên địch tung ${skill} ${n} lần, mỗi lần ${effect}.`,
+  /** Điền vào sau "mỗi lần". */
+  cast: {
+    guard: (pct: number, sec: number) => `đỡ bớt ${pct}% sát thương trong ${sec} giây`,
+    blow: (sec: number) => `mạnh bằng ${sec.toLocaleString("vi-VN")} giây đánh thường`,
+    lifesteal: (pct: number, sec: number) => `hồi quân bằng ${pct}% sát thương gây ra trong ${sec} giây`,
+    reflect: (pct: number, sec: number) => `dội lại ${pct}% sát thương trong ${sec} giây`,
+    renew: (pct: number) => `đưa ${pct}% quân bị thương trở lại hàng ngũ`,
+    poison: (sec: number) => `khiến đối phương hao thêm quân suốt ${sec} giây`,
+    hinder: (weaken: number, rage: number, hold: boolean, sec: number) =>
+      `khiến đối phương ${[weaken && `yếu đi ${weaken}%`, rage && (rage >= 1 ? "không tích được nộ" : "tích nộ chậm hơn"), hold && "không rút lui được"].filter(Boolean).join(", ")} trong ${sec} giây`,
+  },
+  duelGood: (up: string, down: string, pct: number, twice: boolean) => `Thắng tỷ võ đầu trận (${up} thắng ${down}), quân ta đánh mạnh thêm ${pct}%${twice ? ", gấp đôi vì là Hoa Sơn" : ""}.`,
+  duelBad: (up: string, down: string, pct: number, twice: boolean) => `Thua tỷ võ đầu trận (${up} thắng ${down}), quân địch đánh mạnh thêm ${pct}%${twice ? ", gấp đôi vì là Hoa Sơn" : ""}.`,
+  ambushGood: (sec: number, pct: number) => `Đánh úp từ chỗ nấp, ${sec} giây đầu mạnh hơn ${pct}%.`,
+  ambushBad: (sec: number, pct: number) => `Bị đánh úp từ chỗ nấp, ${sec} giây đầu địch mạnh hơn ${pct}%.`,
+  bond: (a: string, b: string, bond: string, pct: number, mine: boolean) => `${a} và ${b}${mine ? "" : " bên địch"} là ${bond}, đi cùng nhau thì đánh ${pct < 0 ? `yếu đi ${-pct}` : `mạnh thêm ${pct}`}%.`,
+  eliteGood: (name: string, pct: number) => `Bạn có ${name}, công thủ đều hơn Nội Môn thường ${pct}%.`,
+  eliteBad: (name: string, pct: number) => `Địch có ${name}, công thủ đều hơn Nội Môn thường ${pct}%.`,
+  reflectGood: (pct: number) => `Võ Đang của bạn dội lại ${pct}% sát thương tuyệt kỹ của địch.`,
+  reflectBad: (pct: number) => `Võ Đang bên địch dội lại ${pct}% sát thương tuyệt kỹ của bạn.`,
+  siegeGood: (pct: number) => `Cơ Quan của bạn phá tường, Sơn Môn bên kia mất ${pct}% tác dụng.`,
+  siegeBad: (pct: number) => `Cơ Quan của địch phá tường, Sơn Môn nhà bạn mất ${pct}% tác dụng.`,
+  banditHero: (hero: string, pct: number) => `${hero} dẫn quân nên đánh mạnh hơn ${pct}% với sơn tặc và ma đầu.`,
+  siegeHero: (hero: string, pct: number) => `${hero} dẫn quân nên đánh mạnh hơn ${pct}% lên quân giữ sơn môn.`,
   heroGood: (levels: number) => `Chủ tướng của bạn hơn ${levels} cấp.`,
   heroBad: (levels: number) => `Chủ tướng địch hơn ${levels} cấp.`,
   wallGood: "Đánh trên đất nhà, tường núi đỡ đòn giúp bạn.",
@@ -486,6 +580,9 @@ export const explain = {
   adviceHome: "Để quân và một hiệp khách giữ nhà, nâng Sơn Môn, hoặc nhờ bang viện trợ.",
   adviceHero: "Nuôi chủ tướng lên cấp bằng Ngộ Đan và sơn tặc.",
   adviceDeputy: "Chọn thêm một phó tướng khi xuất quân.",
+  adviceSiege: "Mang theo Cơ Quan để phá tường.",
+  adviceStance: "Do thám để biết thế tỷ võ của họ rồi ra thế khắc lại.",
+  adviceAmbush: "Tránh đi sát rừng và đèo, hoặc dựng tháp canh và mang theo người nhận ra quân nấp.",
   adviceScout: "Do thám trước khi đánh để biết địch có gì.",
 };
 
@@ -541,6 +638,7 @@ export const armyModes: Record<ArmyMode, string> = {
   attack: "Xuất quân",
   gather: "Thu thập",
   reinforce: "Viện trợ",
+  ambush: "Phục kích",
   escort: "Áp tiêu",
   rally: "Tập kết",
   scout: "Do thám",

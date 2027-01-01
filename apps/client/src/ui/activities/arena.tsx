@@ -1,28 +1,20 @@
 /** Lôi Đài: xếp ba hiệp khách và ba thế, chọn đối thủ, rồi xem từng hiệp. */
-import { useEffect, useRef, useState } from "preact/hooks";
-import { arena as rules, ARENA_REWARDS, scaledReward, STANCES, type HeroId, type StanceId } from "@smtb/config";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { arena as rules, ARENA_REWARDS, heroes as heroSpecs, scaledReward, STANCES, type HeroId, type StanceId } from "@smtb/config";
 import type { ArenaOpponent, ArenaResult, DuelRound, PlayerView } from "@smtb/protocol";
 import { arenaHabits, heroes as heroText, stances as stanceText } from "@smtb/text";
-import { Button, compact, Crest, HeroPortrait, Icon, RewardList, run, toast, useLayer, type IconName } from "../kit/index.tsx";
+import { Button, compact, Crest, HeroPortrait, Icon, RewardList, run, toast, useLayer } from "../kit/index.tsx";
 import { activities, common, fight as fightText } from "../text-b.ts";
 import { Banner, Battlefield, Rays, Stamp } from "./art.tsx";
 import { celebrate, lootOf, LootGrid } from "./celebrate.tsx";
+import { Stance, stanceEdge, StanceSeal, stanceTone } from "./stance.tsx";
+import { DUEL } from "./stage/script.ts";
+import { duelSound } from "./stage/sound.ts";
+import type { Scene } from "./stage/stage.ts";
+import { START, Theater, type Moment } from "./stage/theater.tsx";
 import { play } from "../../audio/index.ts";
 
 const text = activities.arena;
-const stanceIcon: Record<StanceId, IconName> = { attack: "attack", defend: "shield", break: "power" };
-const stanceTone: Record<StanceId, string> = { attack: "var(--son)", defend: "var(--cham)", break: "var(--hoe)" };
-/** Công thắng Phá, Phá thắng Thủ, Thủ thắng Công. */
-const beats: Record<StanceId, StanceId> = { attack: "break", break: "defend", defend: "attack" };
-
-export const stanceEdge = (mine: StanceId, theirs: StanceId): 1 | 0 | -1 => (beats[mine] === theirs ? 1 : beats[theirs] === mine ? -1 : 0);
-
-const Stance = ({ id }: { id: StanceId }) => (
-  <span class="b-stance" style={{ "--tone": stanceTone[id] }}>
-    <Icon name={stanceIcon[id]} /> {stanceText[id].name}
-  </span>
-);
-
 /** Bấm vào người đang đứng ở hiệp khác thì hai người đổi chỗ. */
 export function placeHero(lineup: readonly (HeroId | null)[], round: number, hero: HeroId): (HeroId | null)[] {
   const next = [...lineup];
@@ -77,11 +69,11 @@ export function Arena({ player }: { player: PlayerView }) {
                   type="button"
                   role="radio"
                   aria-checked={stances[i] === s}
-                  style={{ "--tone": stanceTone[s] }}
+                  style={stanceTone(s)}
                   onClick={() => setStances(stances.map((x, j) => (j === i ? s : x)))}
                   data-testid={`stance-${i}-${s}`}
                 >
-                  <Icon name={stanceIcon[s]} /> {stanceText[s].name}
+                  <StanceSeal id={s} /> {stanceText[s].name}
                 </button>
               ))}
             </div>
@@ -162,26 +154,42 @@ export function Arena({ player }: { player: PlayerView }) {
         <b>{text.each}</b>
         <RewardList reward={scaledReward(ARENA_REWARDS.win, player.buildings.main_hall)} />
       </div>
+      <div class="row wrap b-first-win" data-won={saved.won || undefined} data-testid="arena-first-win">
+        <b>{text.first}</b>
+        {saved.won ? (
+          <span class="tag">
+            <Icon name="check" /> {common.claimed}
+          </span>
+        ) : (
+          <RewardList reward={scaledReward(ARENA_REWARDS.firstWin, player.buildings.main_hall)} />
+        )}
+      </div>
     </>
   );
 }
 
 // ───────────── Màn diễn ba hiệp ─────────────
 
-/** Từng nhịp của một hiệp: bước ra, lật thế, giao thủ, phân thắng bại. */
-const BEATS = [500, 700, 900, 900] as const;
+/** Một hiệp dừng lại chừng này sau khi phân thắng bại. */
+const ROUND = DUEL.impact + 1_500;
+/** Hiệp đấu trên sân khấu: chỉ có hai người, người thắng tung tuyệt kỹ của chính mình. */
+const roundScene = ({ mine, theirs, won }: DuelRound): Scene => {
+  const force = (hero: HeroId | null) => ({ sect: hero && heroSpecs[hero].sect, heroes: hero ? [hero] : [], figures: [] });
+  return { mine: force(mine), foe: force(theirs), script: { beats: [], length: ROUND }, duel: { winner: won ? "mine" : "foe", show: true }, winner: null, ambusher: null };
+};
 
-function Duelist({ hero, stance, score, max, side, beat, won }: { hero: HeroId | null; stance: StanceId; score: number; max: number; side: "me" | "foe"; beat: number; won: boolean }) {
+function Duelist({ hero, stance, score, max, side, phase, won }: { hero: HeroId | null; stance: StanceId; score: number; max: number; side: "me" | "foe"; phase: Moment["duel"]; won: boolean }) {
+  const open = phase !== "wait";
+  const scored = phase === "hit" || phase === "done";
   return (
-    <div class="b-duelist" data-side={side} data-state={beat >= 3 ? (won ? "won" : "lost") : beat === 2 ? "clash" : "ready"}>
-      {hero ? <HeroPortrait hero={hero} size={120} /> : <span class="b-lane-empty">{text.absent}</span>}
-      <b class="clip">{hero ? heroText[hero].name : "—"}</b>
-      <span class="b-flip" data-open={beat >= 1 || undefined}>
-        {beat < 1 ? "?" : hero ? <Stance id={stance} /> : "—"}
+    <div class="b-duelist" data-side={side} data-won={(scored && won) || undefined}>
+      <b class="clip">{hero ? heroText[hero].name : text.absent}</b>
+      <span class="b-flip" data-open={open || undefined}>
+        {!open ? "?" : hero ? <Stance id={stance} /> : "—"}
       </span>
       <span class="b-power">
-        <i style={{ width: beat >= 2 ? `${(score / max) * 100}%` : 0 }} />
-        <b class="num">{beat >= 2 ? Math.round(score) : ""}</b>
+        <i style={{ width: scored ? `${(score / max) * 100}%` : 0 }} />
+        <b class="num">{scored ? Math.round(score) : ""}</b>
       </span>
     </div>
   );
@@ -189,25 +197,18 @@ function Duelist({ hero, stance, score, max, side, beat, won }: { hero: HeroId |
 
 export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me: string; foe: ArenaOpponent; onDone: () => void }) {
   const [round, setRound] = useState(0);
-  const [beat, setBeat] = useState(0);
+  const [{ duel: phase }, setMoment] = useState(START);
   const over = round >= result.rounds.length;
   const root = useRef<HTMLDivElement>(null);
   useLayer(root, over ? onDone : () => setRound(result.rounds.length), true);
   useEffect(() => {
-    if (over) return play(result.won ? "win" : "loss");
-    if (beat === 2) play("signature");
-    const timer = setTimeout(() => {
-      if (beat < BEATS.length - 1) setBeat(beat + 1);
-      else {
-        setBeat(0);
-        setRound(round + 1);
-      }
-    }, BEATS[beat]);
-    return () => clearTimeout(timer);
-  }, [round, beat]);
+    if (over) play(result.won ? "win" : "loss");
+  }, [over]);
 
   const current: DuelRound | undefined = result.rounds[round];
-  const shown = over ? result.rounds.length : beat >= 3 ? round + 1 : round;
+  const scene = useMemo(() => current && roundScene(current), [current]);
+  const settled = phase === "hit" || phase === "done";
+  const shown = over ? result.rounds.length : settled ? round + 1 : round;
   const max = Math.max(1, ...result.rounds.flatMap((r) => [r.myScore, r.theirScore]));
   const edge = current ? stanceEdge(current.myStance, current.theirStance) : 0;
   const climbed = result.rankAfter !== null && result.rankAfter !== result.rankBefore;
@@ -226,26 +227,43 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
         </span>
         <b class="clip">{foe.name}</b>
       </div>
-      {current ? (
+      {current && scene ? (
         <>
           <h2 class="b-battle-title" key={round}>
             {text.round(round + 1)}
           </h2>
-          <div class="b-duel" key={`r${round}`}>
-            <Duelist hero={current.mine} stance={current.myStance} score={current.myScore} max={max} side="me" beat={beat} won={current.won} />
-            {beat === 2 && <i class="b-clash" aria-hidden="true" />}
-            <Duelist hero={current.theirs} stance={current.theirStance} score={current.theirScore} max={max} side="foe" beat={beat} won={!current.won} />
-          </div>
-          <p class="b-duel-call" data-show={beat >= 1 || undefined}>
-            {beat >= 3 ? (
-              <Stamp small text={current.won ? text.win : text.lose} tone={current.won ? "var(--son)" : "var(--ink)"} />
-            ) : !current.mine || !current.theirs ? (
-              text.noShow(!current.mine)
-            ) : edge === 0 ? (
-              text.even
-            ) : (
-              `${stanceText[edge > 0 ? current.myStance : current.theirStance].name} thắng ${stanceText[edge > 0 ? current.theirStance : current.myStance].name}: ${edge > 0 ? "bạn" : "đối thủ"} được thế!`
+          <div class="b-battle-field">
+            <Theater
+              scene={scene}
+              speed={1}
+              over={false}
+              onMoment={(next) => {
+                setMoment(next);
+                if (next.duel !== "reveal") return;
+                const [sound, delay] = duelSound(1, current.won ? current.mine : current.theirs);
+                play(sound, 1, delay);
+              }}
+              onEnd={() => {
+                setMoment(START);
+                setRound(round + 1);
+              }}
+            />
+            {settled && (
+              <div class="b-duel-call">
+                <Stamp small text={current.won ? text.win : text.lose} tone={current.won ? "var(--son)" : "var(--ink)"} />
+              </div>
             )}
+          </div>
+          <div class="b-duel" key={`r${round}`}>
+            <Duelist hero={current.mine} stance={current.myStance} score={current.myScore} max={max} side="me" phase={phase} won={current.won} />
+            <Duelist hero={current.theirs} stance={current.theirStance} score={current.theirScore} max={max} side="foe" phase={phase} won={!current.won} />
+          </div>
+          <p class="b-duel-edge" data-show={phase !== "wait" || undefined}>
+            {!current.mine || !current.theirs
+              ? text.noShow(!current.mine)
+              : edge === 0
+                ? text.even
+                : `${stanceText[edge > 0 ? current.myStance : current.theirStance].name} thắng ${stanceText[edge > 0 ? current.theirStance : current.myStance].name}: ${edge > 0 ? "bạn" : "đối thủ"} được thế!`}
           </p>
           <div class="b-battle-controls">
             <Button onClick={() => setRound(result.rounds.length)} testid="duel-skip">
