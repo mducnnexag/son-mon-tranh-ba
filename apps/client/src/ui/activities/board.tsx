@@ -85,6 +85,7 @@ export function BoardRows({ board, from = 0, limit = 50, empty = rankingText.emp
           <BoardRow row={mine} board={board} mine />
         </>
       )}
+      {own && !data.me && !data.rows.some((r) => r.id === own) && <li class="b-board-none muted">{rankingText.notRanked}</li>}
     </ol>
   );
 }

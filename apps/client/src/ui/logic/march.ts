@@ -1,5 +1,6 @@
 /** Ước tính chuyến đi bằng đúng hàm tìm đường và tốc độ của máy chủ. */
 import { army, map, type Modifiers, type Resources, type ResourceId, type Troops } from "@smtb/config";
+import type { ArmyMode, ArmyState, Target } from "@smtb/protocol";
 import { findPath, pathLength, terrainSpeed, travelSpeed, type Terrain } from "@smtb/sim/shared";
 
 type Cell = { x: number; y: number };

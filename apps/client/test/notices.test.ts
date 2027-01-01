@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Notice } from "@smtb/protocol";
 import { SOUND_NAMES } from "../src/audio/effects.ts";
+import { alreadyShown, enqueue, showFor } from "../src/ui/activities/notice-queue.ts";
 import { NOTICE_CODES, noticeView } from "../src/ui/activities/notice-text.ts";
 
 /** Đúng những tham số máy chủ gửi, ứng với câu người chơi đọc được. */
@@ -58,4 +59,27 @@ test("nhiều việc xong cùng lúc thì gộp vào một câu", () => {
 test("mã chưa biết của máy chủ mới hơn thì im lặng", () => {
   expect(noticeView({ code: "chua_co" as never })).toBeNull();
   expect(noticeView({ code: "toString" as never })).toBeNull();
+});
+
+const queueOf = (...notices: Notice[]) => notices.reduce<ReturnType<typeof enqueue>>((queue, n) => enqueue(queue, n), []);
+
+test("hàng đợi: việc gấp đi trước, tin cùng chuyện chỉ giữ câu mới nhất", () => {
+  const queue = queueOf({ code: "heal_done", params: { count: 5 } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 1 } }, { code: "raided", params: { by: "Hắc Mộc Nhai" } }, { code: "fragment_gained", params: { technique: "lien_phong_kiem", count: 2 } });
+  expect(queue.map((w) => w.key.split(":")[0])).toEqual(["raided", "fragment_gained", "heal_done"]);
+  expect(queue[1]!.view.text).toMatch(/2/);
+});
+
+test("hàng đợi dài thì bỏ tin nhẹ chứ không bỏ tin gấp", () => {
+  const light = ["a", "b", "c", "d", "e"].map((name): Notice => ({ code: "guild_helped", params: { name } }));
+  const queue = queueOf(...light, { code: "army_lost" });
+  expect(queue).toHaveLength(4);
+  expect(queue[0]!.key).toMatch(/^army_lost/);
+  expect(showFor(queue[1]!, true)).toBeLessThan(showFor(queue[1]!, false));
+});
+
+test("màn hình đã tự nói thì không hiện thêm tin", () => {
+  expect(alreadyShown({ code: "quest_done", params: { kind: "main", id: "x" } }, null)).toBe(true);
+  expect(alreadyShown({ code: "quest_done", params: { kind: "daily", id: "x" } }, null)).toBe(false);
+  expect(alreadyShown({ code: "build_done", params: { building: "farm", level: 2 } }, { kind: "building", building: "farm" })).toBe(true);
+  expect(alreadyShown({ code: "build_done", params: { building: "farm", level: 2 } }, null)).toBe(false);
 });

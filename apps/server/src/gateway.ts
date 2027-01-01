@@ -69,6 +69,9 @@ type Connection = {
   };
 };
 
+/** Một đạo quân cùng chỗ đứng và bang của nó, tính một lần cho mọi người xem. */
+type Spot = { id: string; army: Army; x: number; y: number; guildId: string | null };
+
 type ForeignArmy = { full: string; json: string; refreshAt: number | null };
 
 export class Gateway {
@@ -92,8 +95,8 @@ export class Gateway {
   #allyArmies = new Map<string, string>();
   #foreignArmies = new Map<string, ForeignArmy>();
   #staleArmies = new Set<string>();
-  /** Ô đang đứng của từng đạo, tính lại mỗi nhịp. */
-  #spots = new Map<string, { x: number; y: number }>();
+  /** Mọi đạo quân trên bản đồ, tính lại mỗi nhịp và khi có đạo nào đổi. */
+  #spots: Spot[] | null = null;
 
   constructor(
     server: Server,
@@ -375,7 +378,7 @@ export class Gateway {
     for (const id of change.armies) {
       this.#staleArmies.add(id);
       this.#allyArmies.delete(id);
-      this.#spots.delete(id);
+      this.#spots = null;
     }
   }
 
@@ -401,7 +404,7 @@ export class Gateway {
   }
 
   #flushAll(): void {
-    this.#spots.clear();
+    this.#spots = null;
     for (const connection of this.#players.values()) this.#guard(connection, () => this.#flush(connection, false, true));
     this.#changes = [];
     this.#merged.clear();
@@ -518,13 +521,10 @@ export class Gateway {
     const armies: string[] = [];
     const visible = new Set<string>();
     const everyArmy = rangeMoved || tick;
-    for (const id of everyArmy ? state.armies.keys() : (change?.armies ?? [])) {
-      const army = state.armies.get(id);
-      if (!army) continue;
+    for (const { id, army, x, y, guildId: theirs } of everyArmy ? this.#everyArmy() : this.#spotsOf(change?.armies ?? [])) {
       const mine = army.owner === player || army.parts?.some((p) => p.player === player) === true;
-      const spot = this.#spot(army, now);
-      if (!mine && !connection.incoming.has(id) && !covers(range, spot.x, spot.y)) continue;
-      const ally = mine || (guildId !== null && army.owner !== null && state.players.get(army.owner)?.guildId === guildId);
+      if (!mine && !covers(range, x, y) && !connection.incoming.has(id)) continue;
+      const ally = mine || (guildId !== null && theirs === guildId);
       const json = ally ? this.#allyArmy(id, player) : this.#foreignArmy(id, player, now);
       if (remember(sent.armies, id, json) !== null) armies.push(json);
       visible.add(id);
@@ -542,10 +542,20 @@ export class Gateway {
     }
   }
 
-  #spot(army: Army, now: number): { x: number; y: number } {
-    let spot = this.#spots.get(army.id);
-    if (!spot) this.#spots.set(army.id, (spot = positionAt(army, now)));
-    return spot;
+  #everyArmy(): Spot[] {
+    return (this.#spots ??= this.#spotsOf(this.#world.game.state.armies.keys()));
+  }
+
+  #spotsOf(ids: Iterable<string>): Spot[] {
+    const { state, now } = this.#world.game;
+    const spots: Spot[] = [];
+    for (const id of ids) {
+      const army = state.armies.get(id);
+      if (!army) continue;
+      const guildId = army.owner === null ? null : (state.players.get(army.owner)?.guildId ?? null);
+      spots.push({ id, army, ...positionAt(army, now), guildId });
+    }
+    return spots;
   }
 
   // ───────────── JSON dùng chung ─────────────

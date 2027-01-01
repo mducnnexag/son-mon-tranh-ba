@@ -6,7 +6,7 @@ import type { ReportBody, ReportPlace, ReportView, SideReport, Target } from "@s
 import { countTroops } from "@smtb/sim/shared";
 import { contests, foeName, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
 import { send } from "../../net/link.ts";
-import { me, objects, reports, strongholds, worldNow, worldSeconds } from "../../state/game.ts";
+import { me, objects, objectsRev, reports, strongholds, strongholdsRev, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { BranchBar } from "../activities/branches.tsx";
 import { LootGrid, lootOf } from "../activities/celebrate.tsx";
@@ -271,6 +271,9 @@ function SideCard({ side, mine, fallback }: { side: SideReport; mine?: boolean; 
 const some = (res: Partial<Resources>): boolean => RESOURCES.some((id) => (res[id] ?? 0) > 0);
 
 function BattleReport({ report: r }: { report: Battle }) {
+  // Kẻ địch có thể vừa ra hay vừa vào vùng nhìn, nút "Phục thù" và "Tới nơi" phải đổi theo.
+  void strongholdsRev.value;
+  void objectsRev.value;
   const home = r.role === "defend" && r.place.kind === "stronghold";
   const won = r.outcome === "win";
   const why = explainBattle(r);
@@ -370,6 +373,7 @@ export function TroopList({ troops }: { troops: Troops }) {
 }
 
 function ScoutReport({ report: r }: { report: Extract<ReportBody, { kind: "scout" }> }) {
+  void strongholdsRev.value;
   const total = countTroops(r.troops);
   const host = r.target.kind === "stronghold" ? [...strongholds.values()].find((s) => s.name === r.target.name) : undefined;
   return (

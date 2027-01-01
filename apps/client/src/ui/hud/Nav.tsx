@@ -26,6 +26,11 @@ const words = { more: "Thêm", nav: "Điều hướng", waiting: (n: number) => 
 
 /** Ngăn "Thêm" trên điện thoại. */
 const drawer = signal(false);
+function toggleDrawer(): void {
+  drawer.value = !drawer.value;
+  // Thẻ mục tiêu nằm đúng chỗ ngăn mở ra. Đang chọn đất dời nhà thì giữ ô đã chọn.
+  if (drawer.value && !pickingCell.value) selection.value = null;
+}
 
 function Item({ kind, label, icon, tone, count }: (typeof main)[number] & { count: number }) {
   return (
@@ -98,7 +103,7 @@ export function Nav() {
       {main.map((item) => (
         <Item key={item.kind} {...item} count={counts[item.kind]} />
       ))}
-      <button type="button" class="more" aria-expanded={drawer.value} onClick={() => (drawer.value = !drawer.value)} data-testid="nav-more">
+      <button type="button" class="more" aria-expanded={drawer.value} onClick={toggleDrawer} data-testid="nav-more">
         <Icon name="more" />
         <span>{words.more}</span>
         {hidden > 0 && <i class="dot">{hidden > 99 ? "99+" : hidden}</i>}

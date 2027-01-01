@@ -107,7 +107,6 @@ export class MapView implements SceneView {
     const controls = new MapControls(this.camera, canvas);
     controls.enableRotate = false;
     controls.enableDamping = true;
-    controls.dampingFactor = 0.12;
     controls.zoomSpeed = 1.5;
     controls.minDistance = NEAR_DISTANCE;
     controls.maxDistance = FAR_DISTANCE;
@@ -212,7 +211,7 @@ export class MapView implements SceneView {
     this.#fly(goal.toX + move[0]!, goal.toZ + move[1]!, goal.toD, 220);
   }
 
-  #moveCamera(now: number): void {
+  #moveCamera(now: number, dt: number): void {
     const wanted = cameraTo.peek();
     if (wanted) {
       cameraTo.value = null;
@@ -233,6 +232,8 @@ export class MapView implements SceneView {
     const tilt = this.#tilt(this.camera.position.distanceTo(this.#controls.target));
     this.#controls.minPolarAngle = tilt;
     this.#controls.maxPolarAngle = tilt;
+    // Đà trôi tính theo thời gian để máy chậm vẫn bám ngón tay như máy nhanh (bằng 0,12 mỗi khung ở 60 hình/giây).
+    this.#controls.dampingFactor = 1 - Math.exp(-dt * 7.67);
     this.#controls.update();
     const { target } = this.#controls;
     const dx = clamp(target.x, 0, this.#surface.size) - target.x;
@@ -282,7 +283,7 @@ export class MapView implements SceneView {
   // ───────────── Mỗi khung hình ─────────────
 
   update(now: number, dt: number): void {
-    this.#moveCamera(now);
+    this.#moveCamera(now, dt);
     this.#measure();
     const distance = this.camera.position.distanceTo(this.#controls.target);
     this.#setDetail(distance);

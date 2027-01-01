@@ -299,9 +299,15 @@
   font-size: 0.8125rem;
   line-height: 1.4;
 }
+.b-chat-who small {
+  flex: none;
+}
 .b-chat-who button {
   position: relative;
+  min-width: 0;
   padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
   font: inherit;
   color: var(--ink);
   background: none;

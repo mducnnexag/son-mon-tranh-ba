@@ -175,38 +175,39 @@ export type Focus =
   | { kind: "none" };
 
 type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing" | "maxArmies"> & Me;
-type Sent = Pick<ArmyView, "mode" | "state" | "start" | "own">;
+type Sent = Pick<ArmyView, "id" | "mode" | "state" | "start" | "own">;
 
-/** Việc đang tự chạy, người chơi chỉ còn chờ. Sắp hoàn tất miễn phí được thì không tính là chờ. */
-function runsItself(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): boolean {
+/** Việc đang tự chạy thì trả về lúc xong, làm được ngay thì 0. Sắp hoàn tất miễn phí được cũng tính là làm được ngay. */
+function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): number {
   const { objective } = questInfo(quest.id);
-  if (!objective) return false;
+  if (!objective) return 0;
   const waiting = waitingFor(objective, me, armies);
-  if (waiting) return !freeNow(waiting, now);
+  if (waiting) return freeNow(waiting, now) ? 0 : (waiting.end ?? (waiting.kind === "army" && waiting.state === "fight" ? now : Infinity));
   // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
   const to = destination(objective, me);
   const building = to.go === "panel" && to.panel.kind === "building" ? to.panel.building : null;
-  return me.builds.some((b) => b.building === building && b.end - now > economy.freeFinishSec * 1000);
+  const queue = me.builds.find((b) => b.building === building);
+  return queue && queue.end - now > economy.freeFinishSec * 1000 ? queue.end : 0;
 }
 export const freeNow = (w: Waiting, now: number): boolean => w.kind === "building" && w.end - now <= economy.freeFinishSec * 1000;
 
-/** Nhận thưởng trước, rồi tới việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc đầu tiên. */
+/** Nhận thưởng trước, rồi tới việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc sắp xong nhất. */
 export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Focus {
   const { main, chapterClaimable } = me.quests;
   const ready = main.find((q) => isDone(q) && !q.claimed);
   if (ready) return { kind: "claim", quest: ready };
   if (chapterClaimable) return { kind: "chapter" };
   const open = main.filter((q) => !q.claimed);
-  const next = open.find((q) => !runsItself(q, me, now, armies)) ?? open[0];
-  return next ? { kind: "do", quest: next } : { kind: "none" };
+  const [next] = open.map((quest) => ({ quest, at: readyAt(quest, me, now, armies) })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
+  return next ? { kind: "do", quest: next.quest } : { kind: "none" };
 }
 
-export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; state: "march" | "gather" | "fight" | "away"; end: number | null };
+export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "away"; end: number | null };
 
 /** Đạo quân đang đi làm đúng việc ấy, hoặc mọi đạo đều ở ngoài nên phải đợi một đạo về. */
 function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonly Sent[]): Waiting | null {
   if (o.kind !== "count" || destination(o, me).go !== "map") return null;
-  for (const { mode, state, own } of armies) {
+  for (const { id, mode, state, own } of armies) {
     if (!own?.target || state === "station" || state === "return") continue;
     const aim = own.target.kind;
     const fits = {
@@ -219,13 +220,14 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
       scout: mode === "scout",
       reinforce: mode === "reinforce",
     }[o.what as string];
-    if (fits) return { kind: "army", state, end: state === "gather" ? own.gatherEndsAt : state === "march" ? own.arriveAt : null };
+    if (fits) return { kind: "army", id, state, end: state === "gather" ? own.gatherEndsAt : state === "march" ? own.arriveAt : null };
   }
   // Chim câu không chiếm chỗ của đạo quân nào.
   const out = armies.filter((a) => a.mode !== "scout");
-  if (o.what === "scout" || out.length < me.maxArmies) return null;
-  const back = out.flatMap((a) => (a.state === "return" && a.own?.arriveAt ? [a.own.arriveAt] : []));
-  return { kind: "army", state: "away", end: back.length ? Math.min(...back) : null };
+  if (o.what === "scout" || !out[0] || out.length < me.maxArmies) return null;
+  const arrival = (a: Sent) => (a.state === "return" ? a.own?.arriveAt : null) ?? Infinity;
+  const first = out.reduce((a, b) => (arrival(b) < arrival(a) ? b : a), out[0]!);
+  return { kind: "army", id: first.id, state: "away", end: Number.isFinite(arrival(first)) ? arrival(first) : null };
 }
 
 /** Việc của nhiệm vụ đang tự chạy, chỉ cần chờ: trả về hàng chờ tương ứng. */
@@ -248,7 +250,8 @@ export function waitingFor(o: Objective, me: Omit<Busy, "quests">, armies: reado
 
 /** Việc có ích làm được ngay trong lúc chờ: thợ rảnh thì xây, lò luyện rảnh thì luyện. */
 export function meanwhile(me: Pick<PlayerView, "buildings" | "builds" | "training">, have: Resources): BuildingId | null {
-  const open = BUILDINGS.filter((b) => upgradeBlock(me, have, b) === null).sort((a, b) => me.buildings[a] - me.buildings[b]);
+  // Diễn Võ Trường để dành cho việc luyện quân.
+  const open = BUILDINGS.filter((b) => b !== "training" && upgradeBlock(me, have, b) === null).sort((a, b) => me.buildings[a] - me.buildings[b]);
   if (open[0]) return open[0];
   const cost = trainCost("guard1", 20);
   return !me.training && !me.builds.some((b) => b.building === "training") && RESOURCES.every((r) => have[r] >= cost[r]) ? "training" : null;

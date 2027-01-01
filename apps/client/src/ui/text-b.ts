@@ -19,7 +19,6 @@ export const common = {
   toMainHall: "Nâng Chính Điện",
   level: (n: number) => `Cấp ${n}`,
   people: (n: number) => `${full(n)} người`,
-  nobody: "Chưa có ai",
   loading: "Đang hỏi thăm giang hồ…",
 };
 
@@ -91,7 +90,6 @@ export const activities = {
     expires: "Còn đợi",
     listen: "Nghe chuyện",
     choose: "Bạn sẽ làm gì?",
-    cantAfford: "Không đủ",
     lost: (n: number) => `${full(n)} đệ tử bị thương. Chữa ở Dược Lư.`,
     nothing: "Bạn đi tiếp, tay không mà lòng nhẹ.",
     done: "Lên đường",
@@ -188,7 +186,6 @@ export const activities = {
     speed: (share: number) => `Đi bằng ${Math.round(share * 100)}% tốc độ thường`,
     min: (n: number) => `Cần ít nhất ${full(n)} đệ tử`,
     post: "Giao tới trạm",
-    postName: (i: number) => `Trạm ${["Đông", "Tây", "Nam", "Bắc", "Thượng", "Hạ", "Trung", "Viễn"][i % 8]}`,
     distance: (cells: number, minutes: number) => `${cells} dặm · khoảng ${minutes} phút`,
     noPost: "Chưa thấy trạm tiêu cục nào",
     noPostHint: "Mở bản đồ và kéo quanh vùng để tìm trạm.",
@@ -231,7 +228,6 @@ export const force = {
   title: "Chọn đội hình",
   lead: "Chủ tướng",
   deputy: "Phó tướng",
-  noDeputy: "Không có",
   busy: "Đang ở ngoài",
   troops: "Đệ tử",
   max: "Đầy quân",
@@ -240,7 +236,6 @@ export const force = {
   noHero: "Mọi hiệp khách đều đang ở ngoài. Chờ một đạo trở về.",
   noTroops: "Trong nhà không còn đệ tử nào. Luyện thêm ở Diễn Võ Trường.",
   odds: { easy: "Nắm chắc phần thắng", even: "Ngang sức", hard: "Nguy hiểm", deadly: "Gần như không có cửa" },
-  weaker: (name: string, foe: string) => `${name} đang bị ${foe} khắc`,
 };
 
 export const fight = {
@@ -308,7 +303,6 @@ export const guildText = {
   title: "Bang hội",
   tabHome: "Đại sảnh",
   tabMembers: "Người trong bang",
-  tabRally: "Tập kết",
   tabAid: "Viện trợ",
   none: "Một mình khó giữ sơn môn",
   noneHint: "Vào bang để được giúp xây nhanh, có người giữ nhà và cùng tập kết đánh lớn.",
@@ -328,7 +322,6 @@ export const guildText = {
   help: "Giúp tất cả",
   helpNone: "Chưa ai cần giúp",
   helpMine: "Đang nhờ bang giúp",
-  helpOther: (name: string, building: string, level: number) => `${name} xây ${building} cấp ${level}`,
   helped: (n: number) => `Đã giúp ${n} người.`,
   helpTitle: "Giúp nhau xây",
   rallies: "Đang tập kết",
@@ -340,10 +333,7 @@ export const guildText = {
   rallyJoined: "Đã góp quân",
   rallyFull: "Đủ đạo",
   rallyCancel: "Hủy tập kết",
-  rallySlots: (n: number, max: number) => `${n}/${max} đạo`,
   target: "Mục tiêu",
-  toMap: "Mở bản đồ",
-  aidTitle: "Quân đang đồn trú giúp nhau",
   noAid: "Chưa có quân viện trợ",
   noAidHint: "Gửi quân tới giữ giúp người đang bị nhắm tới.",
   aidLine: (player: string, host: string) => `${player} giữ giúp ${host}`,
@@ -364,10 +354,8 @@ export const guildText = {
   handover: "Trao ghế bang chủ",
   handoverTitle: (name: string) => `Trao ghế bang chủ cho ${name}?`,
   handoverBody: "Bạn sẽ thành phó bang chủ và không tự lấy lại được.",
-  rallyRoom: "Còn chỗ cho một đạo nữa",
   rallyInfo: "Quân góp vào sẽ đi cùng người dẫn đầu, xong việc thì chia chiến lợi phẩm theo phần góp.",
   rallyLeave: "Rút quân",
-  rallyPrize: "Cùng đi đánh",
   sent: "Đã góp quân. Chờ hiệu lệnh!",
   createHint: "Tên và hiệu này sẽ hiện cạnh tên mọi người trong bang.",
   founded: (name: string) => `Cờ ${name} đã dựng lên!`,
@@ -377,7 +365,6 @@ export const guildText = {
   allPower: (n: number) => `Cả bang: ${full(n)} lực chiến`,
   only: "Bang mới có mình bạn. Rủ thêm người ở kênh Thiên hạ xem sao.",
   profile: "Xem hồ sơ",
-  warehousePower: "Lực chiến cả bang",
 };
 
 export const chatText = {
@@ -447,7 +434,6 @@ export const reportText = {
   why: { win: "Vì sao thắng", loss: "Vì sao thua", draw: "Vì sao hòa" },
   but: "Dù vậy",
   advice: "Lần sau",
-  noLoot: "Không lấy được gì",
   lostLoot: "Bị lấy mất",
   safe: "Kẻ cướp chỉ chép lại tàn quyển. Bạn không mất võ công nào.",
   fragment: (name: string) => `Tàn quyển ${name}`,

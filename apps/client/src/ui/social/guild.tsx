@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { guild as rules, unlocks } from "@smtb/config";
 import type { GuildRole, GuildView, PlayerView, RallyView } from "@smtb/protocol";
 import { buildings, heroes } from "@smtb/text";
-import { guild, guilds, guildsRev, me, strongholds, worldNow, worldSeconds } from "../../state/game.ts";
+import { guild, guilds, guildsRev, me, strongholds, strongholdsRev, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { Scenery } from "../activities/art.tsx";
 import { flyTo } from "../activities/go.ts";
@@ -202,7 +202,12 @@ function Hall({ guild: g, player }: { guild: GuildView; player: PlayerView }) {
 }
 
 const canJoin = (rally: RallyView, player: string): boolean => rally.armies.length < rules.rallyMaxArmies && !rally.armies.some((a) => a.player === player);
-const nameOf = (guild: GuildView, id: string): string => guild.roster.find((m) => m.id === id)?.name ?? strongholds.get(id)?.name ?? "?";
+/** `strongholds` là Map thường: đọc lúc vẽ thì phải đọc kèm `strongholdsRev` để được vẽ lại. */
+const hostOf = (id: string) => {
+  void strongholdsRev.value;
+  return strongholds.get(id);
+};
+const nameOf = (guild: GuildView, id: string): string => guild.roster.find((m) => m.id === id)?.name ?? hostOf(id)?.name ?? "?";
 
 function Home({ guild: g, player, onJoin }: { guild: GuildView; player: PlayerView; onJoin: (id: string) => void }) {
   const others = g.helps.filter((h) => !h.mine && !h.helped);
@@ -375,7 +380,7 @@ function Members({ guild: g, player }: { guild: GuildView; player: PlayerView })
         {list.map((m) => {
           const self = m.id === player.id;
           const canKick = !self && (myRole === "leader" || (myRole === "deputy" && m.role === "member"));
-          const host = strongholds.get(m.id);
+          const host = hostOf(m.id);
           return (
             <li key={m.id} data-open={open === m.id || undefined}>
               <button type="button" class="b-person" aria-expanded={open === m.id} disabled={self} onClick={() => setOpen(open === m.id ? null : m.id)} data-testid={`member-${m.id}`}>
@@ -449,7 +454,7 @@ function reinforce(id: string): void {
 
 function Aid({ guild: g, player }: { guild: GuildView; player: PlayerView }) {
   const mates = g.roster.filter((m) => m.id !== player.id);
-  const danger = (id: string) => Number(!!strongholds.get(id)?.underAttack);
+  const danger = (id: string) => Number(!!hostOf(id)?.underAttack);
   return (
     <>
       {g.reinforcements.length === 0 ? (

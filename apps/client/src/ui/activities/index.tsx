@@ -8,6 +8,7 @@ import { toast } from "../kit/index.tsx";
 import "./activities.css";
 import { heroJoined, RewardFlash, StageHost, techniqueLearned } from "./celebrate.tsx";
 import { ActivitiesPanel } from "./hub.tsx";
+import { alreadyShown, enqueue, showFor, type Waiting } from "./notice-queue.ts";
 import { noticeView } from "./notice-text.ts";
 import { QuestsPanel } from "./quests.tsx";
 import { play } from "./sound.ts";
@@ -24,15 +25,29 @@ export function ActivityPanels() {
   return null;
 }
 
+let queue: readonly Waiting[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function showNext(): void {
+  const [next, ...rest] = queue;
+  queue = rest;
+  timer = undefined;
+  if (!next) return;
+  const ms = showFor(next, rest.length > 0);
+  toast(next.view.text, { icon: next.view.icon, tone: next.view.tone, ms });
+  timer = setTimeout(showNext, ms);
+}
+
 function announce(notice: Notice): void {
   const hero = notice.params?.hero;
   if (notice.code === "hero_joined" && HEROES.includes(hero as HeroId)) return heroJoined(hero as HeroId);
   const view = noticeView(notice);
   if (!view) return;
   play(view.sound);
-  // Thẻ nhiệm vụ trên màn hình đã sáng lên rồi, hiện thêm tin chỉ che mất nó.
-  if (notice.code === "quest_done" && notice.params?.kind === "main" && !panel.value) return;
-  toast(view.text, { icon: view.icon, tone: view.tone, ms: view.tone === "bad" ? 6_000 : 4_000 });
+  if (alreadyShown(notice, panel.value)) return;
+  queue = enqueue(queue, notice);
+  // Đợi một nhịp: việc xong thường kéo theo vài tin cùng lúc, gom lại rồi mới chọn tin đi trước.
+  timer ??= setTimeout(showNext, 120);
 }
 
 /** Nghe `notices`, và giữ phần thưởng bay lên cùng vòng chỉ dẫn. Đặt một lần ở gốc giao diện. */

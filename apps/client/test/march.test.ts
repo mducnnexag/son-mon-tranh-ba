@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Ground, type Terrain } from "@smtb/sim/shared";
-import { gatherPlan, marchSeconds, nodeCapacity, routeTo, scoutSeconds } from "../src/ui/logic/march.ts";
+import { alreadyOn, gatherPlan, marchSeconds, nodeCapacity, routeTo, scoutSeconds } from "../src/ui/logic/march.ts";
 
 function land(size: number, kindAt: (x: number, y: number) => number): Terrain {
   const ground = new Uint8Array(size * size);
@@ -43,4 +43,20 @@ test("thu thập dừng khi đầy tải hoặc mỏ cạn, Lão Thiết đào h
   expect(gatherPlan(50_000, 6_000, "iron", { gatherIron: 0.25 }).seconds).toBeCloseTo(1_440);
   expect(gatherPlan(50_000, 6_000, "wood", { gatherIron: 0.25 }).seconds).toBe(1_800);
   expect(nodeCapacity("silver", 2)).toBeCloseTo(8_400);
+});
+
+test("đạo đã lo đúng mục tiêu thì không mời điều tới nữa", () => {
+  const camp = { kind: "bandit", id: "b1" } as const;
+  const fighting = { state: "fight", mode: "attack", own: { target: camp } } as const;
+  expect(alreadyOn(fighting, { kind: "bandit", id: "b1" }, "attack")).toBe(true);
+  expect(alreadyOn(fighting, { kind: "bandit", id: "b2" }, "attack")).toBe(false);
+  expect(alreadyOn(fighting, { kind: "boss", id: "b1" }, "attack")).toBe(false);
+  // Đang về thì vẫn điều lại được.
+  expect(alreadyOn({ ...fighting, state: "return" }, camp, "attack")).toBe(false);
+  // Cùng một mỏ: đang đi đào thì vẫn đổi sang đánh người giữ mỏ được, đang đánh thì thôi.
+  const mine = { kind: "node", id: "n1" } as const;
+  expect(alreadyOn({ state: "march", mode: "gather", own: { target: mine } }, mine, "attack")).toBe(false);
+  expect(alreadyOn({ state: "fight", mode: "gather", own: { target: mine } }, mine, "attack")).toBe(true);
+  expect(alreadyOn({ state: "march", mode: "attack", own: { target: { kind: "cell", x: 3, y: 4 } } }, { kind: "cell", x: 3, y: 4 }, "attack")).toBe(true);
+  expect(alreadyOn({ state: "march", mode: "attack", own: { target: null } }, mine, "attack")).toBe(false);
 });

@@ -1,6 +1,8 @@
 /**
  * Nhịp chơi ba ngày đầu: `node packages/sim/balance/pacing.ts [số ngày]`. Một người siêng năng làm theo nhiệm vụ trên
  * `Game` thật, mỗi thao tác tốn vài giây, chơi liền hai giờ đầu rồi ghé lại nhiều lần mỗi ngày. In bảng, không ghi file.
+ *
+ * `--crowd 100`: chừng đó người cùng vào một thế giới trong 10 phút đầu, để xem có đủ sơn môn cho mọi người cướp không.
  */
 import {
   arena,
@@ -58,30 +60,38 @@ class Bot {
   /** Số thao tác trong từng phút của giờ đầu. */
   readonly busy = Array.from({ length: 60 }, () => 0);
   played = 0;
+  readonly #joined: number;
   #nextAt = 0;
   #scouted = new Map<string, number>();
 
-  constructor(sect: SectId, seed: number) {
-    this.game = new Game(newWorld({ seed, mapSize: 96, now: 0 }));
-    this.player = this.game.addPlayer({ id: "me", name: "Người siêng năng", sect });
+  constructor(game: Game, sect: SectId, id = "me") {
+    this.game = game;
+    this.player = game.addPlayer({ id, name: `Siêng năng ${id}`, sect });
+    this.#joined = game.now;
   }
 
   run(until: number): void {
-    const { game, player } = this;
-    while (game.now < until) {
-      game.advance(game.now + 1_000);
-      game.takeOutput();
-      if (online(game.now)) {
-        this.played += 1_000;
-        if (game.now >= this.#nextAt && this.#act()) {
-          this.#nextAt = game.now + (player.act.chapter === 0 ? THINK_MS.first : THINK_MS.later);
-          const minute = Math.floor(game.now / MINUTE);
-          if (minute < 60) this.busy[minute]!++;
-        }
-      }
-      while (this.chapters.length < player.act.chapter) this.chapters.push({ done: game.now, played: this.played });
-      while (this.halls.length < player.buildings.main_hall) this.halls.push({ done: game.now, played: this.played });
+    while (this.game.now < until) {
+      this.game.advance(this.game.now + 1_000);
+      this.game.takeOutput();
+      this.step();
     }
+  }
+
+  /** Một giây của người chơi này. Thế giới do bên gọi cho chạy. */
+  step(): void {
+    const { game, player } = this;
+    const done = game.now - this.#joined;
+    if (online(done)) {
+      this.played += 1_000;
+      if (game.now >= this.#nextAt && this.#act()) {
+        this.#nextAt = game.now + (player.act.chapter === 0 ? THINK_MS.first : THINK_MS.later);
+        const minute = Math.floor(done / MINUTE);
+        if (minute < 60) this.busy[minute]!++;
+      }
+    }
+    while (this.chapters.length < player.act.chapter) this.chapters.push({ done, played: this.played });
+    while (this.halls.length < player.buildings.main_hall) this.halls.push({ done, played: this.played });
   }
 
   #try<K extends CommandName>(name: K, args: CommandArgs[K]): boolean {
@@ -385,7 +395,7 @@ class Bot {
         case "boss":
           return this.#boss();
         case "guild":
-          return this.#try("guild.create", { name: "Hội Siêng Năng", tag: "CHAM" });
+          return [...this.game.state.guilds.values()].some((guild) => this.#try("guild.join", { guild: guild.id })) || this.#try("guild.create", { name: `Hội ${this.player.id}`, tag: `H${this.game.state.guilds.size}X`.slice(0, 4) });
         default:
           return false;
       }
@@ -402,30 +412,62 @@ class Bot {
 const clock = (ms: number) => `${Math.floor(ms / HOUR)}g${String(Math.floor((ms % HOUR) / MINUTE)).padStart(2, "0")}`;
 const cell = (entry: { done: number; played: number } | undefined) => (entry ? `${clock(entry.done)} (${clock(entry.played)})` : "—");
 
-const days = Number(process.argv[2] ?? 3);
-const bots = SECTS.map((sect, i) => new Bot(sect, 11 + i));
-for (const bot of bots) bot.run(days * DAY);
+const crowd = process.argv.indexOf("--crowd");
+if (crowd > 0) measureCrowd(Number(process.argv[crowd + 1] ?? 100));
+else measurePace(Number(process.argv[2] ?? 3));
 
-const header = ["", "Thiếu Lâm", "Hoa Sơn", "Minh Giáo"];
-table("Xong từng chương: giờ đã trôi qua (giờ có mặt)", header, CHAPTERS.map((_, i) => [`Chương ${i + 1}`, ...bots.map((bot) => cell(bot.chapters[i]))]));
-table("Lên từng cấp Chính Điện", header, Array.from({ length: 9 }, (_, i) => [`Cấp ${i + 2}`, ...bots.map((bot) => cell(bot.halls[i + 1]))]));
-const idle = (bot: Bot, from: number, to: number) => bot.busy.slice(from, to).filter((count) => count === 0).length;
-const longest = (bot: Bot) => Math.max(...bot.busy.map((count) => (count === 0 ? "x" : " ")).join("").split(" ").map((run) => run.length));
-table("Số phút không bấm gì", header, [
-  ["10 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 10)))],
-  ["30 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 30)))],
-  ["Giờ đầu", ...bots.map((bot) => String(idle(bot, 0, 60)))],
-  ["Lặng lâu nhất trong giờ đầu", ...bots.map((bot) => String(longest(bot)))],
-]);
-table(
-  `Sau ${days} ngày`,
-  header,
-  [
-    ["Giờ có mặt", ...bots.map((bot) => clock(bot.played))],
-    ["Lực chiến", ...bots.map((bot) => String(bot.game.power("me")))],
-    ["Võ công", ...bots.map((bot) => String(bot.player.learned.length))],
-    ["Ải hành tẩu", ...bots.map((bot) => String(bot.player.act.campaign.stars.length))],
-    ["Việc đang dở", ...bots.map((bot) => bot.player.act.main.filter((quest) => !quest.claimed).map((quest) => `${quest.id} ${quest.progress}/${quest.goal}`).join(", ") || "—")],
-  ],
-);
-if (process.argv.includes("--quests")) table("Giờ có mặt khi xong từng nhiệm vụ", header, CHAPTERS.flatMap((chapter) => chapter.quests).map(({ id }) => [id, ...bots.map((bot) => (bot.quests.has(id) ? clock(bot.quests.get(id)!) : "—"))]));
+/** Bao nhiêu người cướp được sơn môn đầu tiên, khi tất cả vào gần như cùng lúc và chỉ nhắm môn phái ẩn cư. */
+function measureCrowd(size: number): void {
+  const game = new Game(newWorld({ seed: 21, mapSize: 256, now: 0 }));
+  const sects = game.npcs.length;
+  const bots: Bot[] = [];
+  const first = new Map<Bot, number>();
+  const rows: string[][] = [];
+  while (game.now < 3 * HOUR) {
+    game.advance(game.now + 1_000);
+    game.takeOutput();
+    if (bots.length < size && game.now >= (bots.length * 10 * MINUTE) / size) bots.push(new Bot(game, SECTS[bots.length % SECTS.length]!, `m${bots.length}`));
+    for (const bot of bots) {
+      bot.step();
+      const played = bot.quests.get("c3_1");
+      if (played !== undefined && !first.has(bot)) first.set(bot, played);
+    }
+    if (game.now % (30 * MINUTE) === 0) {
+      const ready = bots.filter((bot) => bot.chapters.length >= 2).length;
+      const open = game.npcs.filter((npc) => npc.shieldUntil <= game.now).length;
+      rows.push([clock(game.now), String(ready), String(first.size), `${open}/${sects}`]);
+    }
+  }
+  table(`${size} người, ${sects} môn phái ẩn cư`, ["Sau", "Tới chương 3", "Đã cướp được", "Còn đánh được"], rows);
+  const waits = [...first.values()].sort((a, b) => a - b);
+  console.log(`\nNửa số người cướp được trong ${clock(waits[Math.floor(size / 2)] ?? Infinity)}, chín phần mười trong ${clock(waits[Math.floor(size * 0.9)] ?? Infinity)}`);
+}
+
+function measurePace(days: number): void {
+  const bots = SECTS.map((sect, i) => new Bot(new Game(newWorld({ seed: 11 + i, mapSize: 96, now: 0 })), sect));
+  for (const bot of bots) bot.run(days * DAY);
+
+  const header = ["", "Thiếu Lâm", "Hoa Sơn", "Minh Giáo"];
+  table("Xong từng chương: giờ đã trôi qua (giờ có mặt)", header, CHAPTERS.map((_, i) => [`Chương ${i + 1}`, ...bots.map((bot) => cell(bot.chapters[i]))]));
+  table("Lên từng cấp Chính Điện", header, Array.from({ length: 9 }, (_, i) => [`Cấp ${i + 2}`, ...bots.map((bot) => cell(bot.halls[i + 1]))]));
+  const idle = (bot: Bot, from: number, to: number) => bot.busy.slice(from, to).filter((count) => count === 0).length;
+  const longest = (bot: Bot) => Math.max(...bot.busy.map((count) => (count === 0 ? "x" : " ")).join("").split(" ").map((run) => run.length));
+  table("Số phút không bấm gì", header, [
+    ["10 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 10)))],
+    ["30 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 30)))],
+    ["Giờ đầu", ...bots.map((bot) => String(idle(bot, 0, 60)))],
+    ["Lặng lâu nhất trong giờ đầu", ...bots.map((bot) => String(longest(bot)))],
+  ]);
+  table(
+    `Sau ${days} ngày`,
+    header,
+    [
+      ["Giờ có mặt", ...bots.map((bot) => clock(bot.played))],
+      ["Lực chiến", ...bots.map((bot) => String(bot.game.power("me")))],
+      ["Võ công", ...bots.map((bot) => String(bot.player.learned.length))],
+      ["Ải hành tẩu", ...bots.map((bot) => String(bot.player.act.campaign.stars.length))],
+      ["Việc đang dở", ...bots.map((bot) => bot.player.act.main.filter((quest) => !quest.claimed).map((quest) => `${quest.id} ${quest.progress}/${quest.goal}`).join(", ") || "—")],
+    ],
+  );
+  if (process.argv.includes("--quests")) table("Giờ có mặt khi xong từng nhiệm vụ", header, CHAPTERS.flatMap((chapter) => chapter.quests).map(({ id }) => [id, ...bots.map((bot) => (bot.quests.has(id) ? clock(bot.quests.get(id)!) : "—"))]));
+}

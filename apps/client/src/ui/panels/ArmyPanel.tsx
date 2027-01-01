@@ -5,14 +5,14 @@ import type { StrongholdView, Target } from "@smtb/protocol";
 import { carryCapacity, countTroops } from "@smtb/sim/shared";
 import { branches, heroes as heroText, resourceNames, tierNames } from "@smtb/text";
 import { text } from "../../i18n.ts";
-import { armies, me, objectsRev, reports, strongholds, strongholdsRev, worldNow } from "../../state/game.ts";
+import { armies, me, reports, strongholds, worldNow } from "../../state/game.ts";
 import { panel, selection } from "../../state/ui.ts";
 import { forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
 import { ago, Button, compact, Crest, duration, Empty, full, HeroPortrait, Icon, NumberSlider, percent, run, Seal, Sheet, toast, TroopIcon } from "../kit/index.tsx";
 import { armyRelation, myArmies, objectOf, placeOf, relationOf, routeFrom } from "../land.ts";
 import { balancedTroops, counterOf, counterTroops, mainBranch, mostTroops, restoreTroops } from "../logic/force.ts";
 import { banditPower, headcount, lastScout } from "../logic/foes.ts";
-import { gatherPlan, marchSeconds } from "../logic/march.ts";
+import { alreadyOn, gatherPlan, marchSeconds } from "../logic/march.ts";
 import { odds, raidOutlook } from "../logic/raid.ts";
 import { savedFormation, saveFormation } from "../prefs.ts";
 
@@ -49,6 +49,7 @@ const words = {
   full: (max: number, redirect: boolean) => `Cả ${max} đạo đều đang ở ngoài. ${redirect ? "Điều một đạo sẵn có, hoặc chờ quân về." : "Chờ hoặc gọi một đạo về rồi hãy đi."}`,
   outside: "Điều đạo đang ở ngoài",
   redirect: "Điều tới đây",
+  here: { march: "Đang tới đây", fight: "Đang giao chiến ở đây", gather: "Đang thu thập ở đây", station: "Đang đóng ở đây", return: "" },
   redirected: "Đạo quân đã đổi hướng.",
   time: "Tới nơi sau",
   carry: "Mang được",
@@ -127,7 +128,6 @@ function study(target: Target): Foe | null {
 }
 
 export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
-  void [strongholdsRev.value, objectsRev.value];
   const player = me.value!;
   const cap = player.armySize;
   const free = freeHeroes(player);
@@ -230,12 +230,17 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
             <b>{a.own.heroes[0] && heroText[a.own.heroes[0]].name}</b>
             <br />
             <span class="muted num">
-              {full(countTroops(a.own.troops))} quân · {text.armyState[a.state].toLowerCase()}
+              {full(countTroops(a.own.troops))} quân
+              {!alreadyOn(a, target, mode) && ` · ${text.armyState[a.state].toLowerCase()}`}
             </span>
           </span>
-          <Button onClick={() => redirect(a.id)} testid={`redirect-${a.id}`}>
-            {words.redirect}
-          </Button>
+          {alreadyOn(a, target, mode) ? (
+            <b class="here">{words.here[a.state]}</b>
+          ) : (
+            <Button onClick={() => redirect(a.id)} testid={`redirect-${a.id}`}>
+              {words.redirect}
+            </Button>
+          )}
         </div>
       ))}
     </section>
@@ -266,7 +271,7 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
       }
     >
       {!route && <p class="card" data-tone="alert">{words.noRoad}</p>}
-      {noSlot && <p class="card" data-tone="alert">{words.full(player.maxArmies, movable.length > 0)}</p>}
+      {noSlot && <p class="card" data-tone="alert">{words.full(player.maxArmies, movable.some((a) => !alreadyOn(a, target, mode)))}</p>}
       {hostile && foe.human && player.shieldUntil > worldNow() && (
         <p class="card row" data-tone="alert" data-testid="shield-warning">
           <Icon name="shield" tone="var(--son)" /> <span class="grow">{words.shield}</span>

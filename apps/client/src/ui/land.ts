@@ -1,7 +1,10 @@
-/** Bản đồ nhìn từ phía giao diện: địa hình, quan hệ với mình, vị trí của mục tiêu, đường đi. */
+/**
+ * Bản đồ nhìn từ phía giao diện: địa hình, quan hệ với mình, vị trí của mục tiêu, đường đi.
+ * Mọi hàm đọc `strongholds`, `objects`, `armies` ở đây đều tự theo dõi `*Rev` tương ứng, nên component gọi chúng luôn vẽ lại khi dữ liệu đổi.
+ */
 import type { ArmyView, MapObject, OwnArmy, StrongholdView, Target } from "@smtb/protocol";
 import { generateTerrain, positionAt, type Terrain } from "@smtb/sim/shared";
-import { armies, armiesRev, guild, me, objects, strongholds, world, worldNow } from "../state/game.ts";
+import { armies, armiesRev, guild, me, objects, objectsRev, strongholds, strongholdsRev, world, worldNow } from "../state/game.ts";
 import { cameraTo, panel, scene, selection } from "../state/ui.ts";
 import { routeTo, type Route } from "./logic/march.ts";
 
@@ -39,9 +42,16 @@ export function myArmies(): MyArmy[] {
   return [...armies.values()].filter((a): a is MyArmy => !!a.own && a.mode !== "scout" && (a.owner === player.id || led.has(a.id))).sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
+/** Sơn môn của mình như trên bản đồ. Tin `me` tới trước tin `strongholds`, nên phải theo dõi riêng. */
+export function myStronghold(): StrongholdView | null {
+  void strongholdsRev.value;
+  return (me.value && strongholds.get(me.value.id)) ?? null;
+}
+
 export type Place = { x: number; y: number };
 /** Vị trí lúc này của mục tiêu, `null` nếu không còn thấy. */
 export function placeOf(target: Target): Place | null {
+  void [strongholdsRev.value, objectsRev.value, armiesRev.value];
   switch (target.kind) {
     case "cell":
       return target;
@@ -58,6 +68,7 @@ export function placeOf(target: Target): Place | null {
   }
 }
 export function objectOf<K extends MapObject["kind"]>(target: Target, kind: K): Extract<MapObject, { kind: K }> | null {
+  void objectsRev.value;
   const object = target.kind === kind ? objects.get((target as { id: string }).id) : undefined;
   return object?.kind === kind ? (object as Extract<MapObject, { kind: K }>) : null;
 }

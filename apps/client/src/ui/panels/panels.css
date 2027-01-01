@@ -357,9 +357,12 @@
 }
 .faces button > span:last-child {
   display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
 }
 .faces b {
+  white-space: normal;
+  text-wrap: balance;
   font-size: 0.8125rem;
   line-height: 1.25;
 }
@@ -768,4 +771,13 @@
 }
 .segments button:focus-visible {
   outline-offset: -4px;
+}
+
+/* Đạo quân đã ở đúng việc này, thay cho nút điều. */
+.here {
+  flex: none;
+  max-width: 11ch;
+  font-size: 0.8125rem;
+  text-align: right;
+  color: var(--dong-dark);
 }

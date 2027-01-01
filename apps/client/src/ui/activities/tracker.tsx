@@ -1,15 +1,16 @@
 /** Dải nhiệm vụ trên HUD và vòng chỉ dẫn. Đây là phần hướng dẫn người mới: lúc nào cũng nói rõ một việc nên làm. */
 import { useEffect, useRef } from "preact/hooks";
 import { daily as dailyRules, economy } from "@smtb/config";
-import { describeObjective } from "@smtb/text";
-import { armies as allArmies, armiesRev, me, worldNow, worldSeconds } from "../../state/game.ts";
+import { buildings, describeObjective } from "@smtb/text";
+import { armies as allArmies, armiesRev, me, resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, type IconName } from "../kit/index.tsx";
-import { quests as questText, tracker as text } from "../text-b.ts";
+import { goTo, placeOf } from "../land.ts";
+import { tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, waitingFor, type Destination, type Waiting } from "./objective.ts";
+import { destination, focusOf, freeNow, meanwhile, waitingFor, type Destination, type Waiting } from "./objective.ts";
 
 const waitIcon: Record<Waiting["kind"], IconName> = { building: "home", training: "troops", healing: "wounded", army: "attack" };
 
@@ -39,7 +40,7 @@ export function QuestTracker() {
   }
 
   const { name: chapterName } = chapterText(player.quests.chapter, player.sect);
-  const chapter = `${questText.chapter(player.quests.chapter + 1)} · ${chapterName}`;
+  const chapter = `Hồi ${player.quests.chapter + 1} · ${chapterName}`;
   if (focus.kind !== "do") {
     const title = focus.kind === "claim" ? questInfo(focus.quest.id).name : chapterName;
     return (
@@ -68,29 +69,45 @@ export function QuestTracker() {
   const left = waiting?.end ? Math.max(0, (waiting.end - worldNow()) / 1000) : 0;
   const free = waiting?.kind === "building" && left > 0 && left <= economy.freeFinishSec;
   const share = waiting?.end && waiting.kind !== "army" ? 1 - left / Math.max(1, (waiting.end - waiting.start) / 1000) : quest.progress / Math.max(1, quest.goal);
-  const go = () => (info.objective ? follow(destination(info.objective, player)) : openPanel({ kind: "quests" }));
+  const go = () => {
+    if (waiting?.kind === "army") goTo(placeOf({ kind: "army", id: waiting.id }), { kind: "army", id: waiting.id });
+    else if (info.objective) follow(destination(info.objective, player));
+    else openPanel({ kind: "quests" });
+  };
+  const label = info.objective ? describeObjective(info.objective, quest.goal) : info.name;
+  const aside = waiting && !free ? meanwhile(player, resources.value ?? player.res) : null;
 
   return (
-    <button type="button" class="b-tracker" onClick={go} aria-label={`${text.label}: ${info.objective ? describeObjective(info.objective, quest.goal) : info.name}`} data-testid="quest-tracker" data-state={waiting ? "waiting" : "doing"}>
-      <Icon name={waiting ? waitIcon[waiting.kind] : "quest"} tone="var(--hoe)" />
-      <span class="b-tracker-text">
-        <small>{chapter}</small>
-        <b>{info.objective ? describeObjective(info.objective, quest.goal) : info.name}</b>
-        <span class="b-tracker-bar">
-          <i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
+    <>
+      <button type="button" class="b-tracker" onClick={go} aria-label={`${text.label}: ${label}`} data-testid="quest-tracker" data-state={waiting ? "waiting" : "doing"}>
+        <Icon name={waiting ? waitIcon[waiting.kind] : "quest"} tone="var(--hoe)" />
+        <span class="b-tracker-text">
+          <small>{chapter}</small>
+          <b>{label}</b>
+          <span class="b-tracker-bar">
+            <i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
+          </span>
+          <small class="num">{waiting ? (free ? text.finishFree : waitText(waiting, left)) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
         </span>
-        <small class="num">{waiting ? (free ? text.finishFree :  `${waiting.kind === "army" ? text.army[waiting.state] : text[waiting.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
-      </span>
-      <Icon name="arrow" />
-    </button>
+        <Icon name="arrow" />
+      </button>
+      {aside && (
+        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: aside })} data-testid="quest-meanwhile">
+          <small>{text.meanwhile}</small>
+          <b>{aside === "training" ? text.meanwhileTrain : text.meanwhileBuild(buildings[aside].name, player.buildings[aside] + 1)}</b>
+          <Icon name="arrow" />
+        </button>
+      )}
+    </>
   );
 }
+
+const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
 
 // ───────────── Vòng chỉ dẫn ─────────────
 
 /** Nút nên bấm kế tiếp, theo `data-testid`. Thử lần lượt, cái nào đang hiện thì khoanh. */
-export function nextButtons(to: Destination | "claim", open: Panel | null, selected: string | null): string[] {
-  const start = ["quest-tracker"];
+export function nextButtons(to: Destination | "claim", open: Panel | null, selected: string | null, start = ["quest-tracker"]): string[] {
   if (to === "claim") return open ? ["close"] : start;
   if (to.go === "panel") {
     const want = to.panel;
@@ -151,15 +168,21 @@ function find(): HTMLElement | null {
   const focus = focusOf(player, worldNow(), armies);
   if (focus.kind === "none") return null;
   let to: Destination | "claim" = "claim";
+  let start: string[] | undefined;
   if (focus.kind === "do") {
     const { objective } = questInfo(focus.quest.id);
-    // Việc đang tự chạy thì để người chơi yên, trừ lúc hoàn tất miễn phí được.
-    const waiting = objective && waitingFor(objective, player, armies);
-    if (!objective || (waiting && (waiting.kind !== "building" || waiting.end - worldNow() > economy.freeFinishSec * 1000))) return null;
-    to = destination(objective, player);
+    if (!objective) return null;
+    const waiting = waitingFor(objective, player, armies);
+    if (waiting && !freeNow(waiting, worldNow())) {
+      // Việc đang tự chạy thì chỉ sang việc làm được trong lúc chờ, không có thì để người chơi yên.
+      const aside = meanwhile(player, resources.value ?? player.res);
+      if (!aside) return null;
+      to = { go: "panel", panel: { kind: "building", building: aside } };
+      start = ["quest-meanwhile"];
+    } else to = destination(objective, player);
   }
   const selected = scene.value === "map" ? (selection.value?.kind ?? null) : null;
-  for (const id of nextButtons(to, panel.value, selected)) {
+  for (const id of nextButtons(to, panel.value, selected, start)) {
     const match = id.endsWith("*") ? `[data-testid^="${id.slice(0, -1)}"]` : `[data-testid="${id}"]`;
     for (const el of document.querySelectorAll<HTMLElement>(match)) {
       if (el.offsetWidth > 0 && !(el as HTMLButtonElement).disabled) return el;

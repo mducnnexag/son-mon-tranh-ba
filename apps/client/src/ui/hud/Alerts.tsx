@@ -1,8 +1,8 @@
 import { text } from "../../i18n.ts";
-import { armies, clockRunning, me, status, strongholds } from "../../state/game.ts";
+import { armies, clockRunning, me, status } from "../../state/game.ts";
 import { webglFailed } from "../../state/ui.ts";
 import { Countdown, Icon } from "../kit/index.tsx";
-import { goTo, placeOf } from "../land.ts";
+import { goTo, myStronghold, placeOf } from "../land.ts";
 
 const words = {
   stronghold: (who: string) => `${who} kéo quân tới sơn môn`,
@@ -18,7 +18,7 @@ export function Alerts() {
   const player = me.value;
   const incoming = [...(player?.incoming ?? [])].sort((a, b) => a.arriveAt - b.arriveAt);
   const first = incoming[0];
-  const sieged = !!player && !!strongholds.get(player.id)?.underAttack;
+  const sieged = !!myStronghold()?.underAttack;
   return (
     <div class="alerts">
       <div role="status">

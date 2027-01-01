@@ -340,7 +340,7 @@ export function Battlefield({ kind }: { kind: SceneryKind }) {
   const ridge = { color: peak[0], share: peak[1], other: peak[2] };
   const wood = kind === "arena";
   return (
-    <svg class="b-scenery" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg class="b-scenery b-field" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <linearGradient id={`field-${kind}`} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" style={{ stopColor: sky[0] }} />
         <stop offset="1" style={{ stopColor: sky[1] }} />

@@ -1,8 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { SideReport } from "@smtb/protocol";
 import { counterFactor, oddsOf, ratio } from "../src/ui/activities/odds.ts";
 import { niceTop } from "../src/ui/social/battle-chart.tsx";
 import { explainBattle, type Battle } from "../src/ui/social/report-explain.ts";
+
+// Bộ khung giao diện hỏi bề rộng màn hình ngay khi nạp, mà ở đây không có trình duyệt.
+vi.hoisted(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
 
 const side = (more: Partial<SideReport> = {}): SideReport => ({
   name: "Lạc Nhạn Môn",

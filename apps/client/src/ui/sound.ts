@@ -2,9 +2,9 @@
 import { effect } from "@preact/signals";
 import type { CommandName } from "@smtb/protocol";
 import { play, setMusic, setMuted, type SoundName as Name } from "../audio/index.ts";
-import { armiesRev, me, phase, strongholds, strongholdsRev } from "../state/game.ts";
+import { me, phase } from "../state/game.ts";
 import { scene, settings } from "../state/ui.ts";
-import { myArmies } from "./land.ts";
+import { myArmies, myStronghold } from "./land.ts";
 
 export type SoundName = Name | "close";
 export const playSound = (name: SoundName): void => play(name === "close" ? "tap" : name);
@@ -23,10 +23,8 @@ export const commandSounds: Partial<Record<CommandName, SoundName>> = {
 export function startSound(): void {
   effect(() => setMuted(!settings.value.sound));
   effect(() => {
-    void [armiesRev.value, strongholdsRev.value];
-    const player = me.value;
-    if (phase.value !== "playing" || !player) return setMusic("home");
-    const fighting = !!strongholds.get(player.id)?.underAttack || (scene.value === "map" && myArmies().some((a) => a.state === "fight"));
+    if (phase.value !== "playing") return setMusic("home");
+    const fighting = !!myStronghold()?.underAttack || (scene.value === "map" && myArmies().some((a) => a.state === "fight"));
     setMusic(fighting ? "battle" : scene.value);
   });
   let known = new Set<string>();

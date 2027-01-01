@@ -1,12 +1,15 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { BOUNTIES, CHAPTERS, DAILIES, type Objective } from "@smtb/config";
 import type { MapObject, StrongholdView } from "@smtb/protocol";
 import { describeObjective } from "@smtb/text";
 import { placeHero, stanceEdge } from "../src/ui/activities/arena.tsx";
 import { shareAt } from "../src/ui/activities/fight.tsx";
-import { claimable, destination, findTarget, focusOf, waitingFor } from "../src/ui/activities/objective.ts";
+import { claimable, destination, findTarget, focusOf, meanwhile, waitingFor } from "../src/ui/activities/objective.ts";
 import { nextButtons } from "../src/ui/activities/tracker.tsx";
 import { countUnread } from "../src/ui/social/chat.tsx";
+
+// Bộ khung giao diện hỏi bề rộng màn hình ngay khi nạp, mà ở đây không có trình duyệt.
+vi.hoisted(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
 
 const NOW = 1_000_000;
 const buildings = { main_hall: 1, farm: 1, lumber: 1, mine: 1, training: 1, clinic: 1, library: 1, wall: 1 };
@@ -20,6 +23,7 @@ const base = {
   fragments: {},
   guildId: null,
   encounters: [],
+  maxArmies: 1,
   quests: { chapter: 0, main: [], chapterClaimable: false },
 };
 type Me = Parameters<typeof focusOf>[0];
@@ -111,10 +115,34 @@ test("nhận thưởng luôn đứng trước, trọn chương đứng sau từn
 
 test("đạo quân đang đi đánh sơn tặc thì nhiệm vụ sơn tặc là đang chờ", () => {
   const o: Objective = { kind: "count", what: "bandit", count: 1 };
-  const army = { mode: "attack", state: "march", start: NOW, own: { target: { kind: "bandit", id: "b1" }, arriveAt: NOW + 20_000, gatherEndsAt: null } } as never;
+  const army = (state: string, arriveAt: number | null) => ({ id: "a1", mode: "attack", state, start: NOW, own: { target: { kind: "bandit", id: "b1" }, arriveAt, gatherEndsAt: null } }) as never;
+  const raid: Objective = { kind: "count", what: "raid", count: 1 };
   expect(waitingFor(o, player())).toBeNull();
-  expect(waitingFor(o, player(), [army])).toMatchObject({ kind: "army", state: "march", end: NOW + 20_000 });
-  expect(waitingFor({ kind: "count", what: "raid", count: 1 }, player(), [army])).toBeNull();
+  expect(waitingFor(o, player(), [army("march", NOW + 20_000)])).toEqual({ kind: "army", id: "a1", state: "march", end: NOW + 20_000 });
+  expect(waitingFor(o, player(), [army("fight", null)])).toMatchObject({ state: "fight", end: null });
+  // Đạo duy nhất đang bận việc khác thì phải đợi nó về; còn đạo rảnh thì đi được ngay.
+  expect(waitingFor(raid, player(), [army("return", NOW + 9_000)])).toMatchObject({ state: "away", end: NOW + 9_000 });
+  expect(waitingFor(raid, player({ maxArmies: 2 }), [army("march", NOW + 20_000)])).toBeNull();
+  // Do thám dùng chim câu, không cần đạo quân.
+  expect(waitingFor({ kind: "count", what: "scout", count: 1 }, player(), [army("march", NOW + 20_000)])).toBeNull();
+  // Mọi việc đều đang chờ thì hiện việc sắp xong nhất.
+  const find = (what: string) => CHAPTERS[0]!.quests.find((q) => (q.objective as { what: string }).what === what)!.id;
+  const quests = { chapter: 0, main: [quest(find("train")), quest(find("bandit"))], chapterClaimable: false };
+  const training = { troop: "guard1", count: 200, start: NOW, end: NOW + 1_200_000 };
+  expect(focusOf(player({ quests, training }), NOW, [army("march", NOW + 20_000)])).toMatchObject({ quest: { id: find("bandit") } });
+  expect(focusOf(player({ quests, training }), NOW, [army("fight", null)])).toMatchObject({ quest: { id: find("bandit") } });
+});
+
+test("trong lúc chờ: thợ rảnh thì xây, hết thợ thì luyện, không đủ của thì thôi", () => {
+  const rich = { food: 9_999, wood: 9_999, iron: 9_999, silver: 9_999 };
+  const poor = { food: 0, wood: 0, iron: 0, silver: 0 };
+  const build = (building: string) => ({ id: building, building, level: 2, start: NOW, end: NOW + 60_000, helps: 0 });
+  expect(meanwhile(player(), rich)).toBe("main_hall");
+  expect(meanwhile(player({ builds: [build("main_hall"), build("farm")] }), rich)).toBe("training");
+  expect(meanwhile(player({ builds: [build("main_hall"), build("farm")], training: { troop: "guard1" } }), rich)).toBeNull();
+  expect(meanwhile(player(), poor)).toBeNull();
+  const to = { go: "panel", panel: { kind: "building", building: "farm" } } as const;
+  expect(nextButtons(to, null, null, ["quest-meanwhile"])).toEqual(["quest-meanwhile"]);
 });
 
 test("đếm việc nhận thưởng được", () => {

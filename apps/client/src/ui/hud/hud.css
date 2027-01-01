@@ -13,6 +13,10 @@
     "chat chat" auto
     "nav nav" auto / minmax(0, 1fr) auto;
 }
+/* Ngăn "Thêm", sổ tài nguyên và lời giải thích phải nằm trên thẻ mục tiêu (`.pick`). */
+:root:has(.drawer[data-open], .ledger, .states .paper) .hud {
+  z-index: calc(var(--z-hud) + 2);
+}
 .hud button {
   pointer-events: auto;
   cursor: pointer;
@@ -272,7 +276,7 @@
 .states button::before {
   content: "";
   position: absolute;
-  inset: -9px -3px;
+  inset: -10px -3px;
 }
 .states [data-state="shield"] {
   --tone: var(--cham);
