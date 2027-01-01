@@ -43,14 +43,14 @@ export type HeroSpec = {
 
 export const heroes: Record<HeroId, HeroSpec> = {
   nhat_dau: { sect: "thieu_lam", rank: 1, passive: { load: 0.2 } },
-  giac_hai: { sect: "thieu_lam", rank: 2, active: { kind: "sweep", seconds: 4, radius: 3 } },
-  vien_dung: { sect: "thieu_lam", rank: 4, active: { kind: "guard", durationSec: 10, home: 0.25, field: 0.1 } },
+  giac_hai: { sect: "thieu_lam", rank: 2, active: { kind: "sweep", seconds: 3, radius: 3 } },
+  vien_dung: { sect: "thieu_lam", rank: 4, active: { kind: "guard", durationSec: 10, home: 0.4, field: 0.15 } },
   lao_thiet: { sect: "hoa_son", rank: 1, passive: { gatherIron: 0.25 } },
-  tham_tieu_lau: { sect: "hoa_son", rank: 2, passive: { backstab: 0.3 } },
-  co_kiem_no: { sect: "hoa_son", rank: 3, active: { kind: "frontal", seconds: 5, maxTargets: 3 } },
+  tham_tieu_lau: { sect: "hoa_son", rank: 2, passive: { backstab: 0.5 } },
+  co_kiem_no: { sect: "hoa_son", rank: 3, active: { kind: "frontal", seconds: 4, maxTargets: 3 } },
   quy_tieu_that: { sect: "minh_giao", rank: 1, passive: { raidLoad: 0.2 } },
   do_tam_dao: { sect: "minh_giao", rank: 2, passive: { damageVsGathering: 0.25 } },
-  da_vo_nguyet: { sect: "minh_giao", rank: 4, active: { kind: "lifesteal", durationSec: 10, share: 0.2 } },
+  da_vo_nguyet: { sect: "minh_giao", rank: 4, active: { kind: "lifesteal", durationSec: 10, share: 0.6 } },
 };
 
 /** Thứ tự nhận hiệp khách của từng phái: lúc đầu, Chính Điện cấp 3, Chính Điện cấp 6. */
@@ -77,13 +77,13 @@ export function heroXpToNext(level: number): number {
 export type TechniqueSpec = { sect: SectId; slot: SlotId; effect: Modifiers };
 
 export const techniques: Record<TechniqueId, TechniqueSpec> = {
-  tinh_tam_cong: { sect: "thieu_lam", slot: "internal", effect: { damageTaken: -0.08 } },
+  tinh_tam_cong: { sect: "thieu_lam", slot: "internal", effect: { damageTaken: -0.06 } },
   moc_con_phap: { sect: "thieu_lam", slot: "external", effect: { damageVsSwift: 0.08 } },
   thach_giai_bo: { sect: "thieu_lam", slot: "lightness", effect: { returnSpeed: 0.15 } },
-  han_tung_quyet: { sect: "hoa_son", slot: "internal", effect: { rageGain: 0.1 } },
-  lien_phong_kiem: { sect: "hoa_son", slot: "external", effect: { firstSignature: 0.2 } },
+  han_tung_quyet: { sect: "hoa_son", slot: "internal", effect: { rageGain: 0.2 } },
+  lien_phong_kiem: { sect: "hoa_son", slot: "external", effect: { firstSignature: 0.5 } },
   van_dai_bo: { sect: "hoa_son", slot: "lightness", effect: { marchSpeed: 0.1 } },
-  huyet_diem_cong: { sect: "minh_giao", slot: "internal", effect: { woundedRecovery: 0.05 } },
+  huyet_diem_cong: { sect: "minh_giao", slot: "internal", effect: { woundedRecovery: 0.15 } },
   doat_menh_trao: { sect: "minh_giao", slot: "external", effect: { damageVsGathering: 0.08 } },
   da_hanh_bo: { sect: "minh_giao", slot: "lightness", effect: { warningDelay: 20 } },
 };

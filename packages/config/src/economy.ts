@@ -1,4 +1,5 @@
-import type { BuildingId, ResourceId, Resources } from "./ids.ts";
+import { RESOURCES, TROOPS, type BuildingId, type ResourceId, type Resources, type TroopId, type Troops } from "./ids.ts";
+import { army, troops as troopSpecs } from "./troops.ts";
 
 export const MAX_BUILDING_LEVEL = 10;
 
@@ -83,3 +84,31 @@ export const libraryDiscountPerLevel = 0.03;
 export function maxArmies(mainHall: number): number {
   return unlocks.armies.filter((level) => mainHall >= level).length;
 }
+
+/** Thời gian luyện, tính bằng giây. */
+export function trainSeconds(troop: TroopId, count: number, training: number): number {
+  return troopSpecs[troop].seconds * count * (1 - army.trainingDiscountPerLevel * Math.max(0, training - 1));
+}
+
+export function trainCost(troop: TroopId, count: number): Resources {
+  return troopsCost({ [troop]: count }, 1);
+}
+
+/** Thời gian chữa, tính bằng giây: một phần của thời gian luyện mới cùng số quân. */
+export function healSeconds(troops: Troops, training: number): number {
+  return TROOPS.reduce((sum, id) => sum + trainSeconds(id, troops[id] ?? 0, training), 0) * army.healShare;
+}
+
+export function healCost(troops: Troops): Resources {
+  return troopsCost(troops, army.healShare);
+}
+
+function troopsCost(troops: Troops, share: number): Resources {
+  const cost: Resources = { food: 0, wood: 0, iron: 0, silver: 0 };
+  for (const id of TROOPS) for (const key of RESOURCES) cost[key] += troopSpecs[id].cost[key] * (troops[id] ?? 0);
+  for (const key of RESOURCES) cost[key] = Math.ceil(cost[key] * share);
+  return cost;
+}
+
+/** Kinh nghiệm cho mỗi quân địch bị loại khỏi trận, chia đều cho hiệp khách tham gia. Sơn tặc có số riêng. */
+export const xpPerEnemyLost = 0.4;

@@ -1,32 +1,34 @@
 import { signal } from "@preact/signals";
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { RESOURCES, type HeroId, type Resources, type Reward } from "@smtb/config";
+import type { ComponentChildren, RefObject } from "preact";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { heroes, RESOURCES, troops, type HeroId, type Resources, type Reward, type SectId, type TroopId } from "@smtb/config";
 import type { CommandArgs, CommandName, CommandResults } from "@smtb/protocol";
-import { items as itemText, resourceNames } from "@smtb/text";
+import { items as itemText, resourceNames, sects } from "@smtb/text";
 import { portrait } from "../../models/index.ts";
 import { CommandError, send } from "../../net/link.ts";
 import { resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { commandErrors } from "../errors.ts";
-import { compact, duration } from "./format.ts";
-import { Icon, type IconName } from "./icons.tsx";
+import { playSound, type SoundName } from "../sound.ts";
+import { compact, duration, full } from "./format.ts";
+import { buildingIcons, buildingTones, Icon, itemIcons, type IconName } from "./icons.tsx";
 
 export * from "./format.ts";
-export { Icon, type IconName };
+export { buildingIcons, buildingTones, Icon, itemIcons, type IconName };
 
 // ───────────── Thông báo ngắn ─────────────
 
 type Tone = "info" | "good" | "bad";
 const tones: Record<Tone, string> = { info: "var(--cham-dark)", good: "var(--dong-dark)", bad: "var(--son-dark)" };
-const toasts = signal<{ id: number; text: string; icon: IconName | undefined; tone: Tone }[]>([]);
+const toasts = signal<{ id: number; text: string; body: ComponentChildren; icon: IconName | undefined; tone: Tone }[]>([]);
 let nextToast = 1;
 
-export function toast(text: string, options: { icon?: IconName; tone?: Tone; ms?: number } = {}): void {
+/** `body` nằm dưới câu thông báo, ví dụ danh sách phần thưởng. */
+export function toast(text: string, options: { icon?: IconName; tone?: Tone; ms?: number; body?: ComponentChildren } = {}): void {
   // Cùng một câu đang hiện thì thôi, tránh chồng chất khi bấm liên tục.
   if (toasts.value.some((t) => t.text === text)) return;
   const id = nextToast++;
-  toasts.value = [...toasts.value.slice(-2), { id, text, icon: options.icon, tone: options.tone ?? "info" }];
+  toasts.value = [...toasts.value.slice(-2), { id, text, body: options.body, icon: options.icon, tone: options.tone ?? "info" }];
   setTimeout(() => (toasts.value = toasts.value.filter((t) => t.id !== id)), options.ms ?? 3_500);
 }
 
@@ -36,7 +38,10 @@ export function ToastHost() {
       {toasts.value.map((t) => (
         <div key={t.id} class="toast" style={{ "--tone": tones[t.tone] }}>
           {t.icon && <Icon name={t.icon} />}
-          {t.text}
+          <span>
+            {t.text}
+            {t.body}
+          </span>
         </div>
       ))}
     </div>
@@ -61,18 +66,23 @@ type ButtonProps = {
   /** Trả về Promise thì nút tự khóa cho tới khi xong, nên không lo bấm hai lần. */
   onClick?: () => unknown;
   kind?: "plain" | "primary" | "good" | "gold" | "quiet";
+  /** Nút chính của bảng: rộng hết khung, chữ display. */
+  big?: boolean;
   icon?: IconName;
   disabled?: boolean | undefined;
   label?: string;
   class?: string;
   testid?: string;
   type?: "button" | "submit";
+  /** Tiếng khi bấm. Mặc định là tiếng chạm nhẹ. */
+  sound?: SoundName | null;
 };
-export function Button({ children, onClick, kind = "plain", icon, disabled, label, testid, type = "button", ...rest }: ButtonProps) {
+export function Button({ children, onClick, kind = "plain", big, icon, disabled, label, testid, type = "button", sound = "tap", ...rest }: ButtonProps) {
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => () => void (mounted.current = false), []);
   const click = async () => {
+    if (sound) playSound(sound);
     const result = onClick?.();
     if (!(result instanceof Promise)) return;
     setBusy(true);
@@ -87,6 +97,7 @@ export function Button({ children, onClick, kind = "plain", icon, disabled, labe
       type={type}
       class={`btn ${rest.class ?? ""}`}
       data-kind={kind}
+      data-big={big || undefined}
       data-busy={busy || undefined}
       data-testid={testid}
       disabled={disabled || busy}
@@ -101,9 +112,62 @@ export function Button({ children, onClick, kind = "plain", icon, disabled, labe
 
 // ───────────── Bảng và hộp thoại ─────────────
 
+/** Các lớp đang mở, lớp trên cùng đứng cuối. Esc chỉ đóng lớp trên cùng. */
+const layers: { close: (() => void) | undefined }[] = [];
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const top = layers.at(-1);
+    if (!top?.close) return;
+    e.preventDefault();
+    top.close();
+  });
+}
+/** Có bảng hoặc hộp thoại nào đang mở không. Dùng khi tự xử lý phím Esc. */
+export const layerOpen = (): boolean => layers.length > 0;
+
+const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select, textarea, [tabindex='0']";
+
+/**
+ * Cho một lớp nổi: Esc để đóng, đưa tiêu điểm vào khi mở và trả về chỗ cũ khi đóng.
+ * `trap` giữ phím Tab ở trong, dùng cho hộp thoại che cả màn hình.
+ */
+export function useLayer(ref: RefObject<HTMLElement | null>, close: (() => void) | undefined, trap = false): void {
+  const layer = useRef<{ close: (() => void) | undefined }>({ close });
+  layer.current.close = close;
+  useLayoutEffect(() => {
+    const mine = layer.current;
+    const before = document.activeElement as HTMLElement | null;
+    layers.push(mine);
+    ref.current?.focus({ preventScroll: true });
+    return () => {
+      layers.splice(layers.indexOf(mine), 1);
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    const root = ref.current;
+    if (!trap || !root) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const list = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const edge = e.shiftKey ? list[0] : list.at(-1);
+      if (document.activeElement !== edge && !(e.shiftKey && document.activeElement === root)) return;
+      e.preventDefault();
+      (e.shiftKey ? list.at(-1) : list[0])?.focus();
+    };
+    root.addEventListener("keydown", onKey);
+    return () => root.removeEventListener("keydown", onKey);
+  }, [trap]);
+}
+
 /** Bảng trượt từ dưới lên trên điện thoại, nằm bên phải trên máy tính. Nút đóng gọi `onClose`, mặc định đóng `panel`. */
 export function Sheet(props: {
   title: ComponentChildren;
+  /** Dấu triện, huy hiệu hoặc chân dung ở đầu bảng. */
+  lead?: ComponentChildren;
+  /** Dòng nhỏ dưới tên bảng. */
+  sub?: ComponentChildren;
   children: ComponentChildren;
   footer?: ComponentChildren;
   tabs?: ComponentChildren;
@@ -111,16 +175,19 @@ export function Sheet(props: {
   testid?: string;
 }) {
   const close = props.onClose ?? (() => (panel.value = null));
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  const ref = useRef<HTMLElement>(null);
+  const title = useId();
+  useLayer(ref, close);
+  useEffect(() => playSound("open"), []);
   return (
-    <section class="sheet" role="dialog" aria-modal="false" data-testid={props.testid}>
+    <section ref={ref} class="sheet" role="dialog" aria-modal="false" aria-labelledby={title} tabIndex={-1} data-testid={props.testid}>
       <header>
-        <h2>{props.title}</h2>
-        <Button kind="quiet" icon="close" label="Đóng" onClick={close} testid="close">
+        {props.lead}
+        <h2 id={title}>
+          {props.title}
+          {props.sub && <small>{props.sub}</small>}
+        </h2>
+        <Button kind="quiet" icon="close" label="Đóng" onClick={close} testid="close" sound="close">
           {null}
         </Button>
       </header>
@@ -131,10 +198,12 @@ export function Sheet(props: {
   );
 }
 
-export function Dialog({ children, onClose, testid }: { children: ComponentChildren; onClose?: () => void; testid?: string }) {
+export function Dialog({ children, onClose, testid, label }: { children: ComponentChildren; onClose?: () => void; testid?: string; label?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(ref, onClose, true);
   return (
     <div class="dialog-back" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div class="dialog" role="dialog" aria-modal="true" data-testid={testid}>
+      <div ref={ref} class="dialog" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-testid={testid}>
         {children}
       </div>
     </div>
@@ -176,7 +245,17 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   return (
     <div class="tabs" role="tablist">
       {tabs.map((tab) => (
-        <button key={tab.id} type="button" role="tab" aria-selected={tab.id === value} onClick={() => onChange(tab.id)} data-testid={`tab-${tab.id}`}>
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === value}
+          onClick={() => {
+            playSound("tap");
+            onChange(tab.id);
+          }}
+          data-testid={`tab-${tab.id}`}
+        >
           {tab.label} {tab.badge ? <span class="dot">{tab.badge}</span> : null}
         </button>
       ))}
@@ -237,11 +316,7 @@ export function canAfford(cost: Partial<Resources>): boolean {
   return !!have && RESOURCES.every((r) => have[r] >= (cost[r] ?? 0));
 }
 export function ResourceIcon({ resource }: { resource: keyof Resources }) {
-  return (
-    <span style={{ color: `var(--${resource})`, display: "inline-flex" }}>
-      <Icon name={resource} label={resourceNames[resource]} />
-    </span>
-  );
+  return <Icon name={resource} tone={`var(--${resource})`} label={resourceNames[resource]} />;
 }
 
 /** Các món trong phần thưởng. */
@@ -252,17 +327,17 @@ export function RewardList({ reward }: { reward: Reward }) {
       {reward.res && <Cost cost={reward.res} check={false} />}
       {items.map(([id, n]) => (
         <span key={id} class="cost">
-          <Icon name="bag" /> {itemText[id].name} ×{n}
+          <Icon name={itemIcons[id]} tone="var(--hoe)" /> {itemText[id].name} ×{n}
         </span>
       ))}
       {reward.xp ? (
         <span class="cost">
-          <Icon name="star" /> {compact(reward.xp)} kinh nghiệm
+          <Icon name="star" tone="var(--hoe)" /> {compact(reward.xp)} kinh nghiệm
         </span>
       ) : null}
       {reward.fragments ? (
         <span class="cost">
-          <Icon name="fragment" /> {reward.fragments} tàn quyển
+          <Icon name="fragment" tone="var(--paper-3)" /> {reward.fragments} tàn quyển
         </span>
       ) : null}
       {reward.infamy ? (
@@ -276,7 +351,8 @@ export function RewardList({ reward }: { reward: Reward }) {
 }
 
 const portraits = new Map<HeroId, string>();
-export function HeroPortrait({ hero, size = 56, alt = "" }: { hero: HeroId; size?: number; alt?: string }) {
+/** `dim`: chưa có hiệp khách này, chỉ hiện bóng. */
+export function HeroPortrait({ hero, size = 56, alt = "", dim }: { hero: HeroId; size?: number; alt?: string; dim?: boolean }) {
   const [src, setSrc] = useState(portraits.get(hero));
   useEffect(() => {
     let live = true;
@@ -288,10 +364,120 @@ export function HeroPortrait({ hero, size = 56, alt = "" }: { hero: HeroId; size
     return () => void (live = false);
   }, [hero]);
   return (
-    <span
-      style={{ width: size, height: size, flex: "none", overflow: "hidden", borderRadius: "var(--r-1)", background: "var(--paper-3)", border: "1.5px solid var(--ink)" }}
-    >
-      {src && <img src={src} alt={alt} width={size} height={size} style={{ display: "block" }} />}
+    <span class="portrait" style={{ width: size, height: size, "--sect": `var(--${heroes[hero].sect})` }} data-dim={dim || undefined}>
+      {src && <img src={src} alt={alt} width={size} height={size} draggable={false} />}
     </span>
+  );
+}
+
+// ───────────── Hình nhận diện ─────────────
+
+/** Dấu triện son, dùng cho cấp, hạng và những con số cần đóng dấu. `note` là chữ nhỏ phía trên. */
+export function Seal({ children, note, size = 44, tone }: { children: ComponentChildren; note?: string; size?: number; tone?: string }) {
+  return (
+    <span class="seal" style={{ "--size": `${size}px`, ...(tone && { "--tone": tone }) }}>
+      <span>
+        {note && <small>{note}</small>}
+        {children}
+      </span>
+    </span>
+  );
+}
+
+const crests: Record<SectId, string> = {
+  thieu_lam:
+    '<path d="M12 1.500v3M5 9c3.500-.3 6-1.800 7-4.500 1 2.700 3.500 4.200 7 4.500M7.500 9v4M16.500 9v4M3.500 16c4.500-.3 7.500-1.300 8.500-3.500 1 2.200 4 3.200 8.500 3.500M6 16v6h12v-6M10 22v-3.500a2 2 0 0 1 4 0V22"/>',
+  hoa_son: '<path d="M1.500 21 8 7l3.500 6L15 5l7.500 16ZM8 7l-1.700 5.500L8.500 11l1.500 2.500M15 5l-1.500 7 2.500-2 2 3.500"/>',
+  minh_giao:
+    '<path d="M12.500 1.500c.5 4.500 6.500 6.500 6.500 13a7 7 0 0 1-14 0c0-3.500 2.200-5 2.500-8 2 1 3 2.500 3 4.500 1.500-2.500 2.500-5.500 2-9.500Z"/><path d="M12 21.500a3.200 3.200 0 0 1-3.200-3.300c0-2 2.200-2.700 3.200-5.200 1 2.500 3.200 3.200 3.200 5.200 0 1.900-1.300 3.300-3.200 3.300Z"/>',
+};
+/** Huy hiệu môn phái: tháp, núi, lửa. Không có phái thì vẽ cờ của quân máy. */
+export function Crest({ sect, size = 40 }: { sect: SectId | null; size?: number }) {
+  if (!sect) {
+    return (
+      <span class="crest" style={{ "--size": `${size}px`, "--sect": "var(--neutral)", "--sect-on": "var(--paper)" }} role="img" aria-label="Quân vô chủ">
+        <Icon name="infamy" />
+      </span>
+    );
+  }
+  return (
+    <span class="crest" style={{ "--size": `${size}px`, "--sect": `var(--${sect})`, "--sect-on": `var(--${sect}-on)` }} role="img" aria-label={sects[sect].name}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.800"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        aria-hidden
+        dangerouslySetInnerHTML={{ __html: crests[sect] }}
+      />
+    </span>
+  );
+}
+
+const branchTones = { guard: "var(--dong)", swift: "var(--cham)", ranged: "var(--hoe)" } as const;
+/** Biểu tượng nhánh đệ tử. Bậc Nội Môn có thêm sao nhỏ. */
+export function TroopIcon({ troop, size }: { troop: TroopId; size?: number }) {
+  const { branch, tier } = troops[troop];
+  return (
+    <span class="troop-icon" style={size ? { fontSize: `${size / 1.35}px` } : undefined}>
+      <Icon name={branch} tone={branchTones[branch]} />
+      {tier === 2 && (
+        <b>
+          <Icon name="star" tone="var(--hoe)" />
+        </b>
+      )}
+    </span>
+  );
+}
+
+/** Kéo để chọn số lượng, kèm ô gõ số. */
+export function NumberSlider({ value, max, onChange, label, step = 1, testid }: { value: number; max: number; onChange: (n: number) => void; label: string; step?: number; testid?: string }) {
+  const set = (n: number) => onChange(Math.max(0, Math.min(max, Math.round(n) || 0)));
+  return (
+    <span class="number-slider">
+      <input
+        type="range"
+        min={0}
+        max={max}
+        step={step}
+        value={value}
+        disabled={max <= 0}
+        style={{ "--p": `${max > 0 ? (value / max) * 100 : 0}%` }}
+        aria-label={label}
+        aria-valuetext={`${full(value)} trên ${full(max)}`}
+        onInput={(e) => {
+          const raw = Number(e.currentTarget.value);
+          // Kéo hết cỡ thì lấy đúng số lớn nhất, dù nó không chia hết cho bước.
+          set(raw + step > max ? max : raw);
+        }}
+        data-testid={testid}
+      />
+      <input
+        class="field num"
+        type="text"
+        inputMode="numeric"
+        value={value}
+        disabled={max <= 0}
+        aria-label={`${label}, gõ số`}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          set(Number(e.currentTarget.value.replace(/\D/g, "")));
+          e.currentTarget.value = String(value);
+        }}
+        data-testid={testid && `${testid}-number`}
+      />
+    </span>
+  );
+}
+
+/** Chưa có gì để hiện: nói rõ vì sao và làm gì tiếp. */
+export function Empty({ icon, children }: { icon: IconName; children: ComponentChildren }) {
+  return (
+    <div class="empty">
+      <Icon name={icon} tone="var(--paper-3)" />
+      <p>{children}</p>
+    </div>
   );
 }

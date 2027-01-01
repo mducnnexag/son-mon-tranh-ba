@@ -1,7 +1,9 @@
-/** Mọi chữ hiện cho người chơi nằm ở đây. */
+/** Chữ dùng chung của giao diện chính. Câu chỉ xuất hiện trong một bảng thì nằm ngay đầu file của bảng đó. */
+import type { ArmyMode, ArmyState } from "@smtb/protocol";
+
 export const text = {
   title: "Sơn Môn Tranh Bá",
-  worldTime: "Giờ giang hồ",
+  tagline: "Dựng môn phái. Cướp tàn quyển. Học võ công thiên hạ.",
   worldDay: (day: number) => `Ngày ${day}`,
   status: {
     connecting: "Đang kết nối",
@@ -11,9 +13,38 @@ export const text = {
     replaced: "Mở ở nơi khác",
     unauthorized: "Chưa đăng nhập",
   },
+  loading: "Đang tìm đường lên núi…",
+  loadingRetry: "Chưa gặp được máy chủ. Đang thử lại…",
   reconnecting: "Mất kết nối với máy chủ. Đang tự nối lại…",
-  outdated: "Game đã có bản mới.",
-  reload: "Tải lại trang",
-  paused: "Giờ giang hồ đang tạm dừng để bảo trì.",
-  noWebgl: "Trình duyệt này không hỗ trợ WebGL 2 nên không vẽ được bản đồ. Hãy cập nhật trình duyệt hoặc thử máy khác.",
+  paused: "Giờ giang hồ đang tạm dừng để bảo trì. Quân và thợ của bạn vẫn đứng yên chờ.",
+  noWebgl: "Trình duyệt này không có WebGL 2 nên không vẽ được cảnh 3D. Hãy cập nhật trình duyệt hoặc thử máy khác. Các bảng bên dưới vẫn dùng được.",
+  outdated: { title: "Game đã có bản mới", body: "Tải lại trang để vào tiếp. Sơn môn của bạn vẫn nguyên vẹn.", action: "Tải lại trang" },
+  replaced: {
+    title: "Bạn vừa mở game ở nơi khác",
+    body: "Mỗi sơn môn chỉ mở được ở một chỗ mỗi lúc. Muốn chơi ở đây thì nơi kia sẽ bị ngắt.",
+    action: "Chơi tiếp ở đây",
+  },
+  scene: { map: "Giang hồ", home: "Sơn môn" },
+  level: (n: number) => `Cấp ${n}`,
+  cells: (n: number) => `${n.toLocaleString("vi-VN", { maximumFractionDigits: 0 })} ô`,
+  perHour: (n: string) => `${n}/giờ`,
+  close: "Đóng",
+  later: "Để sau",
+  armyState: {
+    march: "Đang đi",
+    gather: "Đang thu thập",
+    fight: "Đang giao chiến",
+    station: "Đồn trú",
+    return: "Đang về",
+  } satisfies Record<ArmyState, string>,
+  armyMode: {
+    attack: "Tiến đánh",
+    gather: "Đi thu thập",
+    reinforce: "Đi viện trợ",
+    escort: "Áp tiêu",
+    rally: "Tập kết",
+    scout: "Chim câu do thám",
+  } satisfies Record<ArmyMode, string>,
+  armySize: ["", "Lẻ tẻ", "Ít người", "Khá đông", "Đông đảo", "Rợp trời"],
+  relation: { mine: "Của bạn", ally: "Đồng minh", foe: "Người khác", npc: "Môn phái vô chủ" },
 };

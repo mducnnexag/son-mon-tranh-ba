@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xem model (chỉ khi phát triển)</title>
+    <style>
+      body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #f6edd8; color: #2a2320; }
+      form { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 14px; background: #eaddbf; z-index: 1; }
+      label { display: flex; gap: 6px; align-items: center; }
+      h2 { margin: 14px 14px 6px; font-size: 15px; }
+      section { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px; }
+      figure { margin: 0; position: relative; }
+      figcaption { position: absolute; left: 6px; top: 4px; }
+      figure.over figcaption { color: #b8402a; font-weight: 700; }
+      canvas { display: block; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label>Lọc <input name="filter" /></label>
+      <label>Xoay <input name="yaw" type="range" min="0" max="360" step="15" /></label>
+      <label>Cao <input name="pitch" type="range" min="0" max="90" step="1" /></label>
+      <label>Cỡ <input name="size" type="number" min="60" max="900" step="20" /></label>
+      <label>Nền <input name="ground" type="color" /></label>
+    </form>
+    <main></main>
+    <script type="module" src="/src/models/gallery.ts"></script>
+  </body>
+</html>

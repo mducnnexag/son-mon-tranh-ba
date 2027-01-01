@@ -23,6 +23,11 @@ services:
       DATABASE_URL: postgres://smtb:${DB_PASSWORD}@db:5432/smtb
       MAP_SIZE: ${MAP_SIZE:-}
       WORLD_SEED: ${WORLD_SEED:-}
+      INVITE_CODES: ${INVITE_CODES:-}
+      # Chỉ Caddy nối được tới máy chủ, nên địa chỉ người chơi do Caddy báo là tin được.
+      BEHIND_PROXY: "1"
+      # Chỉ bật khi thử tải, xem tools/bots.ts.
+      RELAX_LIMITS: ${RELAX_LIMITS:-}
     depends_on:
       db: { condition: service_healthy }
     # Đủ để dừng giờ thế giới và ghi lần cuối.

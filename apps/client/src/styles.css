@@ -7,86 +7,29 @@
   touch-action: none;
 }
 
-/* Lớp giao diện không chặn thao tác kéo bản đồ bên dưới. */
+/* Lớp giao diện không chặn thao tác kéo bản đồ bên dưới. Phần nào bấm được thì tự bật lại. */
 #ui {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
-    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 
-header {
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
-  border-radius: 10px;
-}
-
-h1 {
-  flex: 1;
-  font-size: 1rem;
-  line-height: 1.25;
-}
-
-.world-time {
-  display: grid;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.label {
-  font-size: 0.75rem;
-  opacity: 0.75;
-}
-
-.status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-/* Hình khác nhau chứ không chỉ khác màu: tròn đặc là tốt, vuông rỗng là có vấn đề. */
-.status::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--seal);
-}
-
-.status[data-status="online"]::before {
-  border-color: var(--moss);
-  background: var(--moss);
-  border-radius: 50%;
-}
-
-.notice {
-  width: fit-content;
-  max-width: 100%;
-  margin: 10px auto 0;
-  padding: 10px 14px;
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 10px;
+/* Mẩu giấy nhỏ nổi trên cảnh 3D. */
+.paper {
+  background: var(--diep), var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 #2a232040;
   pointer-events: auto;
 }
 
 .debug {
-  position: absolute;
+  position: fixed;
+  z-index: var(--z-toast);
   left: 10px;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: calc(76px + env(safe-area-inset-bottom));
   padding: 4px 8px;
   font: 12px/1.4 ui-monospace, monospace;
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
-  border-radius: 6px;
-}
-
-@media (max-width: 480px) {
-  h1 {
-    font-size: 0.875rem;
-  }
+  background: var(--paper);
+  border-radius: 3px;
 }

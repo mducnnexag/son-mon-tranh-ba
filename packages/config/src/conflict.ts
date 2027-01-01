@@ -1,16 +1,22 @@
 export const combat = {
-  /** Hệ số sát thương mỗi giây. Hai đạo ngang sức đánh khoảng 157 giây. */
-  k: 0.0125,
-  counter: 1.15,
+  /** Hệ số sát thương mỗi giây. Hai đạo ngang sức đánh khoảng 2 tới 3 phút, hiệp khách càng cao càng nhanh. */
+  k: 0.0115,
+  /** Đánh nhánh mình khắc thì gây thêm, đánh nhánh khắc mình thì gây ít hơn. Gộp lại bằng đông hơn khoảng 19%. */
+  counter: 1.2,
+  countered: 0.85,
   /** Mỗi đạo địch thứ hai trở đi cộng thêm sát thương, tối đa `surroundMax`. */
   surround: 0.05,
   surroundMax: 0.15,
+  /** Đạo nhỏ hơn phần này của quân bị vây thì không tính là vây, để không ai dùng đạo một người làm mồi. */
+  surroundMinShare: 0.1,
   /** Nộ đầy ở 100: tăng theo giây và theo phần quân bị mất. */
   ragePerSec: 2.6,
   ragePerLostShare: 120,
-  backstabSec: 10,
+  backstabSec: 20,
   /** Góc lệch tối đa so với sau lưng mục tiêu. */
   backstabDeg: 60,
+  /** Dù cộng dồn bao nhiêu chỉ số giảm, vẫn phải nhận ít nhất phần này của sát thương. */
+  minDamageTaken: 0.25,
   /** Khoảng cách để hai bên chạm nhau, tính bằng ô. */
   reach: 1.5,
   /** Phần bị thương trong số quân mất, còn lại là tử vong. */
@@ -58,7 +64,8 @@ export const fragment = {
 /** Sơn tặc cấp `level`: quân số, bậc và phần thưởng. */
 export function bandit(level: number) {
   return {
-    troops: Math.round(70 * 1.42 ** (level - 1)),
+    // Chừng 1/4 tới 1/2 một đạo đầy của người ở Chính Điện cùng cấp.
+    troops: 60 + 10 * level ** 2,
     tier: (level >= 7 ? 2 : 1) as 1 | 2,
     heroLevel: level,
     xp: Math.round(45 * 1.3 ** (level - 1)),

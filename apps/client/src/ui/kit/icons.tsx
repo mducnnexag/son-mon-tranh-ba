@@ -1,10 +1,12 @@
+import type { BuildingId, ItemId } from "@smtb/config";
+
 /** Bộ biểu tượng vẽ tay của game, nét 2 đơn vị trên lưới 24. Thêm biểu tượng mới vào đây. */
 const paths = {
   // Tài nguyên
   food: '<path d="M12 21V8M12 12c-4 0-5-3-5-5 3 0 5 2 5 5Zm0 0c4 0 5-3 5-5-3 0-5 2-5 5Zm0 6c-4 0-5-3-5-5 3 0 5 2 5 5Zm0 0c4 0 5-3 5-5-3 0-5 2-5 5ZM12 7c-2-2-1-4 0-5 1 1 2 3 0 5Z"/>',
   wood: '<path d="M4 9.5 16 4l4 2.5v6L8 19l-4-2.5Z"/><circle cx="6.5" cy="14" r="2.6"/><path d="M9 11l9-4"/>',
   iron: '<path d="m4 16 3-9 6-3 6 5 1 8-7 4-7-1Z"/><path d="m7 7 5 5 7-3M12 12l1 9"/>',
-  silver: '<path d="M4 10c0 6 3 9 8 9s8-3 8-9c-2 2-4 2-5 1-1 2-5 2-6 0-1 1-3 1-5-1Z"/><path d="M9 11c0-4 1.500-6 3-6s3 2 3 6"/>',
+  silver: '<path d="M2 9c1 7 4 10 10 10s9-3 10-10c-3 1-5 2-6 3a5.500 5.500 0 0 1-8 0C7 11 5 10 2 9Z"/><path d="M7.500 11.500C7.500 7.500 9.500 5 12 5s4.500 2.500 4.500 6.500"/>',
   // Điều hướng
   map: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/>',
   home: '<path d="M3 10c4 0 7-3 9-6 2 3 5 6 9 6M6 10v9h12v-9M10 19v-5h4v5"/>',
@@ -23,7 +25,7 @@ const paths = {
   scout: '<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   reinforce: '<path d="M12 3 4 6v6c0 5 3 7.500 8 9 5-1.500 8-4 8-9V6Z"/><path d="M12 8v8M8 12h8"/>',
   rally: '<path d="M5 21V4l7 3 7-3v11l-7 3-7-3"/>',
-  escort: '<path d="M3 8h11v8H3ZM14 11h4l3 3v2h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  escort: '<path d="M4 13c0-5 3-9 7-9s7 4 7 9ZM2 13h17l3-4M11 4v9"/><circle cx="8" cy="17.500" r="3.500"/><circle cx="16.500" cy="18.500" r="2.500"/>',
   back: '<path d="M10 5 4 11l6 6M4 11h10a6 6 0 0 1 0 12"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   check: '<path d="m5 13 4.500 4.500L19 7"/>',
@@ -45,12 +47,73 @@ const paths = {
   guard: '<path d="M12 3 5 5.500V12c0 4.500 3 7 7 9 4-2 7-4.500 7-9V5.500Z"/><path d="M12 3v18M5 11h14"/>',
   swift: '<path d="M20 3 9 14M20 3l-1 5L10 17l-3-3 9-9ZM6 15l3 3M7.500 16.500 4 20"/>',
   ranged: '<path d="m12 2 2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500Z"/><circle cx="12" cy="12" r="1.500"/>',
+  incense: '<path d="M5 15h14l-2 6H7ZM9 15V7M12 15V4M15 15V8"/><path d="M12 4c-2-1 1-2 0-3"/>',
+  resin: '<path d="M4 15h16l-2 6H6ZM7 15c0-4 2-6 5-6s5 2 5 6M12 9V6c-2-1 2-3 0-5"/>',
+  pill: '<circle cx="12" cy="14" r="6.500"/><path d="M9 12c.5-1.500 1.500-2 3-2M9 4.500 12 7l3-2.500"/>',
+  elixir: '<path d="M9 3h6v4c3 1.500 5 4 5 7a8 7.500 0 0 1-16 0c0-3 2-5.500 5-7ZM8 3h8M4.500 13h15"/>',
+  chest: '<path d="M3 11c0-4 2-6 5-6h8c3 0 5 2 5 6v9H3ZM3 11h18M10 11v4h4v-4"/>',
+  tablet: '<path d="M6 21V8l6-5 6 5v13ZM9.500 11h5M12 11v6M9.500 17h5"/>',
+  token: '<path d="M8 6h8l2 4-2 11H8L6 10ZM12 6V2M10 2h4M10 12l2-2 2 2M12 10v7"/>',
+  blank: '<path d="M6 3h12l-2 5 2 4-3 4 1 5H6l2-6-2-4 2-3Z"/><path d="M10.500 9.500c0-2 3.500-2 3.500 0 0 1.500-2 1.500-2 3M12 15.500v.1"/>',
+  // Công trình
+  hall: '<path d="M12 2v2M3 11c4-.5 7-2.500 9-7 2 4.500 5 6.500 9 7M5.500 11v9h13v-9M9.500 20v-5h5v5"/>',
+  dummy: '<path d="M12 21V7M5 11h14M9 21h6"/><circle cx="12" cy="5" r="2.500"/>',
+  mortar: '<path d="M4 11h16c0 5-3 8-8 8s-8-3-8-8ZM9 21h6M14 11l4-8"/>',
+  book: '<path d="M5 4h13v16H5ZM8 4v16M11 8h4M11 12h4"/>',
+  gate: '<path d="M2 8c4 0 8-1.500 10-4 2 2.500 6 4 10 4M5 8v13M19 8v13M5 12h14M9 21v-6h6v6"/>',
+  // Khác
+  more: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  locate: '<circle cx="12" cy="12" r="6"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  copy: '<path d="M8 8h12v12H8Z"/><path d="M16 8V4H4v12h4"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4Z"/><path d="M16.500 9c1.500 1.500 1.500 4.500 0 6M19 6.500c3 3 3 8 0 11"/>',
+  key: '<circle cx="8" cy="15" r="4.500"/><path d="m11.500 11.500 8-8M16 7l3 3M13.500 9.500l2 2"/>',
+  exit: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>',
+  player: '<circle cx="12" cy="8" r="4.500"/><path d="M3.500 21c0-5 3.500-7.500 8.500-7.500s8.500 2.500 8.500 7.500Z"/>',
+  morale: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1.500-5 1-9Z"/>',
   star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.300 1.200 6.300L12 17.100 6.400 20.200l1.200-6.300L3 9.600l6.300-.8Z"/>',
 } as const;
 export type IconName = keyof typeof paths;
 
-/** `solid`: tô đặc, dùng cho tài nguyên và huy hiệu. Có `label` thì trình đọc màn hình sẽ đọc. */
-export function Icon({ name, label, solid }: { name: IconName; label?: string; solid?: boolean }) {
+export const itemIcons: Record<ItemId, IconName> = {
+  speed_5m: "incense",
+  speed_1h: "resin",
+  xp_small: "pill",
+  xp_big: "elixir",
+  res_pack: "chest",
+  shield_8h: "tablet",
+  relocate: "token",
+  fragment_any: "blank",
+};
+
+export const buildingIcons: Record<BuildingId, IconName> = {
+  main_hall: "hall",
+  farm: "food",
+  lumber: "wood",
+  mine: "gather",
+  training: "dummy",
+  clinic: "mortar",
+  library: "book",
+  wall: "gate",
+};
+/** Màu in kèm biểu tượng công trình. */
+export const buildingTones: Record<BuildingId, string> = {
+  main_hall: "var(--son)",
+  farm: "var(--food)",
+  lumber: "var(--wood)",
+  mine: "var(--iron)",
+  training: "var(--son)",
+  clinic: "var(--dong)",
+  library: "var(--cham)",
+  wall: "var(--hoe)",
+};
+
+/**
+ * `tone`: thêm một mảng màu in lệch dưới nét mực, như tranh khắc gỗ. `solid`: tô đặc bằng màu chữ.
+ * Có `label` thì trình đọc màn hình sẽ đọc.
+ */
+export function Icon({ name, label, solid, tone }: { name: IconName; label?: string | undefined; solid?: boolean; tone?: string }) {
+  const body = paths[name];
   return (
     <svg
       class="icon"
@@ -63,7 +126,10 @@ export function Icon({ name, label, solid }: { name: IconName; label?: string; s
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      dangerouslySetInnerHTML={{ __html: paths[name] }}
+      style={tone ? { "--tone": tone } : undefined}
+      dangerouslySetInnerHTML={{
+        __html: tone ? `<g transform="translate(1.6 1.4)" style="fill:var(--tone);stroke:var(--tone);stroke-width:1">${body}</g><g stroke-width="1.700">${body}</g>` : body,
+      }}
     />
   );
 }

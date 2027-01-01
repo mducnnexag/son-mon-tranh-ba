@@ -1,30 +1,103 @@
-import { effect } from "@preact/signals";
+import { effect, signal } from "@preact/signals";
+import type { SectId } from "@smtb/config";
 import { generateTerrain } from "@smtb/sim/shared";
-import { clock, world } from "../state/game.ts";
-import { debugLine, webglFailed } from "../state/ui.ts";
-import { MapView } from "./map-view.ts";
+import { clock, me, phase, world } from "../state/game.ts";
+import { debugLine, scene, settings, webglFailed } from "../state/ui.ts";
+import "./common/labels.css";
+import { LabelLayer } from "./common/labels.ts";
+import { HomeView } from "./home/home-view.ts";
+import { MapView } from "./map/map-view.ts";
+import { Stage } from "./stage.ts";
 
-/** Gắn cảnh 3D vào canvas. Cảnh tự đọc trạng thái trong `state/` và tự dựng khi biết thế giới. */
+/** Phái đang được ngắm ở màn hình tạo nhân vật. Cảnh nền đổi sang núi của phái đó. */
+export const previewSect = signal<SectId | null>(null);
+
+const WIPE_MS = 260;
+type Name = "intro" | "home" | "map";
+
+/** Gắn cảnh 3D vào canvas. Cảnh tự đọc trạng thái trong `state/`. */
 export function mountScenes(canvas: HTMLCanvasElement): void {
-  let view: MapView | null = null;
-  effect(() => {
-    const info = world.value;
-    if (!info || view || webglFailed.peek()) return;
-    try {
-      view = new MapView(canvas, generateTerrain(info.seed, info.mapSize));
-    } catch (error) {
-      console.error(error);
-      webglFailed.value = true;
+  const layer = document.createElement("div");
+  canvas.after(layer);
+  const labels = new LabelLayer(layer);
+  const mist = document.createElement("div");
+  mist.className = "w3-mist on";
+  layer.append(mist);
+
+  let stage: Stage;
+  try {
+    stage = new Stage(canvas, labels);
+  } catch (error) {
+    console.error(error);
+    webglFailed.value = true;
+    layer.remove();
+    return;
+  }
+
+  let map: MapView | null = null;
+  let home: HomeView | null = null;
+  let intro: HomeView | null = null;
+  const open = (name: Name): void => {
+    if (name === "map") {
+      const info = world.peek()!;
+      map ??= new MapView(canvas, labels, generateTerrain(info.seed, info.mapSize));
+      stage.show(map);
+    } else if (name === "home") {
+      home ??= new HomeView(canvas, labels, "play");
+      stage.show(home);
+      // Màn hình chào không mở lại nữa, trả bộ nhớ của nó.
+      intro?.dispose();
+      intro = null;
+    } else {
+      intro ??= new HomeView(canvas, labels, "intro", previewSect);
+      stage.show(intro);
     }
+  };
+
+  let shown: Name | null = null;
+  let wanted: Name = "intro";
+  let wiping = false;
+  /** Đổi cảnh sau một màn sương giấy: phủ kín, đổi, rồi tan ra. */
+  const follow = (): void => {
+    if (wiping || shown === wanted) return;
+    wiping = true;
+    const first = shown === null;
+    if (shown === "map" && wanted === "home") map?.diveHome(WIPE_MS + 160);
+    mist.classList.add("on");
+    setTimeout(
+      () => {
+        const from = shown;
+        shown = wanted;
+        try {
+          open(shown);
+        } catch (error) {
+          console.error(error);
+          webglFailed.value = true;
+          return;
+        }
+        if (shown === "map" && from === "home") map?.riseFromHome(900);
+        // Khung hình đầu phải nạp hình và dịch shader, chờ vẽ xong mới tan sương.
+        stage.afterFrame(() => {
+          mist.classList.remove("on");
+          wiping = false;
+          follow();
+        });
+      },
+      first ? 0 : WIPE_MS,
+    );
+  };
+  effect(() => {
+    wanted = phase.value !== "playing" || !world.value || !me.value ? "intro" : scene.value;
+    follow();
   });
+  effect(() => stage.setQuality(settings.value.quality));
 
   if (new URLSearchParams(location.search).has("debug")) {
     setInterval(() => {
-      if (!view) return;
-      const { frames, calls, triangles } = view.takeStats();
-      const { x, y } = view.center;
+      const { frames, calls, triangles, geometries, textures, level } = stage.takeStats();
+      const { x, y } = map?.center ?? me.peek() ?? { x: 0, y: 0 };
       const rtt = clock.rtt === null ? "–" : Math.round(clock.rtt);
-      debugLine.value = `ô ${x.toFixed(1)}, ${y.toFixed(1)} · ${frames} fps · ${calls} lượt vẽ · ${triangles} tam giác · ${rtt} ms`;
+      debugLine.value = `ô ${x.toFixed(1)}, ${y.toFixed(1)} · ${frames} fps · ${calls} lượt vẽ · ${triangles} tam giác · ${rtt} ms · mức ${level} · ${geometries} hình · ${textures} ảnh`;
     }, 1000);
   }
 }

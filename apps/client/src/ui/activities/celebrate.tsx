@@ -1,0 +1,194 @@
+/** Lúc nhận thưởng: bùng nhẹ cho phần thưởng thường, màn lớn có hào quang cho việc đáng nhớ. */
+import { signal } from "@preact/signals";
+import type { ComponentChildren } from "preact";
+import { RESOURCES, techniques, type HeroId, type ItemId, type Reward, type TechniqueId } from "@smtb/config";
+import { heroes, items as itemText, resourceNames, sects, slotNames, techniques as techniqueText } from "@smtb/text";
+import { Button, compact, Crest, Dialog, HeroPortrait, hideOverlay, Icon, itemIcons, showOverlay, type IconName } from "../kit/index.tsx";
+import { panel } from "../../state/ui.ts";
+import { common, notice } from "../text-b.ts";
+import { Rays, Stamp } from "./art.tsx";
+import { play } from "./sound.ts";
+
+export type Loot = { key: string; icon: IconName; tone: string; amount: string; name: string };
+
+/** Phần thưởng thành từng món để bày ra. */
+export function lootOf(reward: Reward): Loot[] {
+  const list: Loot[] = RESOURCES.filter((r) => reward.res?.[r]).map((r) => ({ key: r, icon: r, tone: `var(--${r})`, amount: compact(reward.res![r]!), name: resourceNames[r] }));
+  for (const [id, n] of Object.entries(reward.items ?? {})) {
+    if (n) list.push({ key: id, icon: itemIcons[id as ItemId] ?? "bag", tone: "var(--hoe)", amount: `×${n}`, name: itemText[id as ItemId]?.name ?? "Vật phẩm" });
+  }
+  if (reward.fragments) list.push({ key: "fragments", icon: "fragment", tone: "var(--paper-3)", amount: `×${reward.fragments}`, name: "Tàn quyển" });
+  if (reward.xp) list.push({ key: "xp", icon: "star", tone: "var(--hoe)", amount: compact(reward.xp), name: "Kinh nghiệm" });
+  if (reward.infamy) list.push({ key: "infamy", icon: "infamy", tone: "var(--neutral)", amount: `${reward.infamy > 0 ? "+" : ""}${reward.infamy}`, name: "Ác danh" });
+  return list;
+}
+
+export function LootGrid({ loot, pop }: { loot: Loot[]; pop?: boolean }) {
+  return (
+    <ul class="b-loot" data-pop={pop || undefined}>
+      {loot.map((l, i) => (
+        <li key={l.key} style={{ "--i": i }}>
+          <span class="b-loot-icon">
+            <Icon name={l.icon} tone={l.tone} />
+          </span>
+          <b class="num">{l.amount}</b>
+          <small>{l.name}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ───────────── Bùng nhẹ: không chặn thao tác, tự tan ─────────────
+
+const flash = signal<{ id: number; title: string; loot: Loot[] } | null>(null);
+let nextFlash = 1;
+
+export function flashReward(title: string, reward: Reward): void {
+  const id = nextFlash++;
+  flash.value = { id, title, loot: lootOf(reward) };
+  play("reward");
+  setTimeout(() => {
+    if (flash.value?.id === id) flash.value = null;
+  }, 2_200);
+}
+
+export function RewardFlash() {
+  const f = flash.value;
+  if (!f) return null;
+  return (
+    <div class="b-reward-flash" key={f.id} role="status" data-testid="reward-flash">
+      <Rays />
+      <strong>{f.title}</strong>
+      <LootGrid loot={f.loot} pop />
+    </div>
+  );
+}
+
+// ───────────── Màn lớn: xếp hàng, từng cái một ─────────────
+
+const queue: (() => ComponentChildren)[] = [];
+let showing = false;
+
+function next(): void {
+  const view = queue[0];
+  if (!view) return;
+  // Đang hỏi xác nhận thì chờ người chơi trả lời xong, đừng đè lên.
+  if (typeof document !== "undefined" && document.querySelector('[data-testid="confirm"]')) {
+    setTimeout(next, 400);
+    return;
+  }
+  queue.shift();
+  showing = true;
+  showOverlay(view);
+}
+
+/** Hiện một màn lớn. Đang có màn khác thì đợi tới lượt. */
+export function celebrate(view: (done: () => void) => ComponentChildren): void {
+  const done = () => {
+    showing = false;
+    hideOverlay();
+    next();
+  };
+  queue.push(() => view(done));
+  if (!showing) next();
+}
+
+export function grandReward(options: { title: string; body?: string; seal?: string; reward: Reward; icon?: IconName }): void {
+  play("fanfare");
+  celebrate((done) => (
+    <Dialog onClose={done} testid="reward-dialog">
+      <div class="b-grand">
+        <div class="b-grand-top">
+          <Rays />
+          {options.seal ? <Stamp text={options.seal} /> : <Icon name={options.icon ?? "star"} tone="var(--hoe)" />}
+        </div>
+        <h2>{options.title}</h2>
+        {options.body && <p>{options.body}</p>}
+        <LootGrid loot={lootOf(options.reward)} pop />
+        <Button kind="gold" onClick={done} testid="reward-take">
+          {common.take}
+        </Button>
+      </div>
+    </Dialog>
+  ));
+}
+
+export function heroJoined(id: HeroId): void {
+  const hero = heroes[id];
+  if (!hero) return;
+  play("fanfare");
+  celebrate((done) => (
+    <Dialog onClose={done} testid="hero-joined">
+      <div class="b-grand">
+        <div class="b-grand-top">
+          <Rays />
+          <span class="b-grand-portrait">
+            <HeroPortrait hero={id} size={128} alt={hero.name} />
+          </span>
+        </div>
+        <h2>{notice.heroJoined(hero.name)}</h2>
+        <p class="muted">{hero.about}</p>
+        <div class="card stack" style={{ textAlign: "left", gap: 4 }}>
+          <b>
+            {hero.role}: {hero.skill}
+          </b>
+          <span>{hero.effect}</span>
+        </div>
+        <p>{notice.heroHint}</p>
+        <div class="row" style={{ justifyContent: "center" }}>
+          <Button onClick={done}>{common.close}</Button>
+          <Button
+            kind="gold"
+            onClick={() => {
+              done();
+              panel.value = { kind: "heroes" };
+            }}
+          >
+            {notice.toHeroes}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  ));
+}
+
+export function techniqueLearned(id: TechniqueId): void {
+  const spec = techniques[id];
+  const text = techniqueText[id];
+  if (!spec || !text) return;
+  play("fanfare");
+  celebrate((done) => (
+    <Dialog onClose={done} testid="technique-learned">
+      <div class="b-grand">
+        <div class="b-grand-top">
+          <Rays />
+          <span class="b-scroll-open">
+            <Crest sect={spec.sect} size={64} />
+          </span>
+        </div>
+        <h2>{notice.learned(text.name)}</h2>
+        <p class="muted">
+          {slotNames[spec.slot]} của {sects[spec.sect].name}
+        </p>
+        <p>
+          <b>{text.effect}</b>
+        </p>
+        <p class="muted">{notice.learnedHint}</p>
+        <div class="row" style={{ justifyContent: "center" }}>
+          <Button onClick={done}>{common.close}</Button>
+          <Button
+            kind="gold"
+            onClick={() => {
+              done();
+              panel.value = { kind: "heroes" };
+            }}
+          >
+            {notice.toLibrary}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  ));
+}
+

@@ -1,99 +1,161 @@
-import { readdir, readFile } from "node:fs/promises";
-import pg from "pg";
+import type { SectId } from "@smtb/config";
+import type { ChatMessage, ReportView } from "@smtb/protocol";
+import type { GameState, WorldState } from "@smtb/sim";
 
-export type WorldRecord = {
-  seed: number;
-  mapSize: number;
+/** Các bảng `(id, data jsonb)`, mỗi phần tử một dòng. */
+export const TABLES = ["players", "armies", "objects", "guilds", "rallies", "reports", "chat"] as const;
+export type Table = (typeof TABLES)[number];
+
+export type StoredReport = ReportView & { player: string };
+/** `guildId` chỉ có ở tin trong bang. */
+export type StoredChat = ChatMessage & { guildId?: string };
+export type AnalyticsRow = {
   worldMs: number;
+  player: string | null;
+  name: string;
+  data: Record<string, string | number | boolean> | null;
 };
 
-export interface WorldStore {
-  /** Đọc thế giới đã lưu, hoặc tạo mới bằng `initial` nếu chưa có. */
-  loadOrCreate(initial: WorldRecord): Promise<WorldRecord>;
-  save(worldMs: number): Promise<void>;
+/** Mọi thay đổi kể từ lần ghi trước. Phải được ghi trọn vẹn hoặc không ghi gì. */
+export type SaveBatch = {
+  worldMs: number;
+  /** JSON của `WorldState`, `null` nếu không đổi. */
+  world: string | null;
+  /** `data` là JSON, `null` nghĩa là xóa dòng đó. */
+  rows: Map<Table, Map<string, string | null>>;
+  analytics: AnalyticsRow[];
+};
+
+export type SavedWorld = { state: GameState; reports: StoredReport[]; chat: StoredChat[] };
+
+export type Account = { playerId: string; name: string; sect: SectId };
+export type NewAccount = Account & { nameKey: string; recoveryHash: Buffer; sessionHash: Buffer; sessionExpiresAt: Date };
+export type AdminAction = { action: string; args: Record<string, unknown>; ageMs: number };
+
+export interface Store {
+  /** `null` nếu chưa có thế giới. */
+  load(): Promise<SavedWorld | null>;
+  create(state: GameState): Promise<void>;
+  save(batch: SaveBatch): Promise<void>;
+
+  /** Có mã mời nào trong bảng không, kể cả mã đã dùng hết. */
+  hasInvites(): Promise<boolean>;
+  /**
+   * Tạo tài khoản và phiên đầu tiên, trừ một lượt của `invite` nếu có. `place` đặt nhân vật vào thế giới;
+   * nó ném lỗi thì không có gì được lưu.
+   */
+  createAccount(account: NewAccount, invite: string | null, place: () => void): Promise<"ok" | "bad_invite" | "name_taken">;
+  listAccounts(): Promise<(Account & { mutedUntil: Date | null })[]>;
+  findByRecovery(hash: Buffer): Promise<Account | null>;
+  addSession(hash: Buffer, playerId: string, expiresAt: Date): Promise<void>;
+  /** Phiên còn hạn. Đồng thời ghi nhận lần cuối thấy người chơi. */
+  findSession(hash: Buffer): Promise<(Account & { expiresAt: Date }) | null>;
+  extendSession(hash: Buffer, expiresAt: Date): Promise<void>;
+  deleteSession(hash: Buffer): Promise<void>;
+  /** Lấy các việc quản trị đang chờ. Mỗi việc chỉ trả về một lần. */
+  takeAdminActions(): Promise<AdminAction[]>;
   close(): Promise<void>;
 }
 
 /** Cho lúc viết mã và kiểm thử. Tắt máy chủ là mất hết. */
-export class MemoryStore implements WorldStore {
-  #record: WorldRecord | null = null;
+export class MemoryStore implements Store {
+  #world: string | null = null;
+  #rows = new Map<Table, Map<string, string>>(TABLES.map((table) => [table, new Map()]));
+  #accounts = new Map<string, NewAccount>();
+  #sessions = new Map<string, { playerId: string; expiresAt: Date }>();
+  /** Mã mời và số lượt còn lại. */
+  readonly invites = new Map<string, number>();
+  readonly analytics: AnalyticsRow[] = [];
+  readonly adminActions: AdminAction[] = [];
 
-  async loadOrCreate(initial: WorldRecord): Promise<WorldRecord> {
-    this.#record ??= { ...initial };
-    return { ...this.#record };
+  async load(): Promise<SavedWorld | null> {
+    if (this.#world === null) return null;
+    const list = <T>(table: Table): T[] => [...this.#rows.get(table)!.values()].map((json) => JSON.parse(json) as T);
+    return {
+      state: {
+        world: JSON.parse(this.#world) as WorldState,
+        players: list("players"),
+        armies: list("armies"),
+        objects: list("objects"),
+        guilds: list("guilds"),
+        rallies: list("rallies"),
+      },
+      reports: list("reports"),
+      chat: list("chat"),
+    };
   }
 
-  async save(worldMs: number): Promise<void> {
-    if (this.#record) this.#record.worldMs = worldMs;
+  async create(state: GameState): Promise<void> {
+    await this.save(fullBatch(state));
+  }
+
+  async save(batch: SaveBatch): Promise<void> {
+    const world = batch.world === null ? (JSON.parse(this.#world!) as WorldState) : (JSON.parse(batch.world) as WorldState);
+    this.#world = JSON.stringify({ ...world, now: batch.worldMs });
+    for (const [table, rows] of batch.rows) {
+      const saved = this.#rows.get(table)!;
+      for (const [id, data] of rows) {
+        if (data === null) saved.delete(id);
+        else saved.set(id, data);
+      }
+    }
+    this.analytics.push(...batch.analytics);
+  }
+
+  async hasInvites(): Promise<boolean> {
+    return this.invites.size > 0;
+  }
+
+  async createAccount(account: NewAccount, invite: string | null, place: () => void): Promise<"ok" | "bad_invite" | "name_taken"> {
+    const left = invite === null ? 1 : (this.invites.get(invite) ?? 0);
+    if (left < 1) return "bad_invite";
+    if ([...this.#accounts.values()].some((a) => a.nameKey === account.nameKey)) return "name_taken";
+    place();
+    if (invite !== null) this.invites.set(invite, left - 1);
+    this.#accounts.set(account.playerId, account);
+    await this.addSession(account.sessionHash, account.playerId, account.sessionExpiresAt);
+    return "ok";
+  }
+
+  async listAccounts() {
+    return [...this.#accounts.values()].map((a) => ({ ...a, mutedUntil: null }));
+  }
+
+  async findByRecovery(hash: Buffer): Promise<Account | null> {
+    return [...this.#accounts.values()].find((a) => a.recoveryHash.equals(hash)) ?? null;
+  }
+
+  async addSession(hash: Buffer, playerId: string, expiresAt: Date): Promise<void> {
+    this.#sessions.set(hash.toString("hex"), { playerId, expiresAt });
+  }
+
+  async findSession(hash: Buffer) {
+    const session = this.#sessions.get(hash.toString("hex"));
+    if (!session || session.expiresAt.getTime() <= Date.now()) return null;
+    return { ...this.#accounts.get(session.playerId)!, expiresAt: session.expiresAt };
+  }
+
+  async extendSession(hash: Buffer, expiresAt: Date): Promise<void> {
+    const session = this.#sessions.get(hash.toString("hex"));
+    if (session) session.expiresAt = expiresAt;
+  }
+
+  async deleteSession(hash: Buffer): Promise<void> {
+    this.#sessions.delete(hash.toString("hex"));
+  }
+
+  async takeAdminActions(): Promise<AdminAction[]> {
+    return this.adminActions.splice(0);
   }
 
   async close(): Promise<void> {}
 }
 
-const MIGRATIONS_DIR = new URL("../migrations/", import.meta.url);
-/** Khóa để hai máy chủ không cùng lúc thay đổi bảng. Giá trị tùy chọn, miễn cố định. */
-const MIGRATION_LOCK = 20270101;
-
-export class PgStore implements WorldStore {
-  #pool: pg.Pool;
-
-  constructor(connectionString: string, onIdleError: (error: Error) => void) {
-    this.#pool = new pg.Pool({
-      connectionString,
-      max: 5,
-      // Cơ sở dữ liệu treo thì báo lỗi sớm, để vòng lặp biết mà dừng giờ thế giới.
-      connectionTimeoutMillis: 3_000,
-      query_timeout: 3_000,
-    });
-    // Không có trình xử lý này thì một kết nối rảnh bị đứt sẽ làm sập cả tiến trình.
-    this.#pool.on("error", onIdleError);
+/** Lô ghi chứa toàn bộ một thế giới mới. */
+export function fullBatch(state: GameState): SaveBatch {
+  const rows: SaveBatch["rows"] = new Map();
+  for (const table of ["players", "armies", "objects", "guilds", "rallies"] as const) {
+    rows.set(table, new Map(state[table].map((row) => [row.id, JSON.stringify(row)])));
   }
-
-  async migrate(): Promise<string[]> {
-    const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
-    const applied: string[] = [];
-    const client = await this.#pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock($1)", [MIGRATION_LOCK]);
-      await client.query(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
-      );
-      const done = new Set((await client.query<{ name: string }>("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
-      for (const file of files) {
-        if (done.has(file)) continue;
-        await client.query(await readFile(new URL(file, MIGRATIONS_DIR), "utf8"));
-        await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [file]);
-        applied.push(file);
-      }
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
-    return applied;
-  }
-
-  async loadOrCreate(initial: WorldRecord): Promise<WorldRecord> {
-    await this.#pool.query(
-      "INSERT INTO world_meta (seed, map_size, world_ms) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING",
-      [initial.seed, initial.mapSize, Math.floor(initial.worldMs)],
-    );
-    const { rows } = await this.#pool.query<{ seed: number; map_size: number; world_ms: string }>(
-      "SELECT seed, map_size, world_ms FROM world_meta",
-    );
-    const row = rows[0]!;
-    // `pg` trả bigint dưới dạng chuỗi.
-    return { seed: row.seed, mapSize: row.map_size, worldMs: Number(row.world_ms) };
-  }
-
-  async save(worldMs: number): Promise<void> {
-    await this.#pool.query("UPDATE world_meta SET world_ms = $1, saved_at = now()", [Math.floor(worldMs)]);
-  }
-
-  async close(): Promise<void> {
-    await this.#pool.end();
-  }
+  return { worldMs: state.world.now, world: JSON.stringify(state.world), rows, analytics: [] };
 }

@@ -1,0 +1,414 @@
+import { useState } from "preact/hooks";
+import { bandit, escort, heroes as heroSpecs, TROOPS, troops as troopSpecs, type HeroId, type TroopId, type Troops } from "@smtb/config";
+import type { Target } from "@smtb/protocol";
+import { carryCapacity, countTroops } from "@smtb/sim/shared";
+import { branches, heroes as heroText, resourceNames, tierNames } from "@smtb/text";
+import { text } from "../../i18n.ts";
+import { armies, me, objectsRev, reports, strongholds, strongholdsRev, worldNow } from "../../state/game.ts";
+import { panel, selection } from "../../state/ui.ts";
+import { forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
+import { ago, Button, compact, Crest, duration, Empty, full, HeroPortrait, Icon, NumberSlider, run, Seal, Sheet, toast, TroopIcon } from "../kit/index.tsx";
+import { armyRelation, myArmies, objectOf, placeOf, relationOf, routeFrom } from "../land.ts";
+import { balancedTroops, counterOf, counterTroops, mainBranch, mostTroops, restoreTroops } from "../logic/force.ts";
+import { banditPower, headcount, lastScout } from "../logic/foes.ts";
+import { gatherPlan, marchSeconds } from "../logic/march.ts";
+import { odds, raidOutlook } from "../logic/raid.ts";
+import { savedFormation, saveFormation } from "../prefs.ts";
+
+type Mode = "attack" | "gather" | "reinforce" | "rally" | "escort";
+const words = {
+  title: { attack: "Xuất quân", gather: "Đi thu thập", reinforce: "Viện trợ", rally: "Tập kết", escort: "Áp tiêu" } satisfies Record<Mode, string>,
+  go: { attack: "Xuất quân", gather: "Lên đường", reinforce: "Gửi quân", rally: "Kêu gọi tập kết", escort: "Nhận tiêu" } satisfies Record<Mode, string>,
+  sent: {
+    attack: "Đạo quân đã xuất phát.",
+    gather: "Đoàn thu thập đã lên đường.",
+    reinforce: "Viện quân đã lên đường.",
+    rally: "Đã phất cờ tập kết. Chờ anh em trong bang.",
+    escort: "Xe tiêu đã lăn bánh.",
+  } satisfies Record<Mode, string>,
+  lead: "Ai dẫn quân?",
+  chief: "Chủ tướng",
+  deputy: "Phó tướng",
+  swap: "Đổi vai",
+  busy: "Đang ở ngoài",
+  guarding: "Đang giữ nhà",
+  skill: (name: string) => `Tuyệt kỹ ${name}.`,
+  troops: "Đệ tử",
+  most: "Nhiều nhất",
+  balanced: "Cân đối",
+  counter: (branch: string) => `Thêm ${branch}`,
+  clear: "Bỏ hết",
+  have: (n: number) => `có ${full(n)}`,
+  foeKnown: (branch: string, answer: string) => `Địch đông ${branch}. ${answer} khắc được họ.`,
+  foeMixed: "Địch trộn đều ba nhánh, không có nhánh nào để khắc riêng.",
+  foeSeen: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân.`,
+  noHeroes: "Hiệp khách của bạn đều đang ở ngoài. Chờ một đạo trở về rồi hãy xuất quân.",
+  noTroops: "Sơn môn đang trống quân. Hãy luyện đệ tử ở Diễn Võ Trường.",
+  toTraining: "Tới Diễn Võ Trường",
+  full: (n: number, max: number) => `Cả ${n}/${max} đạo đều đang ở ngoài. Điều một đạo sẵn có, hoặc chờ quân về.`,
+  outside: "Điều đạo đang ở ngoài",
+  redirect: "Điều tới đây",
+  redirected: "Đạo quân đã đổi hướng.",
+  time: "Tới nơi sau",
+  carry: "Mang được",
+  power: "Lực chiến",
+  against: "so với",
+  gather: (amount: string, time: string) => `Lấy ${amount}, mất ${time}`,
+  takes: "Thu thập",
+  noRoad: "Không có đường tới đây. Núi và sông chắn kín lối.",
+  shield: "Bạn đang có khiên. Đánh người khác thì khiên mất ngay.",
+  raid: (loot: number, fragment: boolean, infamy: number) =>
+    [loot > 0 ? `Hưởng ${Math.round(loot * 100)}% lợi phẩm` : "Không có lợi phẩm", fragment ? "có thể được tàn quyển" : "không có tàn quyển", infamy ? `ác danh +${infamy}` : "không tăng ác danh"].join(", ") + ".",
+  odds: { easy: "Phần thắng cao", even: "Ngang sức, khó nói trước", hard: "Dễ thua, nên thêm quân" },
+  wait: "Chờ anh em trong",
+  minutes: (s: number) => `${s / 60} phút`,
+  tier: ["Tiêu thường", "Tiêu quý", "Tiêu trọng"],
+  tierMin: (n: number) => `từ ${full(n)} quân`,
+  tooSmall: (n: number) => `Hạng tiêu này cần ít nhất ${full(n)} quân đi theo.`,
+  empty: "Chọn hiệp khách và đệ tử",
+};
+
+type Foe = { title: string; sub: string; lead: preact.ComponentChildren; power: number | null; troops: Troops | null; intel: string | null; victim: { power: number; wanted: boolean } | null; human: boolean };
+
+/** Mục tiêu là ai, mạnh cỡ nào, và đã biết gì về quân của họ. */
+function study(target: Target): Foe | null {
+  const place = placeOf(target);
+  if (!place) return null;
+  const at = `Ô ${place.x}, ${place.y}`;
+  const base = { troops: null, intel: null, victim: null, human: false, power: null };
+  if (target.kind === "stronghold") {
+    const s = strongholds.get(target.id)!;
+    const seen = lastScout(reports.value, s);
+    const friendly = relationOf(s) === "ally";
+    return {
+      ...base,
+      title: s.name,
+      sub: `${text.level(s.level)} · ${at}`,
+      lead: <Crest sect={s.sect} size={44} />,
+      power: seen ? forcePower(me.value!, [], seen.troops) : null,
+      troops: seen?.troops ?? null,
+      intel: seen && words.foeSeen(headcount(seen.troops), ago((worldNow() - seen.at) / 1000)),
+      victim: friendly ? null : { power: s.power, wanted: s.wanted },
+      human: !s.npc && !friendly,
+    };
+  }
+  if (target.kind === "army") {
+    const army = armies.get(target.id)!;
+    return { ...base, title: army.ownerName, sub: `${text.armySize[army.size]} · ${at}`, lead: <Crest sect={army.sect} size={44} />, human: !!army.owner && armyRelation(army) === "foe" };
+  }
+  const node = objectOf(target, "node");
+  if (node) {
+    return {
+      ...base,
+      title: `${resourceNames[node.resource]} ${text.level(node.level).toLowerCase()}`,
+      sub: `Còn ${full(node.left)} · ${at}`,
+      lead: (
+        <Seal tone={`var(--${node.resource})`}>
+          <Icon name={node.resource} />
+        </Seal>
+      ),
+      human: node.by !== null,
+    };
+  }
+  const camp = objectOf(target, "bandit");
+  if (camp) return { ...base, title: `Sơn tặc ${text.level(camp.level).toLowerCase()}`, sub: `${full(bandit(camp.level).troops)} quân · ${at}`, lead: <Crest sect={null} size={44} />, power: banditPower(camp.level) };
+  const boss = objectOf(target, "boss");
+  if (boss) return { ...base, title: `Ma Đầu ${text.level(boss.level).toLowerCase()}`, sub: `Sinh lực ${compact(boss.hp)} · ${at}`, lead: <Crest sect={null} size={44} /> };
+  return {
+    ...base,
+    title: "Trạm tiêu cục",
+    sub: at,
+    lead: (
+      <Seal tone="var(--hoe-dark)">
+        <Icon name="escort" />
+      </Seal>
+    ),
+  };
+}
+
+export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
+  void [strongholdsRev.value, objectsRev.value];
+  const player = me.value!;
+  const cap = player.armySize;
+  const free = freeHeroes(player);
+
+  const [chosen, setChosen] = useState<HeroId[]>(() => {
+    const saved = (savedFormation(mode)?.heroes ?? []).filter((h) => free.includes(h));
+    if (saved.length) return saved;
+    // Người giữ nhà để lại sau cùng, trừ khi không còn ai khác.
+    return [...free].sort((a, b) => Number(a === player.garrisonHero) - Number(b === player.garrisonHero)).slice(0, 1);
+  });
+  const [troops, setTroops] = useState<Troops>(() => {
+    const saved = restoreTroops(savedFormation(mode)?.troops ?? {}, player.troops, cap);
+    return countTroops(saved) > 0 ? saved : mostTroops(player.troops, cap);
+  });
+  const [tier, setTier] = useState(0);
+  const [wait, setWait] = useState<120 | 300>(120);
+
+  const foe = study(target);
+  const lead = chosen.filter((h) => free.includes(h));
+  const force = restoreTroops(troops, player.troops, cap);
+  const count = countTroops(force);
+  const modifiers = leadModifiers(player, lead);
+  const place = placeOf(target);
+  const route = place && routeFrom(place);
+  const pace = mode === "escort" ? escort.tiers[tier]!.speed : 1;
+  const seconds = route && count > 0 ? marchSeconds(route, force, modifiers, pace) : null;
+  const carry = carryCapacity(force, modifiers, mode === "attack");
+  const mine = forcePower(player, lead, force);
+  const node = objectOf(target, "node");
+  const plan = mode === "gather" && node ? gatherPlan(node.left, carry, node.resource, modifiers) : null;
+  const need = mode === "escort" ? Math.ceil(escort.tiers[tier]!.minArmyShare * cap) : 1;
+  const branch = foe?.troops ? mainBranch(foe.troops) : null;
+  const out = myArmies();
+  const noSlot = out.length >= player.maxArmies;
+  const movable = mode === "attack" || mode === "gather" || mode === "reinforce" ? out.filter((a) => a.owner === player.id && a.mode !== "rally" && a.mode !== "escort") : [];
+  const close = () => (panel.value = null);
+
+  if (!foe) {
+    return (
+      <Sheet title={words.title[mode]} testid="army-panel">
+        <Empty icon="scout">Mục tiêu không còn ở đó nữa.</Empty>
+      </Sheet>
+    );
+  }
+
+  const toggle = (id: HeroId) => setChosen(lead.includes(id) ? lead.filter((h) => h !== id) : [...lead.slice(0, 1), id]);
+  const setOne = (id: TroopId, n: number) => setTroops({ ...force, [id]: Math.min(n, cap - (count - (force[id] ?? 0))) });
+  const send = async () => {
+    const heroes = lead;
+    const sent =
+      mode === "escort"
+        ? await run("escort.send", { tier, post: (target as { id: string }).id, heroes, troops: force })
+        : mode === "rally"
+          ? await run("rally.create", { target, heroes, troops: force, waitSec: wait })
+          : await run("army.send", { heroes, troops: force, target, mode });
+    if (sent === undefined) return;
+    saveFormation(mode, { heroes, troops: force });
+    toast(words.sent[mode], { icon: "check", tone: "good" });
+    selection.value = null;
+    close();
+  };
+  const redirect = async (army: string) => {
+    if (mode === "escort" || mode === "rally") return;
+    if ((await run("army.redirect", { army, target, mode })) === undefined) return;
+    toast(words.redirected, { icon: "check", tone: "good" });
+    selection.value = null;
+    close();
+  };
+
+  const hostile = mode === "attack" || mode === "rally";
+  const outlook = hostile && foe.victim ? raidOutlook({ myPower: player.power, theirPower: foe.victim.power, sect: player.sect, wanted: foe.victim.wanted }) : null;
+  const verdict = hostile && foe.power !== null && count > 0 ? odds(mine, foe.power) : null;
+  const rows = TROOPS.filter((t) => (player.troops[t] ?? 0) > 0).reverse();
+  const ready = lead.length > 0 && count >= need && !!route && !noSlot;
+
+  return (
+    <Sheet
+      title={words.title[mode]}
+      testid="army-panel"
+      footer={
+        <div class="send">
+          <p class="num">
+            {seconds !== null ? (
+              <>
+                <small>{words.time}</small> <b data-testid="march-time">{duration(seconds)}</b>
+              </>
+            ) : (
+              <small>{words.empty}</small>
+            )}
+          </p>
+          <Button kind="primary" big disabled={!ready} onClick={send} testid="army-send">
+            {words.go[mode]}
+          </Button>
+        </div>
+      }
+    >
+      <div class="aim">
+        {foe.lead}
+        <div>
+          <b class="clip">{foe.title}</b>
+          <span class="clip num">{foe.sub}</span>
+        </div>
+        {foe.power !== null && (
+          <p class="num">
+            <small>{words.power}</small>
+            {compact(foe.power)}
+          </p>
+        )}
+      </div>
+
+      {!route && <p class="card" data-tone="alert">{words.noRoad}</p>}
+      {noSlot && <p class="card" data-tone="alert">{words.full(out.length, player.maxArmies)}</p>}
+      {hostile && foe.human && player.shieldUntil > worldNow() && (
+        <p class="card row" data-tone="alert" data-testid="shield-warning">
+          <Icon name="shield" tone="var(--son)" /> <span class="grow">{words.shield}</span>
+        </p>
+      )}
+      {outlook && (
+        <p class="verdict" data-odds={outlook.tier === "fair" ? "easy" : outlook.tier === "weak" ? "even" : "hard"}>
+          {words.raid(outlook.loot, outlook.fragment, outlook.infamy)}
+        </p>
+      )}
+
+      {movable.length > 0 && (
+        <section class="stack">
+          <h3 class="rule">{words.outside}</h3>
+          {movable.map((a) => (
+            <div key={a.id} class="row">
+              {a.own.heroes[0] && <HeroPortrait hero={a.own.heroes[0]} size={44} />}
+              <span class="grow">
+                <b>{a.own.heroes[0] && heroText[a.own.heroes[0]].name}</b>
+                <br />
+                <span class="muted num">
+                  {full(countTroops(a.own.troops))} quân · {text.armyState[a.state].toLowerCase()}
+                </span>
+              </span>
+              <Button onClick={() => redirect(a.id)} testid={`redirect-${a.id}`}>
+                {words.redirect}
+              </Button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {mode === "escort" && (
+        <div class="choices" role="radiogroup" aria-label={words.title.escort}>
+          {escort.tiers.map((t, i) => (
+            <button key={i} type="button" role="radio" aria-checked={tier === i} onClick={() => setTier(i)} data-testid={`escort-tier-${i}`}>
+              <b>{words.tier[i]}</b>
+              <span class="cost">
+                <Icon name="silver" tone="var(--silver)" /> {full(t.silverPerLevel * player.buildings.main_hall)}
+              </span>
+              <small>{words.tierMin(Math.ceil(t.minArmyShare * cap))}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "rally" && (
+        <div class="row">
+          <span class="grow">{words.wait}</span>
+          {([120, 300] as const).map((s) => (
+            <Button key={s} kind={wait === s ? "gold" : "plain"} onClick={() => setWait(s)} testid={`rally-wait-${s}`}>
+              {words.minutes(s)}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <section class="stack">
+        <h3 class="rule">{words.lead}</h3>
+        {free.length === 0 && <p class="muted">{words.noHeroes}</p>}
+        <div class="leads">
+          {player.heroes.map((h) => {
+            const at = lead.indexOf(h.id);
+            return (
+              <button key={h.id} type="button" aria-pressed={at >= 0} disabled={!!h.armyId} onClick={() => toggle(h.id)} data-testid={`lead-${h.id}`}>
+                <HeroPortrait hero={h.id} size={72} />
+                {at >= 0 && <em data-chief={at === 0 || undefined}>{at === 0 ? words.chief : words.deputy}</em>}
+                <b>{heroText[h.id].name}</b>
+                <small>{h.armyId ? words.busy : player.garrisonHero === h.id ? words.guarding : text.level(h.level)}</small>
+              </button>
+            );
+          })}
+        </div>
+        {lead[0] && (
+          <p class="muted">
+            {heroSpecs[lead[0]].active && words.skill(heroText[lead[0]].skill)} {heroText[lead[0]].effect}
+            {lead.length === 2 && (
+              <button type="button" class="link" onClick={() => setChosen([lead[1]!, lead[0]!])} data-testid="lead-swap">
+                {words.swap}
+              </button>
+            )}
+          </p>
+        )}
+      </section>
+
+      <section class="stack">
+        <h3 class="rule">
+          {words.troops}{" "}
+          <span class="num tally" data-full={count >= cap || undefined}>
+            {full(count)}/{full(cap)}
+          </span>
+        </h3>
+        {rows.length === 0 ? (
+          <div class="row">
+            <p class="grow muted">{words.noTroops}</p>
+            <Button onClick={() => (panel.value = { kind: "building", building: "training" })}>{words.toTraining}</Button>
+          </div>
+        ) : (
+          <>
+            {foe.intel && hostile && (
+              <p class="intel">
+                <Icon name="scout" /> {foe.intel} {branch ? words.foeKnown(branches[branch].name, branches[counterOf(branch)].name) : words.foeMixed}
+              </p>
+            )}
+            <div class="presets">
+              <Button onClick={() => setTroops(mostTroops(player.troops, cap))} testid="troops-most">
+                {words.most}
+              </Button>
+              <Button onClick={() => setTroops(balancedTroops(player.troops, cap))} testid="troops-balanced">
+                {words.balanced}
+              </Button>
+              {branch && hostile && (
+                <Button kind="gold" onClick={() => setTroops(counterTroops(player.troops, cap, branch))} testid="troops-counter">
+                  {words.counter(branches[counterOf(branch)].name)}
+                </Button>
+              )}
+              <Button kind="quiet" onClick={() => setTroops({})} testid="troops-clear">
+                {words.clear}
+              </Button>
+            </div>
+            {rows.map((t) => {
+              const { branch: b, tier: rank } = troopSpecs[t];
+              const have = player.troops[t] ?? 0;
+              const name = `${branches[b].name} ${tierNames[rank]}`;
+              return (
+                <div key={t} class="muster" data-branch={b}>
+                  <TroopIcon troop={t} size={30} />
+                  <div>
+                    <p>
+                      {name} <small class="num">{words.have(have)}</small>
+                    </p>
+                    <NumberSlider label={name} value={force[t] ?? 0} max={Math.min(have, cap)} step={cap >= 1_000 ? 10 : 1} onChange={(n) => setOne(t, n)} testid={`troop-${t}`} />
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </section>
+
+      <dl class="facts">
+        <div>
+          <dt>{words.power}</dt>
+          <dd data-testid="army-power">
+            {full(mine)}
+            {foe.power !== null && hostile && (
+              <small>
+                {" "}
+                {words.against} {compact(foe.power)}
+              </small>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{words.carry}</dt>
+          <dd data-testid="army-carry">{full(carry)}</dd>
+        </div>
+        {plan && count > 0 && (
+          <div>
+            <dt>{words.takes}</dt>
+            <dd>{words.gather(full(plan.amount), duration(plan.seconds))}</dd>
+          </div>
+        )}
+      </dl>
+      {verdict && (
+        <p class="verdict" data-odds={verdict} data-testid="army-odds">
+          <b>{words.odds[verdict]}.</b>
+        </p>
+      )}
+      {mode === "escort" && count < need && <p class="card" data-tone="alert">{words.tooSmall(need)}</p>}
+    </Sheet>
+  );
+}

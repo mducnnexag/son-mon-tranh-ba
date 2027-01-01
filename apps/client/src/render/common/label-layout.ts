@@ -1,0 +1,32 @@
+/** Khung một nhãn trên màn hình, tính bằng điểm ảnh CSS. */
+export type Box = { x: number; y: number; width: number; height: number; priority: number; shown: boolean };
+
+/** Nhãn đang hiện được ưu tiên thêm một chút để không nhấp nháy khi hai nhãn ngang nhau. */
+const KEEP = 0.5;
+
+/**
+ * Chọn nhãn nào được hiện: ưu tiên cao trước, nhãn nào đè lên nhãn đã chọn thì bỏ, tối đa `limit` nhãn.
+ * `x, y` là góc trên bên trái. Trả về chỉ số trong `boxes`.
+ */
+export function chooseLabels(boxes: readonly Box[], limit: number, gap = 2): Set<number> {
+  const order = boxes.map((_, i) => i).sort((a, b) => score(boxes[b]!) - score(boxes[a]!) || a - b);
+  const chosen: Box[] = [];
+  const result = new Set<number>();
+  for (const i of order) {
+    if (result.size >= limit) break;
+    const box = boxes[i]!;
+    const hit = chosen.some(
+      (other) =>
+        box.x < other.x + other.width + gap &&
+        other.x < box.x + box.width + gap &&
+        box.y < other.y + other.height + gap &&
+        other.y < box.y + box.height + gap,
+    );
+    if (hit) continue;
+    chosen.push(box);
+    result.add(i);
+  }
+  return result;
+}
+
+const score = (box: Box): number => box.priority + (box.shown ? KEEP : 0);

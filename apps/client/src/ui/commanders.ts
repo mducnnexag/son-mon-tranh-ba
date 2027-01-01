@@ -1,0 +1,22 @@
+/** Hiệp khách dẫn quân: chỉ số gộp và sức của đạo, tính từ những gì người chơi đang có. */
+import type { HeroId, Modifiers, Troops } from "@smtb/config";
+import type { PlayerView } from "@smtb/protocol";
+import { armyPower, heroModifiers, type EquippedHero } from "@smtb/sim/shared";
+import { mostTroops } from "./logic/force.ts";
+
+export function equipped(player: PlayerView, ids: readonly HeroId[]): EquippedHero[] {
+  return ids.flatMap((id) => {
+    const hero = player.heroes.find((h) => h.id === id);
+    return hero ? [{ id, level: hero.level, techniques: Object.values(hero.slots) }] : [];
+  });
+}
+export const leadModifiers = (player: PlayerView, ids: readonly HeroId[]): Modifiers => heroModifiers(equipped(player, ids));
+export const forcePower = (player: PlayerView, ids: readonly HeroId[], troops: Troops): number => armyPower(troops, equipped(player, ids));
+
+/** Hiệp khách đang ở nhà, cấp cao đứng trước. */
+export const freeHeroes = (player: PlayerView): HeroId[] => player.heroes.filter((h) => !h.armyId).sort((a, b) => b.level - a.level).map((h) => h.id);
+
+/** Sức của đạo mạnh nhất gom được lúc này. */
+export function bestPower(player: PlayerView): number {
+  return forcePower(player, freeHeroes(player).slice(0, 2), mostTroops(player.troops, player.armySize));
+}

@@ -1,7 +1,9 @@
+import { signal } from "@preact/signals";
 import { Connection } from "./net/connection.ts";
 import { useLink } from "./net/link.ts";
-import { getSession } from "./net/session.ts";
+import * as session from "./net/session.ts";
 import { apply, phase, status } from "./state/game.ts";
+import { keepRecoveryCode, showRecovery } from "./ui/prefs.ts";
 
 const socketUrl = new URL("/ws", location.href);
 socketUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -17,28 +19,56 @@ const connection = new Connection(socketUrl.href, {
   },
 });
 
-/** Mở kết nối vào game. Gọi sau khi đã có phiên đăng nhập, ví dụ ngay sau khi tạo nhân vật. */
-export function enter(): void {
-  useLink(connection);
-  connection.connect();
+/** Đường đăng nhập: máy chủ thật, hoặc bản giả khi mở với `?mock`. */
+type Account = Pick<typeof session, "getSession" | "register" | "recover" | "logout"> & { enter(): void };
+let account: Account = {
+  ...session,
+  enter() {
+    useLink(connection);
+    connection.connect();
+  },
+};
+
+export const inviteRequired = signal(false);
+
+/** Tạo nhân vật rồi vào game luôn. Ném `SessionError`. */
+export async function signUp(input: Parameters<typeof session.register>[0]): Promise<void> {
+  const info = await account.register(input);
+  if (info.recoveryCode) {
+    keepRecoveryCode(info.recoveryCode);
+    showRecovery.value = true;
+  }
+  account.enter();
 }
+export async function signIn(code: string): Promise<void> {
+  await account.recover(code);
+  account.enter();
+}
+export async function signOut(): Promise<void> {
+  await account.logout();
+  // Tải lại là cách chắc chắn nhất để bỏ hết dữ liệu của nhân vật cũ.
+  location.reload();
+}
+/** Giành lại phiên khi tài khoản đang mở ở nơi khác. */
+export const reenter = (): void => account.enter();
 
 export async function boot(): Promise<void> {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock")) {
-    const { startMock } = await import("./dev/mock.ts");
-    startMock();
-    return;
+    const { mockAccount } = await import("./dev/mock.ts");
+    account = mockAccount;
+  } else {
+    // Điện thoại thường ngắt ngầm kết nối của tab bị ẩn, nên kiểm tra ngay khi quay lại.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) connection.check();
+    });
+    window.addEventListener("online", () => connection.check());
   }
-  // Điện thoại thường ngắt ngầm kết nối của tab bị ẩn, nên kiểm tra ngay khi quay lại.
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) connection.check();
-  });
-  window.addEventListener("online", () => connection.check());
 
   for (;;) {
     try {
-      const session = await getSession();
-      if (session.player) enter();
+      const info = await account.getSession();
+      inviteRequired.value = info.inviteRequired;
+      if (info.player) account.enter();
       else phase.value = "guest";
       return;
     } catch {

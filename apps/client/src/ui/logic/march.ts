@@ -1,0 +1,34 @@
+/** Ước tính chuyến đi bằng đúng hàm tìm đường và tốc độ của máy chủ. */
+import { army, map, type Modifiers, type Resources, type ResourceId, type Troops } from "@smtb/config";
+import { findPath, pathLength, terrainSpeed, travelSpeed, type Terrain } from "@smtb/sim/shared";
+
+type Cell = { x: number; y: number };
+
+export const distance = (a: Cell, b: Cell): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Lộ trình tới mục tiêu: chiều dài và hệ số chậm vì rừng. `null` nếu không có đường. */
+export type Route = { length: number; ease: number };
+export function routeTo(terrain: Terrain, from: Cell, to: Cell): Route | null {
+  const path = findPath(terrain, from, to);
+  return path && { length: pathLength(path), ease: terrainSpeed(terrain, path) };
+}
+
+/** Số giây hành quân. Chưa chọn quân thì tính theo tốc độ gốc. */
+export function marchSeconds(route: Route, troops: Troops = {}, modifiers: Modifiers = {}, slow = 1): number {
+  return route.length / (travelSpeed(troops, modifiers) * route.ease * slow);
+}
+
+/** Chim câu bay thẳng, không theo đường đi. */
+export const scoutSeconds = (from: Cell, to: Cell): number => distance(from, to) / army.scoutSpeed;
+
+/** Trữ lượng lúc đầy của mỏ, để vẽ thanh còn lại. */
+export const nodeCapacity = (resource: ResourceId, level: number): number => map.nodeBase * level * map.nodeShare[resource];
+
+/** Thu thập: mang được bao nhiêu và mất bao lâu. */
+export function gatherPlan(left: number, carry: number, resource: ResourceId, modifiers: Modifiers = {}): { amount: number; seconds: number } {
+  const amount = Math.min(left, carry);
+  const speed = army.gatherPerHour * (1 + (resource === "iron" ? (modifiers.gatherIron ?? 0) : 0));
+  return { amount, seconds: (amount / speed) * 3600 };
+}
+
+export const total = (res: Partial<Resources>): number => Object.values(res).reduce((sum, n) => sum + n, 0);

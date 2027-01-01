@@ -1,0 +1,52 @@
+/** Ma Đầu: còn bao lâu, đang ở đâu, ai đánh mạnh nhất. */
+import { boss as rules, BOSS_RANKS } from "@smtb/config";
+import { activity, objects, objectsRev } from "../../state/game.ts";
+import { Bar, Button, Countdown, full } from "../kit/index.tsx";
+import { activities, common } from "../text-b.ts";
+import { Banner } from "./art.tsx";
+import { BoardRows } from "./board.tsx";
+import { flyTo } from "./go.ts";
+import { RankRewards } from "./contest.tsx";
+
+const text = activities.boss;
+
+export function Boss() {
+  void objectsRev.value;
+  const state = activity.value;
+  if (!state) return null;
+  const { boss } = state;
+  const seen = boss && objects.get(boss.id);
+  const body = seen?.kind === "boss" ? seen : null;
+  return (
+    <>
+      <Banner kind="boss" title={boss ? `${text.name} ${common.level(boss.level).toLowerCase()}` : text.name}>
+        <small>
+          {boss ? text.leaves : text.next} <Countdown until={boss ? boss.endsAt : state.nextBossAt} />
+        </small>
+      </Banner>
+      {boss ? (
+        <>
+          {body ? (
+            <div class="b-boss-hp">
+              <b>{text.hp}</b>
+              <Bar value={body.hp / body.maxHp} color="var(--son-light)" label={`${full(body.hp)} / ${full(body.maxHp)}`} />
+            </div>
+          ) : (
+            <p class="muted">{text.unseen}</p>
+          )}
+          <Button kind="primary" big icon="locate" onClick={() => flyTo(boss, { kind: "boss", id: boss.id })} testid="boss-go">
+            {common.goThere}
+          </Button>
+        </>
+      ) : (
+        <p class="card">
+          {text.hours} {rules.hours.map((h) => `${h}:00`).join(", ")} (giờ giang hồ).
+        </p>
+      )}
+      <p>{text.hint}</p>
+      <h3 class="rule">{text.damage}</h3>
+      <BoardRows board="boss" limit={10} empty={text.noDamage} />
+      <RankRewards tiers={BOSS_RANKS} />
+    </>
+  );
+}

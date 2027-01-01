@@ -21,3 +21,30 @@ export class RateLimit {
     return true;
   }
 }
+
+const MAX_KEYS = 10_000;
+
+/** Giới hạn riêng cho từng địa chỉ IP. */
+export class RateLimitByIp {
+  #limits = new Map<string, RateLimit>();
+  #perSecond: number;
+  #burst: number;
+
+  constructor(perSecond: number, burst: number) {
+    this.#perSecond = perSecond;
+    this.#burst = burst;
+  }
+
+  take(ip: string, nowMs: number): boolean {
+    // Nhà mạng cấp cho mỗi nhà cả một dải /64, nên IPv6 tính theo dải chứ không theo từng địa chỉ.
+    const key = ip.includes(":") && !ip.includes(".") ? ip.split(":").slice(0, 4).join(":") : ip;
+    let limit = this.#limits.get(key);
+    if (!limit) {
+      // Đầy thì quên địa chỉ cũ nhất.
+      if (this.#limits.size >= MAX_KEYS) this.#limits.delete(this.#limits.keys().next().value!);
+      limit = new RateLimit(this.#perSecond, this.#burst, nowMs);
+      this.#limits.set(key, limit);
+    }
+    return limit.take(nowMs);
+  }
+}

@@ -6,8 +6,31 @@
  * - Đơn vị là ô bản đồ. Đáy nằm ở y = 0, tâm ở gốc tọa độ, mặt trước nhìn về +z.
  * - Gọi lại cùng một mã thì trả về cùng một đối tượng (đã nhớ), nên không được sửa kết quả.
  */
-import { BoxGeometry, BufferAttribute, type BufferGeometry, Color } from "three";
-import type { BranchId, BuildingId, HeroId, ResourceId, SectId } from "@smtb/config";
+import type { BufferGeometry } from "three";
+import {
+  BRANCHES,
+  BUILDINGS,
+  HEROES,
+  RESOURCES,
+  SECTS,
+  type BranchId,
+  type BuildingId,
+  type HeroId,
+  type ResourceId,
+  type SectId,
+} from "@smtb/config";
+import { buildingBuilders } from "./buildings.ts";
+import { banditChief, boss, heroBuilders } from "./heroes.ts";
+import { mountain } from "./mountain.ts";
+import { peak, rock, trees } from "./nature.ts";
+import { styles } from "./palette.ts";
+import { troop } from "./people.ts";
+import { bridge, camp, cart, flag, lantern, node, passGate, pigeon, post } from "./props.ts";
+import { Sculpt } from "./sculpt.ts";
+import { stronghold } from "./stronghold.ts";
+
+export { strongholdSlots } from "./mountain.ts";
+export { portrait } from "./portrait.ts";
 
 export type ModelId =
   // Người: cao khoảng 0,55 ô (đệ tử) và 0,75 ô (hiệp khách)
@@ -34,18 +57,53 @@ export type ModelId =
   | `building:${BuildingId}:${SectId}:${1 | 2 | 3}`
   | `mountain:${SectId}`;
 
-export function getModel(_id: ModelId): BufferGeometry {
-  // Hình tạm để các phần khác chạy được trong lúc chờ model thật.
-  const box = new BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0).toNonIndexed();
-  const color = new Color("#b9a27a");
-  const colors = new Float32Array(box.getAttribute("position").count * 3);
-  for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
-  box.setAttribute("color", new BufferAttribute(colors, 3));
-  box.deleteAttribute("uv");
-  return box;
-}
+type Recipe = { draw: (b: Sculpt) => void; /** Tầm cao còn bị tối ở chân vật. */ contact?: number };
 
-/** Ảnh chân dung (data URL, nền trong suốt) chụp từ chính model 3D. Đã nhớ. */
-export async function portrait(_hero: HeroId, _size = 128): Promise<string> {
-  return "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const SIZES = [1, 2, 3] as const;
+const recipes = new Map<ModelId, Recipe>();
+const add = (id: ModelId, draw: Recipe["draw"], contact = 0.3) => recipes.set(id, { draw, contact });
+
+for (const who of [...SECTS, "bandit"] as const) {
+  for (const branch of BRANCHES) add(`troop:${who}:${branch}`, (b) => troop(b, who, branch), 0.2);
+}
+for (const id of HEROES) add(`hero:${id}`, heroBuilders[id], 0.25);
+add("hero:bandit", banditChief, 0.25);
+add("boss", boss, 0.4);
+for (const sect of SECTS) for (const size of SIZES) add(`stronghold:${sect}:${size}`, (b) => stronghold(b, sect, size), 0.4);
+for (const kind of RESOURCES) add(`node:${kind}`, (b) => node(b, kind));
+for (const size of SIZES) add(`camp:${size}`, (b) => camp(b, size));
+add("post", post);
+add("cart", cart);
+add("pigeon", pigeon, 0);
+add("flag", flag);
+for (const kind of ["pine", "bamboo", "maple", "plum"] as const) add(`tree:${kind}`, trees[kind], 0.4);
+for (const kind of SIZES) add(`rock:${kind}`, (b) => rock(b, kind));
+for (const kind of SIZES) add(`peak:${kind}`, (b) => peak(b, kind), 0.8);
+add("bridge", bridge);
+add("gate", passGate, 0.4);
+add("lantern", lantern);
+for (const building of BUILDINGS) {
+  for (const sect of SECTS) {
+    for (const size of SIZES) add(`building:${building}:${sect}:${size}`, (b) => buildingBuilders[building](b, styles[sect], size), 0.4);
+  }
+}
+for (const sect of SECTS) add(`mountain:${sect}`, (b) => mountain(b, sect), 1.2);
+
+/** Mọi mã hợp lệ, theo nhóm. */
+export const MODEL_IDS: readonly ModelId[] = [...recipes.keys()];
+
+const built = new Map<ModelId, BufferGeometry>();
+
+export function getModel(id: ModelId): BufferGeometry {
+  let geometry = built.get(id);
+  if (!geometry) {
+    const recipe = recipes.get(id);
+    if (!recipe) throw new Error(`Không có model "${id}"`);
+    const sculpt = new Sculpt(id);
+    recipe.draw(sculpt);
+    geometry = sculpt.finish(recipe.contact);
+    geometry.name = id;
+    built.set(id, geometry);
+  }
+  return geometry;
 }

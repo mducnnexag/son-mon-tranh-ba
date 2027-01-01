@@ -50,7 +50,17 @@ export type QuestDef = { id: string; objective: Objective; reward: Reward };
 /** Một chương của nhiệm vụ chính tuyến. Xong hết nhiệm vụ trong chương thì nhận `reward` và mở chương sau. */
 export type ChapterDef = { id: string; quests: QuestDef[]; reward: Reward };
 
-export type DailyDef = QuestDef & { points: number; minMainHall: number };
+export type DailyDef = {
+  id: string;
+  objective: Objective & { kind: "count" };
+  /** Số lượng tăng theo cấp Chính Điện, cùng công thức với nhiệm vụ giang hồ. */
+  scale?: number;
+  points: number;
+  minMainHall: number;
+  /** Chỉ xuất hiện khi bang có từ hai người trở lên. */
+  guild?: boolean;
+  reward: Reward;
+};
 
 export type BountyRarity = 1 | 2 | 3;
 export type BountyDef = {

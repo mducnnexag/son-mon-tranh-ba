@@ -135,26 +135,39 @@ Máy chủ tính giao tranh mỗi giây. Số quân bên B mất trong một gi�
 
 ```
 mất_B = K × √(quân_A_hiện_tại × quân_A_ban_đầu) × khắc × (công_A / thủ_B) × (1 + tổng_thưởng)
-K = 0,0125
+K = 0,0115
 ```
 
-- **Khắc nhau:** Hộ Pháp > Khinh Công > Ám Khí > Hộ Pháp, hệ số 1,15. Đạo trộn nhánh thì lấy trung bình theo tỷ lệ quân hai bên.
+- **Khắc nhau:** Hộ Pháp > Khinh Công > Ám Khí > Hộ Pháp. Đánh nhánh mình khắc nhân 1,2, đánh nhánh khắc mình nhân 0,85. Đạo trộn nhánh thì lấy trung bình theo tỷ lệ quân hai bên.
 - **Bậc Nội Môn:** công và thủ nhân 1,35 so với Ngoại Môn, chi phí luyện gấp đôi.
-- **Bị vây:** mỗi đạo địch thứ hai trở đi cộng 5% sát thương, tối đa 15%.
+- **Bị vây:** mỗi đạo địch thứ hai trở đi cộng 5% sát thương, tối đa 15%. Đạo nhỏ hơn 10% quân bên bị vây thì không tính, để không ai dùng đạo một người làm mồi.
+- **Đánh nhiều đạo cùng lúc:** chia sức theo quân số từng đạo. Tuyệt kỹ vẫn đánh đủ lực lên từng đạo.
+- **Giảm sát thương có sàn:** cộng dồn nhiều tới đâu thì vẫn nhận ít nhất 25%.
+- **Phó tướng:** cấp tính một nửa, võ công tính đủ. Hai người trùng một chiêu thì chỉ tính một lần.
 - **Tuyệt kỹ:** loại chủ động tự tung khi đầy nộ, khoảng 30 giây một lần. Loại bị động luôn có hiệu lực khi người đó làm chủ tướng.
 - **Đánh từ phía sau:** góc đánh tới lệch dưới 60° so với sau lưng mục tiêu. Dùng cho tuyệt kỹ của Thẩm Tiểu Lâu.
 
-Tính thử với công thức trên: hai đạo ngang sức đánh khoảng 157 giây, đủ thời gian gọi tiếp viện. Cùng quân số, bên khắc thắng và còn lại 25% quân. Bên bị khắc cần đông hơn khoảng 7% để hòa.
+Mô phỏng cân bằng (`node packages/sim/balance/run.ts`, 1/1/2027) cho kết quả:
+
+| Đo gì | Kết quả |
+| --- | --- |
+| Trận ngang sức | 125–200 giây, đủ thời gian gọi tiếp viện |
+| Khắc chế, cùng quân số | Bên khắc thắng và còn 44% quân. Bên bị khắc cần đông hơn 19% để hòa |
+| Tỷ lệ thắng gộp của từng kiểu quân, quân lệch trong ±10% | Hộ Pháp 49%, Khinh Công 46%, Ám Khí 49%, trộn đều 51% |
+| Tỷ lệ thắng gộp của từng phái, cùng cách đo | Thiếu Lâm 53%, Hoa Sơn 50%, Minh Giáo 48% |
+| Hai đạo ngang cỡ vây một đạo | 42 giây là tan |
+
+Tiêu chí "không nhánh nào thắng quá 55%" đã đạt. Hai chỗ cần theo dõi khi chơi thật: đạo bị hai đạo ngang cỡ vây khó kịp gọi viện binh, và trận giữa hai đạo thuần nhánh khắc nhau chỉ khoảng 90 giây.
 
 | Hiệp khách | Tuyệt kỹ | Loại | Hiệu ứng khởi điểm |
 | --- | --- | --- | --- |
-| Viên Dung Đại Sư | Vạn Cân Trụ | Chủ động | Nhận ít hơn 25% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 10% khi ở ngoài |
-| Giác Hải | Côn Quét Ngàn Quân | Chủ động | Gây sát thương bằng 4 giây đánh thường lên mọi đạo đang giao chiến với mình trong 3 ô |
+| Viên Dung Đại Sư | Vạn Cân Trụ | Chủ động | Nhận ít hơn 40% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 15% khi ở ngoài |
+| Giác Hải | Côn Quét Ngàn Quân | Chủ động | Gây sát thương bằng 3 giây đánh thường lên mọi đạo đang giao chiến với mình trong 3 ô |
 | Nhất Đậu | Gánh Nước Lên Non | Bị động | Sức mang tăng 20% |
-| Cố Kiếm Nô | Bách Kiếm Tề Minh | Chủ động | Gây sát thương bằng 5 giây đánh thường lên tối đa 3 đạo địch phía trước |
-| Thẩm Tiểu Lâu | Truy Phong Kiếm | Bị động | 10 giây đầu trận tăng 30% sát thương nếu đánh từ phía sau |
+| Cố Kiếm Nô | Bách Kiếm Tề Minh | Chủ động | Gây sát thương bằng 4 giây đánh thường lên tối đa 3 đạo địch phía trước |
+| Thẩm Tiểu Lâu | Truy Phong Kiếm | Bị động | 20 giây đầu trận tăng 50% sát thương nếu đánh từ phía sau |
 | Lão Thiết | Lửa Lò Không Tắt | Bị động | Khai thác huyền thiết nhanh hơn 25% |
-| Dạ Vô Nguyệt | Trăng Máu Giữa Trời | Chủ động | Trong 10 giây, hồi quân bị thương bằng 20% sát thương gây ra |
+| Dạ Vô Nguyệt | Trăng Máu Giữa Trời | Chủ động | Trong 10 giây, hồi quân bị thương bằng 60% sát thương gây ra |
 | Đồ Tam Đao | Ba Đao Đoạt Của | Bị động | Tăng 25% sát thương lên quân đang thu thập |
 | Quỷ Tiểu Thất | Vơ Vét Sạch Sẽ | Bị động | Sức mang tăng 20% khi cướp |
 
@@ -185,9 +198,9 @@ Chín võ công của bản thử (tên tạm, cần tra trùng trước khi dù
 
 | Phái | Nội công | Ngoại công | Khinh công |
 | --- | --- | --- | --- |
-| Thiếu Lâm | Tĩnh Tâm Công: nhận ít hơn 8% sát thương | Mộc Côn Pháp: thêm 8% sát thương lên nhánh Khinh Công | Thạch Giai Bộ: về nhà nhanh hơn 15% |
-| Hoa Sơn | Hàn Tùng Quyết: tích nộ nhanh hơn 10% | Liên Phong Kiếm: tuyệt kỹ đầu tiên mạnh hơn 20% | Vân Đài Bộ: hành quân nhanh hơn 10% |
-| Minh Giáo | Huyết Diễm Công: thắng trận hồi 5% quân bị thương | Đoạt Mệnh Trảo: thêm 8% sát thương lên quân đang thu thập | Dạ Hành Bộ: đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây |
+| Thiếu Lâm | Tĩnh Tâm Công: nhận ít hơn 6% sát thương | Mộc Côn Pháp: thêm 8% sát thương lên nhánh Khinh Công | Thạch Giai Bộ: về nhà nhanh hơn 15% |
+| Hoa Sơn | Hàn Tùng Quyết: tích nộ nhanh hơn 20% | Liên Phong Kiếm: tuyệt kỹ đầu tiên mạnh hơn 50% | Vân Đài Bộ: hành quân nhanh hơn 10% |
+| Minh Giáo | Huyết Diễm Công: thắng trận hồi 15% quân bị thương | Đoạt Mệnh Trảo: thêm 8% sát thương lên quân đang thu thập | Dạ Hành Bộ: đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây |
 
 ### 4.7 Cướp đoạt, ác danh và bảo vệ người yếu
 
@@ -468,7 +481,7 @@ Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình 
 | **M4. Bang hội** | Bang, chat, tiếp viện, tập kết | Hai bang đánh nhau một buổi không có lỗi chặn |
 | **M5. Thử 20 người** | Hướng dẫn mở đầu, đo lường, sửa lỗi, khảo sát | 20 người ngoài nhóm chơi 3 ngày và phần lớn muốn chơi tiếp |
 
-**Phụ thuộc:** mô phỏng cân bằng ba nhánh (bước 1 của lộ trình thiết kế) đang để sau. Nó cần xong trước khi chốt số liệu giao tranh ở M3. Tiêu chí "không nhánh nào thắng quá 55%" nên hiểu là tính trung bình trên nhiều đối thủ ngang sức với đủ kiểu phối quân, vì trong cặp khắc trực tiếp bên khắc luôn thắng.
+**Cân bằng:** mô phỏng ba nhánh (bước 1 của lộ trình thiết kế) đã chạy, kết quả ở mục 4.5. Tiêu chí "không nhánh nào thắng quá 55%" tính gộp trên nhiều đối thủ ngang sức với đủ kiểu phối quân, vì trong cặp khắc trực tiếp bên khắc luôn thắng.
 
 ## 14. Rủi ro kỹ thuật
 

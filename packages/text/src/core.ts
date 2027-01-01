@@ -63,14 +63,14 @@ export const heroes: Record<HeroId, { name: string; role: string; skill: string;
     name: "Viên Dung Đại Sư",
     role: "Thủ thành",
     skill: "Vạn Cân Trụ",
-    effect: "Đầy nộ: nhận ít hơn 25% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 10% khi ở ngoài.",
+    effect: "Đầy nộ: nhận ít hơn 40% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 15% khi ở ngoài.",
     about: "Vị sư già ngồi trước cổng chùa bốn mươi năm. Chưa ai bước qua được khi ông chưa gật đầu.",
   },
   giac_hai: {
     name: "Giác Hải",
     role: "Chủ lực",
     skill: "Côn Quét Ngàn Quân",
-    effect: "Đầy nộ: đánh mọi đạo đang giao chiến với mình trong 3 ô, mạnh bằng 4 giây đánh thường.",
+    effect: "Đầy nộ: đánh mọi đạo đang giao chiến với mình trong 3 ô, mạnh bằng 3 giây đánh thường.",
     about: "Tính nóng, côn nặng. Hay bị phạt quét sân, nên cây côn nào của ông cũng mòn một đầu.",
   },
   nhat_dau: {
@@ -84,14 +84,14 @@ export const heroes: Record<HeroId, { name: string; role: string; skill: string;
     name: "Cố Kiếm Nô",
     role: "Chủ lực",
     skill: "Bách Kiếm Tề Minh",
-    effect: "Đầy nộ: đánh tối đa 3 đạo địch trước mặt, mạnh bằng 5 giây đánh thường.",
+    effect: "Đầy nộ: đánh tối đa 3 đạo địch trước mặt, mạnh bằng 4 giây đánh thường.",
     about: "Giữ kiếm cho sư huynh ba mươi năm. Đến khi rút ra, cả trăm thanh kiếm cùng ngân.",
   },
   tham_tieu_lau: {
     name: "Thẩm Tiểu Lâu",
     role: "Tập kích",
     skill: "Truy Phong Kiếm",
-    effect: "Luôn có hiệu lực: 10 giây đầu trận mạnh hơn 30% nếu đánh từ phía sau.",
+    effect: "Luôn có hiệu lực: 20 giây đầu trận mạnh hơn 50% nếu đánh từ phía sau.",
     about: "Con trai chưởng môn, ghét nhất là bị gọi như vậy. Luôn đến trước khi người ta kịp quay lại.",
   },
   lao_thiet: {
@@ -105,7 +105,7 @@ export const heroes: Record<HeroId, { name: string; role: string; skill: string;
     name: "Dạ Vô Nguyệt",
     role: "Chủ lực",
     skill: "Trăng Máu Giữa Trời",
-    effect: "Đầy nộ: trong 10 giây, hồi quân bị thương bằng 20% sát thương gây ra.",
+    effect: "Đầy nộ: trong 10 giây, hồi quân bị thương bằng 60% sát thương gây ra.",
     about: "Giáo chủ trẻ nhất của Minh Giáo. Đêm nào không trăng, ở đó có người.",
   },
   do_tam_dao: {
@@ -128,13 +128,13 @@ export const slotNames: Record<SlotId, string> = { internal: "Nội công", exte
 
 /** Tên tạm, cần tra trùng trước khi dùng chính thức. */
 export const techniques: Record<TechniqueId, { name: string; effect: string }> = {
-  tinh_tam_cong: { name: "Tĩnh Tâm Công", effect: "Nhận ít hơn 8% sát thương." },
+  tinh_tam_cong: { name: "Tĩnh Tâm Công", effect: "Nhận ít hơn 6% sát thương." },
   moc_con_phap: { name: "Mộc Côn Pháp", effect: "Thêm 8% sát thương lên nhánh Khinh Công." },
   thach_giai_bo: { name: "Thạch Giai Bộ", effect: "Về nhà nhanh hơn 15%." },
-  han_tung_quyet: { name: "Hàn Tùng Quyết", effect: "Tích nộ nhanh hơn 10%." },
-  lien_phong_kiem: { name: "Liên Phong Kiếm", effect: "Tuyệt kỹ đầu tiên trong trận mạnh hơn 20%." },
+  han_tung_quyet: { name: "Hàn Tùng Quyết", effect: "Tích nộ nhanh hơn 20%." },
+  lien_phong_kiem: { name: "Liên Phong Kiếm", effect: "Tuyệt kỹ đầu tiên trong trận mạnh hơn 50%." },
   van_dai_bo: { name: "Vân Đài Bộ", effect: "Hành quân nhanh hơn 10%." },
-  huyet_diem_cong: { name: "Huyết Diễm Công", effect: "Thắng trận thì 5% quân bị thương trở lại đội ngũ." },
+  huyet_diem_cong: { name: "Huyết Diễm Công", effect: "Thắng trận thì 15% quân bị thương trở lại đội ngũ." },
   doat_menh_trao: { name: "Đoạt Mệnh Trảo", effect: "Thêm 8% sát thương lên quân đang thu thập." },
   da_hanh_bo: { name: "Dạ Hành Bộ", effect: "Đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây." },
 };

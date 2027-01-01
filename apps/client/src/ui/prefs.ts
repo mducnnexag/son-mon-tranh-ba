@@ -1,0 +1,43 @@
+/** Những gì nhớ lại trên máy này giữa các lần mở trang. Trình duyệt chặn lưu thì bỏ qua, game vẫn chạy. */
+import { effect, signal } from "@preact/signals";
+import type { HeroId, Troops } from "@smtb/config";
+import { settings } from "../state/ui.ts";
+
+function read<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(`smtb:${key}`) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+}
+function write(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(`smtb:${key}`);
+    else localStorage.setItem(`smtb:${key}`, JSON.stringify(value));
+  } catch {
+    // Chế độ ẩn danh hoặc hết chỗ.
+  }
+}
+
+settings.value = { ...settings.value, ...read<Partial<typeof settings.value>>("settings") };
+effect(() => write("settings", settings.value));
+
+export type Formation = { heroes: HeroId[]; troops: Troops };
+export const savedFormation = (mode: string): Formation | null => read(`army:${mode}`);
+export const saveFormation = (mode: string, formation: Formation): void => write(`army:${mode}`, formation);
+
+/**
+ * Mã khôi phục máy chủ chỉ đưa một lần. Giữ trên máy tới khi người chơi xác nhận đã cất, rồi xóa hẳn.
+ * `saved` để bảng Cài đặt nhắc ai chưa cất.
+ */
+export const recovery = signal<{ code: string | null; saved: boolean }>(read("recovery") ?? { code: null, saved: true });
+export function keepRecoveryCode(code: string): void {
+  recovery.value = { code, saved: false };
+  write("recovery", recovery.value);
+}
+export function confirmRecoverySaved(): void {
+  recovery.value = { code: null, saved: true };
+  write("recovery", null);
+}
+/** Mở lại hộp thoại mã khôi phục. */
+export const showRecovery = signal(false);

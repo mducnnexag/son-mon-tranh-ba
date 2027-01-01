@@ -19,10 +19,23 @@ export type ActivityState = {
   dungeon: {
     runs: number;
     best: number;
-    run: { floor: number; heroes: HeroId[]; troops: Troops; initial: number; boons: string[]; offers: string[] | null } | null;
+    /** `start`, `size` và `mainHall` chốt lúc vào hang, để hồi quân đúng đội hình và đối thủ không đổi giữa chừng. */
+    run: {
+      floor: number;
+      heroes: HeroId[];
+      troops: Troops;
+      initial: number;
+      boons: string[];
+      offers: string[] | null;
+      start: Troops;
+      size: number;
+      mainHall: number;
+    } | null;
   };
   escort: { left: number };
   contest: { day: number; score: number };
+  /** Lần gần nhất người chơi làm gì đó, để ma đầu có sức hợp với số người đang chơi. */
+  activeAt: number;
 };
 
 export type WorldActivityState = {
@@ -34,4 +47,6 @@ export type WorldActivityState = {
   /** Thứ hạng lôi đài: vị trí trong mảng là hạng, bắt đầu từ 0. */
   arena: string[];
   contest: { day: number; board: ContestBoard; endsAt: number };
+  /** Trận Thủ Sơn đang diễn ra của từng bang, phần không có trong `Guild.defense`. */
+  defenses: Record<string, { size: number; repelled: number; endsAt: number }>;
 };

@@ -8,6 +8,7 @@ COPY apps/server/package.json apps/server/
 COPY packages/config/package.json packages/config/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/sim/package.json packages/sim/
+COPY packages/text/package.json packages/text/
 
 FROM manifests AS build-client
 RUN npm ci --no-audit --no-fund -w @smtb/client --include-workspace-root=false

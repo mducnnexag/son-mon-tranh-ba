@@ -1,0 +1,46 @@
+import { expect, test } from "vitest";
+import { Ground, type Terrain } from "@smtb/sim/shared";
+import { gatherPlan, marchSeconds, nodeCapacity, routeTo, scoutSeconds } from "../src/ui/logic/march.ts";
+
+function land(size: number, kindAt: (x: number, y: number) => number): Terrain {
+  const ground = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) ground[y * size + x] = kindAt(x, y);
+  return { size, ground, heights: new Float32Array((size + 1) ** 2) } as Terrain;
+}
+const plain = land(40, () => Ground.plain);
+
+test("đồng bằng: 25 ô mất khoảng 1 phút 40 giây", () => {
+  const route = routeTo(plain, { x: 5, y: 5 }, { x: 30, y: 5 })!;
+  expect(marchSeconds(route)).toBeCloseTo(100);
+});
+
+test("đạo toàn Khinh Công nhanh hơn 15%, Vân Đài Bộ cộng thêm 10%", () => {
+  const route = routeTo(plain, { x: 5, y: 5 }, { x: 30, y: 5 })!;
+  expect(marchSeconds(route, { swift1: 100 })).toBeCloseTo(100 / 1.15);
+  expect(marchSeconds(route, { swift1: 100 }, { marchSpeed: 0.1 })).toBeCloseTo(100 / 1.25);
+});
+
+test("đi trong rừng chậm hơn 20%", () => {
+  const forest = land(40, () => Ground.forest);
+  const route = routeTo(forest, { x: 5, y: 5 }, { x: 30, y: 5 })!;
+  expect(marchSeconds(route)).toBeCloseTo(125);
+});
+
+test("núi chắn thì đi vòng, chắn kín thì không có đường", () => {
+  const wall = land(40, (x, y) => (x === 18 && y < 30 ? Ground.mountain : Ground.plain));
+  expect(routeTo(wall, { x: 5, y: 5 }, { x: 30, y: 5 })!.length).toBeGreaterThan(50);
+  const closed = land(40, (x) => (x === 18 ? Ground.water : Ground.plain));
+  expect(routeTo(closed, { x: 5, y: 5 }, { x: 30, y: 5 })).toBeNull();
+});
+
+test("chim câu bay thẳng 1,5 ô mỗi giây", () => {
+  expect(scoutSeconds({ x: 0, y: 0 }, { x: 30, y: 40 })).toBeCloseTo(50 / 1.5);
+});
+
+test("thu thập dừng khi đầy tải hoặc mỏ cạn, Lão Thiết đào huyền thiết nhanh hơn", () => {
+  expect(gatherPlan(50_000, 6_000, "food")).toEqual({ amount: 6_000, seconds: 1_800 });
+  expect(gatherPlan(3_000, 6_000, "food").amount).toBe(3_000);
+  expect(gatherPlan(50_000, 6_000, "iron", { gatherIron: 0.25 }).seconds).toBeCloseTo(1_440);
+  expect(gatherPlan(50_000, 6_000, "wood", { gatherIron: 0.25 }).seconds).toBe(1_800);
+  expect(nodeCapacity("silver", 2)).toBeCloseTo(8_400);
+});

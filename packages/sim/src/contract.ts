@@ -118,6 +118,8 @@ export type Army = {
   tag?: string;
   /** Giao chiến: nộ, lúc bắt đầu, đã tung tuyệt kỹ mấy lần, hiệu ứng đang có. */
   fight?: FightState;
+  /** Trước mốc này người bị nhắm tới chưa được báo (Dạ Hành Bộ). */
+  warnAt?: number;
 };
 
 export type FightState = {
@@ -129,6 +131,14 @@ export type FightState = {
   backstab: boolean;
   buffs: { kind: "guard" | "lifesteal"; value: number; until: number }[];
   log: BattleLog;
+  /** Ba phần dưới do lõi ghi lúc vào trận. Đạo đang đánh mục tiêu của chính nó, không chỉ chống đỡ. */
+  attacking?: boolean;
+  /** Trận này được hưởng luật tạm của Hoa Sơn. */
+  morale?: boolean;
+  /** Lực chiến người thủ ÷ người công, khi đánh sơn môn. */
+  ratio?: number;
+  /** Quân số, số bị thương và tử vong đã có từ trước, để báo cáo chỉ tính riêng trận này. */
+  entered?: { troops: Troops; wounded: number; dead: number };
 };
 
 /** Vật trên bản đồ do lõi quản lý. Ma đầu do `activities/` tạo qua `spawnBoss`. */

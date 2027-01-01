@@ -18,8 +18,8 @@ test.each([
   expect(parseClientMessage(raw)).toBeNull();
 });
 
-test("không bao giờ ném lỗi với dữ liệu bất kỳ", () => {
-  fc.assert(
+test("không bao giờ ném lỗi với dữ liệu bất kỳ", async () => {
+  await fc.assert(
     fc.property(fc.oneof(fc.string(), fc.json()), (raw) => {
       parseClientMessage(raw);
     }),

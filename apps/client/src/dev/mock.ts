@@ -1,19 +1,30 @@
 /**
  * Máy chủ giả để làm giao diện và cảnh 3D khi chưa có máy chủ thật: `npm run dev:mock` rồi mở `?mock`.
  * Chỉ dựng dữ liệu trông hợp lý, KHÔNG phải luật chơi. Lệnh nào chưa giả lập thì trả lời "ok" sau 150 ms.
+ *
+ * `?mock=guest`: chưa có nhân vật. `?mock=new`: vừa tạo, chưa có gì. `?mock=late`: cuối mùa, số lớn, tên dài, đủ mọi trạng thái.
  */
 import {
+  BUILDINGS,
   buildSeconds,
   daily,
+  economy,
+  ENCOUNTERS,
+  healSeconds,
   HEROES,
   heroes,
   productionPerHour,
   RESOURCES,
   SECT_HEROES,
   SECTS,
-  STANCES,
+  TECHNIQUES,
+  techniques,
+  trainSeconds,
+  TROOPS,
   type BuildingId,
+  type HeroId,
   type SectId,
+  type Troops,
 } from "@smtb/config";
 import type {
   ArmyMode,
@@ -21,17 +32,20 @@ import type {
   CommandArgs,
   CommandName,
   CommandResults,
-  FightResult,
   GuildView,
   MapObject,
+  OwnArmy,
   PlayerView,
   ReportView,
   SideReport,
   StrongholdView,
+  Target,
 } from "@smtb/protocol";
-import { generateTerrain, Ground, pathLength } from "@smtb/sim/shared";
+import { countTroops, generateTerrain, Ground, pathLength, positionAt } from "@smtb/sim/shared";
 import { CommandError, useLink, type Link } from "../net/link.ts";
+import { SessionError } from "../net/session.ts";
 import { apply, armies, me, phase, status, units, worldNow } from "../state/game.ts";
+import { activityCommand, advance, moreReports, pollReach, seedGuild, seedPlayer } from "./mock-activities.ts";
 
 const SIZE = 128;
 const SEED = 20270101;
@@ -83,11 +97,118 @@ const log = {
   ],
 };
 
-function fakeFight(): FightResult {
-  return { won: true, stars: 2, me: side("Bạn", "thieu_lam", 900, 540), foe: side("Sơn tặc", null, 700, 0), log, reward: { res: { silver: 300 }, items: { xp_small: 2 } } };
+/** Vừa tạo nhân vật: đúng những gì máy chủ cho lúc đầu. */
+function freshPlayer(sect: SectId): Partial<PlayerView> {
+  const first = SECT_HEROES[sect][0];
+  const external = TECHNIQUES.find((id) => techniques[id].sect === sect && techniques[id].slot === "external")!;
+  const each = productionPerHour(1);
+  const perHour = { food: each, wood: each, iron: each, silver: 0 };
+  return {
+    power: 2_800,
+    res: { ...economy.start },
+    perHour,
+    storage: { food: each * 24, wood: each * 24, iron: each * 24, silver: 0 },
+    protected: { food: each * 4, wood: each * 4, iron: each * 4, silver: 400 },
+    buildings: Object.fromEntries(BUILDINGS.map((b) => [b, 1])) as Record<BuildingId, number>,
+    builds: [],
+    training: null,
+    healing: null,
+    troops: { ...economy.startTroops },
+    wounded: {},
+    heroes: [{ id: first, level: 1, xp: 0, slots: { external }, armyId: null }],
+    garrisonHero: first,
+    armySize: 200,
+    maxArmies: 1,
+    items: {},
+    fragments: {},
+    learned: [external],
+    tracking: null,
+    learnCost: 1_455,
+    infamy: 0,
+    shieldUntil: START + 8 * HOUR,
+    guildId: null,
+    incoming: [],
+  };
 }
 
-export function startMock(): void {
+/** Cuối mùa: số lớn, hàng chờ kín, ác danh cao, đủ các trạng thái cùng lúc. */
+function latePlayer(base: PlayerView): Partial<PlayerView> {
+  const each = productionPerHour(10);
+  const now = START;
+  return {
+    power: 1_284_500,
+    res: { food: 1_284_000, wood: 986_400, iron: 412_700, silver: 128_950 },
+    perHour: { food: each, wood: each, iron: each, silver: 0 },
+    storage: { food: each * 24, wood: each * 24, iron: each * 24, silver: 0 },
+    protected: { food: each * 4, wood: each * 4, iron: each * 4, silver: 4_000 },
+    buildings: { main_hall: 9, farm: 9, lumber: 9, mine: 8, training: 9, clinic: 8, library: 9, wall: 9 },
+    builds: [
+      { id: "q1", building: "main_hall", level: 10, start: now - 2 * HOUR, end: now + 4.4 * HOUR, helps: 10 },
+      { id: "q2", building: "clinic", level: 9, start: now - HOUR, end: now + 45_000, helps: 4 },
+    ],
+    training: { troop: "ranged2", count: 2_000, start: now - HOUR, end: now + 3.5 * HOUR },
+    healing: { troops: { guard2: 812, swift1: 64 }, start: now - 600_000, end: now + 1_500_000 },
+    troops: { guard1: 5_210, swift1: 3_900, ranged1: 4_450, guard2: 2_840, swift2: 1_990, ranged2: 2_310 },
+    wounded: { guard1: 1_204, swift2: 380 },
+    heroes: [
+      { id: "nhat_dau", level: 14, xp: 1_200, slots: { lightness: "thach_giai_bo", external: "moc_con_phap" }, armyId: "a1" },
+      { id: "giac_hai", level: 20, xp: 0, slots: { external: "lien_phong_kiem", internal: "huyet_diem_cong", lightness: "van_dai_bo" }, armyId: "a0" },
+      { id: "vien_dung", level: 17, xp: 4_300, slots: { internal: "tinh_tam_cong" }, armyId: null },
+    ],
+    garrisonHero: "vien_dung",
+    armySize: 1_800,
+    maxArmies: 3,
+    items: { speed_5m: 128, speed_1h: 41, xp_small: 999, xp_big: 36, res_pack: 12, shield_8h: 3, relocate: 1, fragment_any: 7 },
+    fragments: { da_hanh_bo: 2, doat_menh_trao: 5, han_tung_quyet: 1 },
+    learned: ["moc_con_phap", "thach_giai_bo", "tinh_tam_cong", "lien_phong_kiem", "van_dai_bo", "huyet_diem_cong"],
+    tracking: "da_hanh_bo",
+    learnCost: 8_310,
+    infamy: 72,
+    shieldUntil: now + 3 * HOUR,
+    moraleUntil: now + 540_000,
+    relocations: 0,
+    incoming: [
+      ...base.incoming,
+      { army: "a6", fromName: "Cửu Thiên Tuyệt Kiếm", fromSect: "hoa_son", arriveAt: now + 210_000, target: { kind: "army", id: "a1" }, rally: false },
+      { army: "a7", fromName: "Hắc Kỳ Chúng", fromSect: "minh_giao", arriveAt: now + 330_000, target: { kind: "stronghold" }, rally: true },
+    ],
+  };
+}
+
+export type MockStage = "mid" | "new" | "late";
+
+const param = () => new URLSearchParams(location.search).get("mock");
+let chosen: { name: string; sect: SectId } | null = null;
+/** Đăng nhập giả. Danh hiệu "Trùng Tên", mã mời "SAI" và mã khôi phục bắt đầu bằng "SAI" thì bị từ chối, để xem câu báo lỗi. */
+export const mockAccount = {
+  async getSession() {
+    return { player: param() === "guest" ? null : { id: ME, name: "Tĩnh Viễn Môn", sect: "thieu_lam" as const }, inviteRequired: true };
+  },
+  async register(input: { invite: string; name: string; sect: SectId }) {
+    await new Promise((done) => setTimeout(done, 500));
+    if (input.invite.toUpperCase() === "SAI") throw new SessionError("bad_invite");
+    if (input.name === "Trùng Tên") throw new SessionError("name_taken");
+    chosen = { name: input.name, sect: input.sect };
+    return { player: { id: ME, ...chosen }, recoveryCode: "TUNG-HAC-7Q2M-9XKD-VT4R", inviteRequired: true };
+  },
+  async recover(code: string) {
+    await new Promise((done) => setTimeout(done, 500));
+    if (code.toUpperCase().startsWith("SAI")) throw new SessionError("bad_code");
+    return { player: { id: ME, name: "Tĩnh Viễn Môn", sect: "thieu_lam" as const }, inviteRequired: true };
+  },
+  async logout() {
+    return { player: null, inviteRequired: true };
+  },
+  enter() {
+    const stage = param();
+    if (me.value) {
+      status.value = "online";
+      phase.value = "playing";
+    } else startMock(chosen ? { stage: "new", ...chosen } : { stage: stage === "new" || stage === "late" ? stage : "mid" });
+  },
+};
+
+export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh Lão Trượng" : "Tĩnh Viễn Môn", sect = "thieu_lam" }: { stage?: MockStage; name?: string; sect?: SectId } = {}): void {
   const home = cell({ x: 64, y: 64 }, 8);
   const strongholds: StrongholdView[] = [];
   const place = (id: string, name: string, sect: SectId, at: { x: number; y: number }, npc: boolean) =>
@@ -104,7 +225,7 @@ export function startMock(): void {
       underAttack: false,
       npc,
     });
-  place(ME, "Tĩnh Viễn Môn", "thieu_lam", home, false);
+  place(ME, name, sect, home, false);
   for (let i = 0; i < 40; i++) {
     const at = i < 5 ? cell(home, 18) : cell();
     if (strongholds.some((s) => Math.hypot(s.x - at.x, s.y - at.y) < 7)) continue;
@@ -123,8 +244,8 @@ export function startMock(): void {
   const scale = (k: number) => ({ food: perHour.food * k, wood: perHour.wood * k, iron: perHour.iron * k, silver: 2_000 });
   const player: PlayerView = {
     id: ME,
-    name: "Tĩnh Viễn Môn",
-    sect: "thieu_lam",
+    name,
+    sect,
     ...home,
     power: 9_420,
     res: { food: 8_200, wood: 6_450, iron: 3_120, silver: 2_780 },
@@ -172,6 +293,11 @@ export function startMock(): void {
     blocked: [],
   };
 
+  if (stage === "new") Object.assign(player, freshPlayer(sect));
+  if (stage === "late") Object.assign(player, latePlayer(player));
+  seedPlayer(player, stage, START);
+  Object.assign(strongholds[0]!, { level: player.buildings.main_hall, power: player.power, guild: player.guildId && "TLM", shieldUntil: player.shieldUntil, wanted: player.infamy >= 50 });
+
   const guild: GuildView = {
     id: "g1",
     name: "Thanh Long Minh",
@@ -186,6 +312,8 @@ export function startMock(): void {
     defense: null,
     defenseReadyAt: START - HOUR,
   };
+
+  seedGuild(guild, strongholds, stage, START);
 
   const reports: ReportView[] = [
     {
@@ -206,6 +334,7 @@ export function startMock(): void {
     },
     { id: "r2", at: START - 1_500_000, read: true, kind: "gather", resource: "wood", amount: 9_800, x: home.x + 5, y: home.y - 3 },
     { id: "r3", at: START - 2_000_000, read: true, kind: "scouted", byName: "Hắc Mộc Nhai" },
+    ...moreReports(player, strongholds, START),
   ];
 
   const startedAt = performance.now();
@@ -217,10 +346,10 @@ export function startMock(): void {
       clock: { worldMs: START, running: true },
       me: player,
       strongholds,
-      guilds: [guild, { id: "g2", name: "Hắc Kỳ Chúng", tag: "HKC", members: 12, power: 88_000, leader: "Hắc Mộc Nhai" }],
-      guild,
+      guilds: [...(player.guildId ? [guild] : []), { id: "g2", name: "Hắc Kỳ Chúng", tag: "HKC", members: 12, power: 88_000, leader: "Hắc Mộc Nhai" }],
+      guild: player.guildId ? guild : null,
       activity: { boss: { id: "boss1", ...bossAt, level: 5, endsAt: START + 0.5 * HOUR }, nextBossAt: START + 8 * HOUR, contest: { board: "gather", endsAt: START + 9 * HOUR } },
-      reports,
+      reports: stage === "new" ? [] : reports,
       chat: [
         { id: "m1", at: START - 90_000, channel: "world", from: "p3", name: NAMES[1]!, sect: "minh_giao", guild: "HKC", text: "Ai thấy Ma Đầu chưa?" },
         { id: "m2", at: START - 40_000, channel: "world", from: "p4", name: NAMES[2]!, sect: "thieu_lam", guild: "TLM", text: "Ở phía nam, gần trạm tiêu cục." },
@@ -230,7 +359,12 @@ export function startMock(): void {
   apply({ t: "see", d: { objects } });
 
   let next = 0;
-  const launch = (own: boolean, mode: ArmyMode = pick(["attack", "gather", "reinforce", "escort", "scout"]), to?: { x: number; y: number }) => {
+  const launch = (
+    own: boolean,
+    mode: ArmyMode = pick(["attack", "gather", "reinforce", "escort", "scout"]),
+    to?: { x: number; y: number },
+    force?: { heroes: HeroId[]; troops: Troops; target: Target },
+  ) => {
     const from = own ? strongholds[0]! : pick(strongholds);
     const target = to ?? cell(from, 22);
     const mid = cell({ x: Math.round((from.x + target.x) / 2), y: Math.round((from.y + target.y) / 2) }, 3);
@@ -243,19 +377,19 @@ export function startMock(): void {
       ownerName: from.name,
       sect: from.sect,
       guild: from.guild,
-      hero: mode === "scout" ? null : pick(HEROES.filter((h) => heroes[h].sect === from.sect)),
+      hero: mode === "scout" ? null : own ? (force?.heroes[0] ?? player.heroes.find((h) => h.armyId === id)?.id ?? player.heroes[0]!.id) : pick(HEROES.filter((h) => heroes[h].sect === from.sect)),
       mode,
       state: "march",
       path,
-      start: serverNow() - (own ? 10_000 : rnd() * 60_000),
+      start: serverNow() - (own ? 0 : rnd() * 60_000),
       speed,
       size: int(1, 5),
       ...(own && {
         own: {
-          heroes: ["giac_hai"],
-          troops: { guard1: 300, swift1: 200 },
-          initial: 500,
-          target: { kind: "cell", ...target },
+          heroes: force?.heroes ?? [player.heroes.find((h) => h.armyId === id)?.id ?? player.heroes[0]!.id],
+          troops: force?.troops ?? { guard1: 300, swift1: 200 },
+          initial: countTroops(force?.troops ?? { guard1: 300, swift1: 200 }),
+          target: force?.target ?? { kind: "cell", ...target },
           cargo: { food: 0, wood: 0, iron: 0, silver: 0 },
           gatherEndsAt: null,
           arriveAt: serverNow() + (pathLength(path) / speed) * 1000,
@@ -263,8 +397,9 @@ export function startMock(): void {
       }),
     };
     apply({ t: "see", d: { armies: [army] } });
+    return id;
   };
-  launch(true);
+  for (let i = 0; i < { new: 0, mid: 1, late: 3 }[stage]; i++) launch(true, (["attack", "gather", "escort"] as const)[i]);
   for (let i = 0; i < 45; i++) launch(false);
   for (const army of [...armies.values()].slice(8, 16)) {
     const at = army.path.at(-1)!;
@@ -274,8 +409,15 @@ export function startMock(): void {
 
   setInterval(() => {
     const done = [...armies.values()].filter((a) => a.state === "march" && serverNow() - a.start > (pathLength(a.path) / a.speed) * 1000).map((a) => a.id);
-    if (done.length) apply({ t: "see", d: { gone: done } });
-    for (const id of done) launch(id === "a0");
+    for (const id of done) {
+      const army = armies.get(id)!;
+      if (army.own) arrive(army);
+      else {
+        apply({ t: "see", d: { gone: [id] } });
+        launch(false);
+      }
+    }
+    for (const army of armies.values()) if (army.own && army.state !== "march") comeBack(army);
     const fighting = [...armies.values()].filter((a) => a.state === "fight");
     apply({
       t: "fight",
@@ -292,6 +434,67 @@ export function startMock(): void {
     }
   }, 1_000);
 
+  const placeOf = (target: Target): { x: number; y: number } | undefined => {
+    if (target.kind === "cell") return target;
+    if (target.kind === "stronghold") return strongholds.find((s) => s.id === target.id);
+    if (target.kind === "army") {
+      const army = armies.get(target.id);
+      return army && positionAt(army, worldNow());
+    }
+    return objects.find((o) => o.id === target.id);
+  };
+  const ownArmy = (army: ArmyView, change: Partial<ArmyView>, own: Partial<OwnArmy>) =>
+    apply({ t: "see", d: { armies: [{ ...army, ...change, own: { ...army.own!, ...own } }] } });
+  /** Tới nơi: thu thập thì ở lại một lúc, đánh thì giao chiến ít giây, còn lại thì về. */
+  function arrive(army: ArmyView): void {
+    const at = army.path.at(-1)!;
+    const now = worldNow();
+    const stay = army.mode === "gather" ? 180_000 : army.mode === "attack" ? 15_000 : army.mode === "reinforce" ? 600_000 : 0;
+    const state = army.mode === "gather" ? "gather" : army.mode === "attack" ? "fight" : "station";
+    ownArmy(army, { state, path: [at], start: now }, { gatherEndsAt: now + stay, arriveAt: null });
+  }
+  function goHome(army: ArmyView): void {
+    const now = worldNow();
+    const at = positionAt(army, now);
+    const path: [number, number][] = [[at.x, at.y], [home.x, home.y]];
+    ownArmy(army, { state: "return", path, start: now }, { target: null, gatherEndsAt: null, arriveAt: now + (pathLength(path) / army.speed) * 1000 });
+  }
+  function comeBack(army: ArmyView): void {
+    const now = worldNow();
+    if (army.state !== "return") {
+      if (army.own!.gatherEndsAt && army.own!.gatherEndsAt <= now) goHome(army);
+      return;
+    }
+    if (!positionAt(army, now).arrived) return;
+    if (army.mode === "gather") advance("gather", 2_000);
+    if (army.mode === "attack") {
+      advance("bandit");
+      if (stage === "new" && me.value!.encounters.length === 0) apply({ t: "me", d: { encounters: [{ uid: `e${now}`, id: ENCOUNTERS[0]!.id, expiresAt: now + 4 * HOUR }] } });
+    }
+    apply({ t: "see", d: { gone: [army.id] } });
+    apply({ t: "me", d: { heroes: me.value!.heroes.map((h) => (h.armyId === army.id ? { ...h, armyId: null } : h)) } });
+    apply({ t: "notice", d: { code: "army_returned" } });
+  }
+
+  const finishBuild = (id: string) => {
+    const current = me.value!;
+    const done = current.builds.find((b) => b.id === id);
+    if (!done) return;
+    apply({ t: "me", d: { builds: current.builds.filter((b) => b !== done), buildings: { ...current.buildings, [done.building]: done.level } } });
+    apply({ t: "notice", d: { code: "build_done", params: { building: done.building, level: done.level } } });
+    apply({ t: "effects", d: { list: [{ kind: "build_done", stronghold: ME, building: done.building }] } });
+  };
+  setInterval(() => {
+    pollReach();
+    const { builds, training, healing, troops } = me.value!;
+    for (const b of builds) if (b.end <= worldNow()) finishBuild(b.id);
+    if (training && training.end <= worldNow()) {
+      apply({ t: "me", d: { training: null, troops: { ...troops, [training.troop]: (troops[training.troop] ?? 0) + training.count } } });
+      advance("train", training.count);
+    }
+    if (healing && healing.end <= worldNow()) apply({ t: "me", d: { healing: null } });
+  }, 1_000);
+
   const link: Link = {
     setView() {},
     async send<K extends CommandName>(name: K, args: CommandArgs[K]): Promise<CommandResults[K]> {
@@ -299,6 +502,8 @@ export function startMock(): void {
       console.info("[mock]", name, args);
       const reply = (value: unknown) => value as CommandResults[K];
       const current = me.value!;
+      const handled = activityCommand(name, args);
+      if (handled) return reply(handled.value);
       switch (name) {
         case "build.start": {
           const { building } = args as CommandArgs["build.start"];
@@ -309,33 +514,124 @@ export function startMock(): void {
           return reply(null);
         }
         case "build.cancel":
-        case "build.finish":
           apply({ t: "me", d: { builds: current.builds.filter((b) => b.id !== (args as { queue: string }).queue) } });
           return reply(null);
-        case "army.send": {
-          const { target } = args as CommandArgs["army.send"];
-          const at = target.kind === "cell" ? target : objects.find((o) => "id" in target && o.id === target.id) ?? strongholds.find((s) => "id" in target && s.id === target.id);
-          launch(true, (args as CommandArgs["army.send"]).mode, at ? { x: at.x, y: at.y } : undefined);
-          return reply({ army: `a${next - 1}` });
+        case "build.finish":
+          finishBuild((args as CommandArgs["build.finish"]).queue);
+          return reply(null);
+        case "train.start": {
+          const { troop, count } = args as CommandArgs["train.start"];
+          if (current.training) throw new CommandError("queue_full");
+          const now = worldNow();
+          apply({ t: "me", d: { training: { troop, count, start: now, end: now + trainSeconds(troop, count, current.buildings.training) * 1000 } } });
+          return reply(null);
+        }
+        case "train.cancel":
+          apply({ t: "me", d: { training: null } });
+          return reply(null);
+        case "heal.start": {
+          const { troops } = args as CommandArgs["heal.start"];
+          if (current.healing) throw new CommandError("queue_full");
+          const now = worldNow();
+          const wounded = { ...current.wounded };
+          for (const id of TROOPS) if (troops[id]) wounded[id] = (wounded[id] ?? 0) - troops[id];
+          apply({ t: "me", d: { wounded, healing: { troops, start: now, end: now + healSeconds(troops, current.buildings.training) * 1000 } } });
+          return reply(null);
+        }
+        case "garrison.set":
+          apply({ t: "me", d: { garrisonHero: (args as CommandArgs["garrison.set"]).hero } });
+          return reply(null);
+        case "technique.learn": {
+          const { technique } = args as CommandArgs["technique.learn"];
+          if (current.res.silver < current.learnCost) throw new CommandError("not_enough_silver");
+          apply({
+            t: "me",
+            d: {
+              learned: [...current.learned, technique],
+              fragments: { ...current.fragments, [technique]: (current.fragments[technique] ?? 0) - 3 },
+              tracking: current.tracking === technique ? null : current.tracking,
+              res: { ...current.res, silver: current.res.silver - current.learnCost },
+            },
+          });
+          return reply(null);
+        }
+        case "technique.equip": {
+          const { hero, slot, technique } = args as CommandArgs["technique.equip"];
+          const change = (slots: PlayerView["heroes"][number]["slots"]) => {
+            const next = { ...slots };
+            if (technique) next[slot] = technique;
+            else delete next[slot];
+            return next;
+          };
+          apply({ t: "me", d: { heroes: current.heroes.map((h) => (h.id === hero ? { ...h, slots: change(h.slots) } : h)) } });
+          return reply(null);
+        }
+        case "item.use": {
+          const { item, count, on } = args as CommandArgs["item.use"];
+          const left = (current.items[item] ?? 0) - count;
+          if (left < 0) throw new CommandError("not_enough_items");
+          if (item === "fragment_any" && !current.tracking) throw new CommandError("no_tracking");
+          const ms = (item === "speed_5m" ? 300_000 : item === "speed_1h" ? HOUR : 0) * count;
+          const change: Partial<PlayerView> = { items: { ...current.items, [item]: left } };
+          if (on?.kind === "build") change.builds = current.builds.map((b) => (b.id === on.queue ? { ...b, end: b.end - ms } : b));
+          if (on?.kind === "train" && current.training) change.training = { ...current.training, end: current.training.end - ms };
+          if (on?.kind === "heal" && current.healing) change.healing = { ...current.healing, end: current.healing.end - ms };
+          if (on?.kind === "hero") change.heroes = current.heroes.map((h) => (h.id === on.hero ? { ...h, xp: h.xp + 100 * count } : h));
+          if (item === "shield_8h") change.shieldUntil = Math.max(worldNow(), current.shieldUntil) + 8 * HOUR * count;
+          if (item === "relocate") change.relocations = current.relocations + count;
+          if (item === "fragment_any") change.fragments = { ...current.fragments, [current.tracking!]: (current.fragments[current.tracking!] ?? 0) + count };
+          apply({ t: "me", d: change });
+          return reply({ reward: item === "res_pack" ? { res: { food: 3_000, wood: 4_000, iron: 2_200 } } : {} });
+        }
+        case "army.recall": {
+          const army = armies.get((args as CommandArgs["army.recall"]).army);
+          if (!army?.own) throw new CommandError("target_gone");
+          goHome(army);
+          return reply(null);
+        }
+        case "relocate": {
+          const at = args as CommandArgs["relocate"];
+          Object.assign(home, at);
+          apply({ t: "strongholds", d: { set: [{ ...strongholds[0]!, ...at }] } });
+          apply({ t: "me", d: { ...at, relocations: Math.max(0, current.relocations - 1) } });
+          return reply(null);
+        }
+        case "army.send":
+        case "escort.send":
+        case "rally.create": {
+          const { heroes: leaders, troops } = args as { heroes: HeroId[]; troops: Troops };
+          const target: Target = name === "escort.send" ? { kind: "post", id: (args as CommandArgs["escort.send"]).post } : (args as CommandArgs["army.send"]).target;
+          const mode = name === "escort.send" ? "escort" : name === "rally.create" ? "rally" : (args as CommandArgs["army.send"]).mode;
+          const at = placeOf(target);
+          if (!at) throw new CommandError("target_gone");
+          const id = launch(true, mode, at, { heroes: leaders, troops, target });
+          const camp = { ...current.troops };
+          for (const key of TROOPS) if (troops[key]) camp[key] = (camp[key] ?? 0) - troops[key];
+          apply({ t: "me", d: { troops: camp, heroes: current.heroes.map((h) => (leaders.includes(h.id) ? { ...h, armyId: id } : h)) } });
+          return reply({ army: id });
+        }
+        case "army.redirect": {
+          const { army: id, target, mode } = args as CommandArgs["army.redirect"];
+          const army = armies.get(id);
+          const at = placeOf(target);
+          if (!army?.own || !at) throw new CommandError("target_gone");
+          const now = worldNow();
+          const from = positionAt(army, now);
+          const path: [number, number][] = [[from.x, from.y], [at.x, at.y]];
+          ownArmy(army, { state: "march", mode, path, start: now }, { target, gatherEndsAt: null, arriveAt: now + (pathLength(path) / army.speed) * 1000 });
+          return reply(null);
+        }
+        case "scout.send": {
+          const at = placeOf((args as CommandArgs["scout.send"]).target);
+          if (!at) throw new CommandError("target_gone");
+          launch(true, "scout", at);
+          return reply(null);
         }
         case "technique.track":
           apply({ t: "me", d: { tracking: (args as CommandArgs["technique.track"]).technique } });
           return reply(null);
-        case "campaign.fight":
-        case "dungeon.fight":
-          return reply(fakeFight());
         case "arena.opponents":
           return reply({ list: strongholds.slice(1, 5).map((s, i) => ({ id: s.id, name: s.name, sect: s.sect, rank: 20 - i, power: s.power, heroes: SECT_HEROES[s.sect].slice(0, 2).map((id) => ({ id, level: 5 })) })) });
-        case "arena.fight":
-          return reply({
-            won: true,
-            rankBefore: 23,
-            rankAfter: 19,
-            reward: { res: { silver: 200 } },
-            rounds: STANCES.map((myStance, i) => ({ mine: "giac_hai", theirs: "co_kiem_no", myStance, theirStance: STANCES[(i + 1) % 3]!, myScore: 120 + i * 10, theirScore: 118, won: i !== 1 })),
-          });
-        case "ranking.get":
-          return reply({ rows: strongholds.slice(0, 20).map((s, i) => ({ rank: i + 1, id: s.id, name: s.name, sect: s.sect, guild: s.guild, score: 50_000 - i * 1_700 })), me: null });
         case "profile.get": {
           const s = strongholds.find((x) => x.id === (args as CommandArgs["profile.get"]).player)!;
           return reply({ ...s, guildName: "Thanh Long Minh", raids: 12, bandits: 88, heroes: SECT_HEROES[s.sect].map((id) => ({ id, level: 7 })), learned: 3 });
@@ -345,8 +641,6 @@ export function startMock(): void {
           apply({ t: "chat", d: { id: `m${worldNow()}`, at: worldNow(), channel, from: ME, name: current.name, sect: current.sect, guild: "TLM", text } });
           return reply(null);
         }
-        case "encounter.choose":
-          return reply({ outcome: "ok", reward: { res: { silver: 500 } }, lost: 0 });
         default:
           return reply(name.endsWith(".claim") || name === "daily.chest" || name === "item.use" ? { reward: { res: { silver: 500 }, items: { xp_small: 1 } } } : null);
       }

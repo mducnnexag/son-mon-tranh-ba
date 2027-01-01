@@ -1,5 +1,10 @@
 /** Phần trình duyệt cũng dùng: vị trí đạo quân và địa hình. Không kéo theo lõi mô phỏng. */
-export { generateTerrain, heightAt, Ground, type Terrain } from "./terrain.ts";
+export { canPlaceStronghold, generateTerrain, Ground, heightAt, isWalkable, type Terrain } from "./terrain.ts";
+
+/** Phép tính hành quân và quân số, để ước tính trong trình duyệt khớp với máy chủ. */
+export { armyPower, branchShares, carryCapacity, countTroops, takeTroops } from "./troops.ts";
+export { heroModifiers, type EquippedHero } from "./modifiers.ts";
+export { findPath, terrainSpeed, travelSpeed } from "./path.ts";
 
 export type Moving = { path: readonly (readonly [number, number])[]; start: number; speed: number };
 

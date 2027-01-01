@@ -19,6 +19,12 @@
   --dong: #3f7358;
   --dong-dark: #2b5440;
 
+  /* Bản nhạt của bốn màu chính: phần đã đầy của thanh tiến độ, nơi có chữ mực đè lên. */
+  --son-light: #e39a84;
+  --cham-light: #9db4d0;
+  --hoe-light: #f0c868;
+  --dong-light: #93bd9f;
+
   /* Quan hệ trên bản đồ. Luôn đi kèm biểu tượng, không chỉ dựa vào màu. */
   --mine: var(--dong);
   --ally: var(--cham);
@@ -29,6 +35,21 @@
   --wood: #6f8a3c;
   --iron: #54687c;
   --silver: #8b8f98;
+
+  /* Màu nhận diện môn phái: nền và hình vẽ trên huy hiệu. */
+  --thieu_lam: #e0a32e;
+  --thieu_lam-on: #6f2014;
+  --hoa_son: #2f4a6d;
+  --hoa_son-on: #f6edd8;
+  --minh_giao: #2a2320;
+  --minh_giao-on: #e2674c;
+
+  /* Vệt điệp: sọc mịn do chổi lá thông quét lên giấy. Chồng lên nền giấy. */
+  --diep: repeating-linear-gradient(91.5deg, #fffaf066 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(88.7deg, #fffaf04d 0 1px, transparent 2px 9px),
+    repeating-linear-gradient(90.6deg, #a8895014 0 1px, transparent 1px 13px);
+  /* Khung khuyết góc: viền mực, đường chỉ bên trong, chấm son ở bốn góc. Dùng với border-image, mỗi cạnh 18. */
+  --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M10 1h40l9 9v40l-9 9H10l-9-9V10Z' fill='%23f6edd8' stroke='%232a2320' stroke-width='2'/%3E%3Cpath d='M16 6h28v5h5v5h5v28h-5v5h-5v5H16v-5h-5v-5H6V16h5v-5h5Z' fill='none' stroke='%232a2320' stroke-opacity='.4'/%3E%3Cpath d='m10 6 3 3-3 3-3-3Zm40 0 3 3-3 3-3-3Zm0 42 3 3-3 3-3-3Zm-40 0 3 3-3 3-3-3Z' fill='%23b8402a'/%3E%3C/svg%3E");
 
   --font: "Be Vietnam Pro", system-ui, sans-serif;
   --display: "Yeseva One", "Be Vietnam Pro", serif;

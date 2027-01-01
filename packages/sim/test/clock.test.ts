@@ -30,9 +30,9 @@ test("bật hai lần liên tiếp không làm mất thời gian", () => {
   expect(clock.now(1_000)).toBe(1_000);
 });
 
-test("không bao giờ chạy lùi và chỉ cộng thời gian đang chạy", () => {
+test("không bao giờ chạy lùi và chỉ cộng thời gian đang chạy", async () => {
   const step = fc.record({ run: fc.boolean(), ms: fc.integer({ min: 0, max: 10_000 }) });
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(step), (steps) => {
       const clock = new WorldClock(0);
       let real = 0;

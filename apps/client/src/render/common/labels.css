@@ -1,0 +1,238 @@
+/* Nhãn nổi trên cảnh 3D. Nằm giữa canvas và lớp giao diện, không nhận chạm. */
+.w3-labels {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.w3-labels[hidden] {
+  display: none;
+}
+
+.w3-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  white-space: nowrap;
+  font: 600 12px/1 var(--font);
+  color: var(--ink);
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform;
+  transition: opacity 160ms;
+}
+.w3-label.on {
+  opacity: 1;
+  visibility: visible;
+}
+.w3-label > :empty {
+  display: none;
+}
+.w3-label [hidden] {
+  display: none;
+}
+.w3-label b {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--tone, var(--ink));
+  color: var(--paper);
+  font-weight: 600;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hình của ô số đi kèm màu: tròn là của mình, khiên là đồng minh, thoi vát là địch. */
+.w3-label.mine {
+  --tone: var(--mine);
+}
+.w3-label.ally {
+  --tone: var(--ally);
+}
+.w3-label.foe {
+  --tone: var(--foe);
+}
+.w3-label.ally b {
+  border-radius: 3px 3px 9px 9px;
+}
+.w3-label.foe b {
+  border-radius: 0;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+  padding: 0 6px;
+}
+
+.w3-label.place {
+  padding: 2px 8px 2px 2px;
+  gap: 5px;
+  background: color-mix(in srgb, var(--paper) 93%, transparent);
+  border: 1px solid var(--ink);
+  border-radius: 11px;
+}
+.w3-label.place small {
+  order: 2;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tone);
+}
+.w3-label.place.mine {
+  background: var(--mine);
+  color: var(--paper);
+}
+.w3-label.place.mine small {
+  color: var(--paper);
+}
+.w3-label.place.mine b {
+  background: var(--paper);
+  color: var(--dong-dark);
+}
+
+.w3-label.level b {
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  clip-path: none;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+}
+.w3-label.level.danger b {
+  background: var(--son-dark);
+  color: var(--paper);
+}
+.w3-label.level.busy b {
+  background: var(--hoe);
+}
+
+.w3-label.army span {
+  padding: 3px 7px;
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+  color: var(--paper);
+  border-radius: 9px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.w3-label.building {
+  grid-auto-flow: row;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 3px 5px;
+  padding: 3px 9px 3px 3px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+}
+.w3-label.building b {
+  --tone: var(--ink);
+  height: 20px;
+  min-width: 20px;
+  border-radius: 10px;
+}
+.w3-label.building span {
+  font-size: 12.5px;
+}
+.w3-label.building.arrow::after {
+  content: "";
+  position: absolute;
+  right: -9px;
+  top: -9px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--hoe)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 4l6 7h-3.6v5H7.6v-5H4z' fill='%232a2320'/%3E%3C/svg%3E") center / 100% no-repeat;
+  animation: w3-nod 1.6s ease-in-out infinite;
+}
+.w3-label.building i {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 84px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--ink);
+  font-style: normal;
+}
+.w3-label.building u {
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 6px;
+  background: var(--hoe);
+  transform-origin: left;
+}
+.w3-label.building em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 600 10px/1 var(--font);
+  color: var(--paper);
+  text-shadow: 0 0 3px var(--ink), 0 0 3px var(--ink), 0 1px 1px var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.w3-shout {
+  position: absolute;
+  white-space: nowrap;
+  font: 400 24px/1 var(--display);
+  color: #ffe9b8;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  animation: w3-shout 1.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.w3-shout.foe {
+  color: #ffc9b8;
+  -webkit-text-stroke-color: #5c1a10;
+}
+
+.w3-mist {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 46%, #f6edd8 0%, #ece0c4 55%, #d9c9a4 100%);
+  transition: opacity 240ms ease;
+}
+.w3-mist.on {
+  opacity: 1;
+}
+
+@keyframes w3-nod {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes w3-shout {
+  0% {
+    transform: translate(-50%, -20%) scale(0.5);
+    opacity: 0;
+  }
+  14% {
+    transform: translate(-50%, -60%) scale(1.12);
+    opacity: 1;
+  }
+  24% {
+    transform: translate(-50%, -70%) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -190%) scale(1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w3-label.building.arrow::after {
+    animation: none;
+  }
+}

@@ -37,3 +37,43 @@ export const map = {
   /** Rừng làm chậm hành quân. */
   forestSlow: 0.2,
 } as const;
+
+/** Số chim câu do thám bay cùng lúc của mỗi người. Không tính vào số đạo quân. */
+export const maxScouts = 3;
+
+/** Môn phái do máy điều khiển. */
+export const npc = {
+  /** Số ô đi được cho mỗi môn phái máy. */
+  cellsPerSect: 1_300,
+  maxLevel: 8,
+  /** Quân nhà = cỡ đạo cùng cấp × phần này, tăng dần từ cấp 1 tới `maxLevel`. */
+  troopShare: [0.45, 0.8],
+  /** Cấp hiệp khách trấn môn = cấp sơn môn × phần này. */
+  heroLevelShare: 1.2,
+  /** Ngân lượng trong kho, mỗi cấp. Phần dưới mức Mật Khố thì không cướp được. */
+  silverPerLevel: 1_800,
+  /** Nhịp suy nghĩ của mỗi môn phái. Mỗi lần hồi thêm một phần quân và ngân lượng. */
+  thinkMs: 5 * 60_000,
+  regenShare: 0.06,
+  /** Khiên sau khi bị cướp, ngắn hơn người thật để bản đồ luôn có mục tiêu. */
+  raidedShieldMs: 60 * 60_000,
+  /** Cướp môn phái máy chỉ mang phần này của ác danh. */
+  infamyShare: 0.5,
+  /** Xác suất mỗi lần suy nghĩ. */
+  gatherChance: 0.12,
+  revengeChance: 0.08,
+  /** Chỉ trả đũa người đã cướp mình trong khoảng này, và quân không mạnh hơn phần này của lực chiến mục tiêu. */
+  revengeWindowMs: 6 * 3_600_000,
+  revengePower: 0.9,
+} as const;
+
+/**
+ * Hệ số chênh lệch khi cướp, tra trong `raid.tiers`. Người với người thì so lực chiến cả tài khoản.
+ * Môn phái máy không cần được che chở nên chỉ so cấp, nhờ vậy người mạnh vẫn có chỗ đáng đánh.
+ */
+export function raidRatio(victim: { npc: boolean; level: number; power: number }, robber: { level: number; power: number }): number {
+  return victim.npc ? victim.level / Math.max(1, robber.level) : victim.power / Math.max(1, robber.power);
+}
+
+/** Sức đánh của ma đầu lên từng đạo, tính bằng số quân Ngoại Môn cho mỗi cấp. Máu thì do hoạt động quyết định. */
+export const bossForce = { perLevel: 250 } as const;
