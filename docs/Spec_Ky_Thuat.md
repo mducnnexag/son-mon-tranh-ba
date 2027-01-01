@@ -1,10 +1,10 @@
 # Sơn Môn Tranh Bá: spec kỹ thuật bản thử đầu tiên
 
-1 thg 1, 2027 · Bản nháp 1 · Đi kèm [tài liệu thiết kế](Son_Mon_Tranh_Ba.md)
+1 thg 1, 2027 · Bản nháp 2 · Đi kèm [tài liệu thiết kế](Son_Mon_Tranh_Ba.md)
 
 ## 1. Tóm tắt
 
-Sơn Môn Tranh Bá là game chiến thuật online chạy thẳng trên trình duyệt, dựng hình bằng Three.js. Spec này mô tả **bản thử đầu tiên**: 3 phái, 9 hiệp khách, 1 bản đồ chung cho 100 người, hành quân thời gian thực. Bản thử phải trả lời một câu: xuất chinh, cướp tàn quyển rồi mang về học có vui không?
+Sơn Môn Tranh Bá là game chiến thuật online chạy thẳng trên trình duyệt, dựng hình bằng Three.js. Spec này mô tả **bản thử đầu tiên**: 3 phái, 9 hiệp khách, 1 bản đồ chung cho 100 người, hành quân thời gian thực, kèm nhiệm vụ và hoạt động hằng ngày. Bản thử phải trả lời một câu: xuất chinh, cướp tàn quyển rồi mang về học có vui không?
 
 Năm quyết định kỹ thuật chính:
 
@@ -13,6 +13,8 @@ Năm quyết định kỹ thuật chính:
 3. **Một tiến trình Node.js giữ cả thế giới trong bộ nhớ**, ghi xuống PostgreSQL mỗi giây. Với 100 người thì chưa cần chia máy chủ.
 4. **Three.js chỉ vẽ thế giới 3D.** Bảng, nút và chữ dài là HTML.
 5. **Làm bản đồ chung và thử tải trước**, vì đó là phần khó nhất.
+
+**Bản nháp 2 thêm gì:** nhiệm vụ chính tuyến, nhiệm vụ ngày, nhiệm vụ giang hồ và tám hoạt động (mục 4.9); môn phái do máy điều khiển để bản đồ luôn có mục tiêu (mục 4.10); hướng hình ảnh low-poly (mục 8). Con số đúng nhất luôn nằm trong `packages/config`.
 
 ### Chỗ spec tự chọn, cần xác nhận
 
@@ -36,7 +38,9 @@ Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở sáu đi�
 | Sơn môn | 8 công trình, cấp tối đa 10 | Trang trí, bẫy và tháp đặt tự do |
 | Đệ tử | Hộ Pháp, Khinh Công, Ám Khí; 2 bậc | Cơ Quan, bậc 3–5 |
 | Bản đồ | 1 vùng, hành quân thời gian thực | Nhiều vùng, ngày đêm, phục kích, đường tắt khinh công |
-| Giao tranh | Thu thập, sơn tặc, cướp sơn môn, tàn quyển, ác danh rút gọn | Tỷ võ, tù binh, trận pháp, tiêu cục |
+| Giao tranh | Thu thập, sơn tặc, cướp sơn môn, tàn quyển, ác danh rút gọn | Tù binh, trận pháp |
+| Nhiệm vụ | Chính tuyến theo chương, nhiệm vụ ngày, nhiệm vụ giang hồ | Cốt truyện riêng từng hiệp khách |
+| Hoạt động | Kỳ Ngộ, Ma Đầu, Lôi Đài, Hành Tẩu, Bí Cảnh, Áp Tiêu, Thủ Sơn, Quần Hùng Bảng | Ngũ Hiệp Tranh Phong, Đoạt Bảo Chiến, sự kiện ngày lễ |
 | Xã hội | Lập bang, chat, tiếp viện, tập kết | Bốn đường, lãnh thổ, ngoại giao, đại chiến |
 | Vận hành | Mã mời, công cụ quản trị tối thiểu, đo lường | Nạp tiền, nhiều ngôn ngữ, ứng dụng cài đặt |
 
@@ -210,6 +214,33 @@ Chín võ công của bản thử (tên tạm, cần tra trùng trước khi dù
 - **Tập kết:** mở khi Chính Điện đạt cấp 5. Người dẫn chọn mục tiêu và thời gian chờ 2 hoặc 5 phút. Tối đa 3 đạo, đi chung theo tốc độ đạo chậm nhất.
 - **Chat:** kênh thế giới và kênh bang. Tối đa 200 ký tự mỗi tin, 1 tin mỗi 2 giây, chặn được người khác.
 
+### 4.9 Nhiệm vụ và hoạt động
+
+Mỗi ngày giang hồ dài 24 giờ thế giới. Lượt chơi, nhiệm vụ ngày và bảng đua làm mới khi sang ngày.
+
+| Nhiệm vụ | Cách chạy |
+| --- | --- |
+| **Chính tuyến** | Chia theo chương, có lời dẫn truyện. Chương đầu là phần hướng dẫn. Loại "đạt tới" tính cả việc đã làm trước khi nhận |
+| **Ngày** | 6 nhiệm vụ rút từ kho, cộng điểm để mở 3 rương. Làm hết trong 15–30 phút |
+| **Giang hồ** | Bảng 3 nhiệm vụ có độ hiếm, làm mới mỗi 4 giờ, nhận tối đa 2 cái cùng lúc, có hạn |
+
+| Hoạt động | Cách chạy |
+| --- | --- |
+| **Kỳ Ngộ** | Sau khi diệt sơn tặc, thu thập hoặc do thám, có xác suất gặp một tình huống với 2–3 lựa chọn. Chọn thiện hay ác làm đổi ác danh |
+| **Ma Đầu** | Ba lần mỗi ngày, một ma đầu xuất hiện trên bản đồ trong 45 phút. Ai cũng đánh được, thưởng theo sát thương |
+| **Lôi Đài** | 5 lượt mỗi ngày. Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn thế Công, Thủ hoặc Phá. Thắng người hạng trên thì đổi hạng |
+| **Hành Tẩu Giang Hồ** | 3 chương, mỗi chương 8 ải. Đạt 3 sao thì được quét lại |
+| **Bí Cảnh** | 2 lượt mỗi ngày, 12 tầng. Thắng mỗi tầng chọn 1 trong 3 phúc duyên. Không tốn quân thật |
+| **Áp Tiêu** | 3 chuyến mỗi ngày, chọn hạng hàng rồi hộ tống tới trạm. Đi trên bản đồ thật nên có thể bị cướp |
+| **Thủ Sơn** | Mỗi bang một lần mỗi ngày: 8 đợt quân máy kéo tới, cả bang đồn trú cùng giữ |
+| **Quần Hùng Bảng** | Mỗi ngày một chủ đề, thưởng theo hạng khi hết ngày |
+
+Phần thưởng gồm tài nguyên, kinh nghiệm, tàn quyển và vật phẩm. **Không vật phẩm nào bán bằng tiền trong bản thử.**
+
+### 4.10 Môn phái do máy điều khiển
+
+Khi ít người online, bản đồ vẫn cần có mục tiêu đáng cướp. Máy chủ rải các môn phái nhỏ thuộc cả ba phái, cấp cao dần về giữa bản đồ. Chúng theo đúng luật của người chơi: có tài nguyên và tàn quyển để cướp, có khiên sau khi bị cướp, và đôi khi trả đũa. Chúng không đánh người còn khiên và không kéo tới đội quân áp đảo.
+
 ## 5. Kiến trúc
 
 ```mermaid
@@ -241,7 +272,7 @@ Phiên bản kiểm tra trên npm và nodejs.org ngày 1/1/2027.
 | Kiểm tra dữ liệu vào | zod 4.6 | Mọi tin từ trình duyệt đều phải qua |
 | Cơ sở dữ liệu | PostgreSQL, thư viện `pg`, file SQL cho thay đổi bảng | Ghi theo lô nên viết SQL tay gọn hơn ORM |
 | Kiểm thử | Vitest 5.1, fast-check 5.0, Playwright 1.66 | |
-| Tài nguyên 3D | glTF Transform 4.5 | Nén lưới và texture KTX2 |
+| Tài nguyên 3D | Dựng bằng mã, không file ngoài | Mặt phẳng, màu theo đỉnh, không texture |
 
 **Vì sao không dùng Colyseus:** nó hợp với phòng chơi ngắn, đồng bộ trạng thái liên tục. Game này là một thế giới chạy nhiều ngày, hầu như chỉ cần báo sự kiện, nên giao thức riêng đơn giản hơn.
 
@@ -252,13 +283,13 @@ Phiên bản kiểm tra trên npm và nodejs.org ngày 1/1/2027.
 ```
 apps/
   client/     Vite, Three.js, Preact
-  server/     Fastify, WebSocket, vòng mô phỏng, lưu trữ
-  bots/       người chơi giả để thử tải
+  server/     Fastify, WebSocket, vòng mô phỏng, lưu trữ, quản trị
 packages/
   sim/        luật chơi thuần: không mạng, không cơ sở dữ liệu, không tự đọc đồng hồ
   protocol/   kiểu tin nhắn và schema zod
-  config/     bảng số cân bằng
-assets/       mô hình và texture nguồn
+  config/     bảng số cân bằng và nội dung nhiệm vụ, hoạt động
+  text/       tên, mô tả và cốt truyện tiếng Việt
+tools/        người chơi giả để thử tải
 docs/
 ```
 
@@ -283,44 +314,39 @@ Thế giới dùng đồng hồ riêng, **dừng lại khi máy chủ tắt**. K
 - Nếu ghi thất bại 10 giây liên tiếp, máy chủ ngừng nhận lệnh và dừng giờ thế giới.
 - Sao lưu toàn bộ mỗi ngày, và phải thử khôi phục trước đợt thử 20 người.
 
-| Nhóm bảng | Bảng |
-| --- | --- |
-| Tài khoản | `accounts`, `sessions`, `invites` |
-| Người chơi | `players`, `buildings`, `queues`, `troops`, `heroes`, `techniques` |
-| Thế giới | `world_meta`, `armies`, `battles`, `map_nodes`, `bandits` |
-| Xã hội | `guilds`, `guild_members`, `rallies`, `chat_messages`, `blocks` |
-| Ghi nhận | `battle_reports`, `analytics_events`, `admin_actions` |
+Trạng thái thế giới là dữ liệu JSON thuần. Mỗi người chơi, đạo quân, vật trên bản đồ, bang và đợt tập kết là một dòng `(id, data)`, nên mỗi giây chỉ ghi những dòng vừa đổi. Tài khoản, phiên, mã mời, báo cáo trận, chat và đo lường có bảng riêng.
 
 ## 7. Giao thức
 
 Dùng WebSocket với JSON. Chưa cần nhị phân: ước tính ở mức 500 đạo quân và 50 trận, mỗi người nhận khoảng 1,7 KB/giây, và 6,8 KB/giây nếu nhìn thấy toàn bộ bản đồ.
 
+Định nghĩa đầy đủ nằm trong `packages/protocol`: lệnh và dữ liệu kèm theo ở `schema.ts`, những gì trình duyệt nhận được ở `views.ts`.
+
 **Lệnh từ trình duyệt** có `id` do trình duyệt sinh. Gửi lại cùng `id` thì máy chủ trả kết quả cũ, không làm hai lần.
 
 ```json
-{ "t": "army.send", "id": "c-1042", "d": { "heroes": ["giac_hai"], "troops": { "guard": 800, "swift": 400 }, "target": { "kind": "stronghold", "id": "s57" } } }
+{ "t": "army.send", "id": "c-1042", "d": { "heroes": ["giac_hai"], "troops": { "guard1": 800, "swift1": 400 }, "target": { "kind": "stronghold", "id": "p57" }, "mode": "attack" } }
 ```
 
 **Đạo quân do máy chủ báo.** Trình duyệt tự tính vị trí từ `path`, `start` và `speed`:
 
 ```json
-{ "t": "army", "d": { "id": "a1f3", "owner": "p42", "state": "march", "start": 1798765432100, "speed": 0.25, "path": [[12, 40], [30, 52], [41, 52]] } }
+{ "t": "see", "d": { "armies": [{ "id": "a1f3", "owner": "p42", "mode": "attack", "state": "march", "start": 108765432, "speed": 0.25, "path": [[12, 40], [30, 52], [41, 52]], "size": 3 }] } }
 ```
 
-| Nhóm | Lệnh gửi lên | Tin nhận về |
-| --- | --- | --- |
-| Kết nối | `hello`, `ping`, `view.set` | `welcome`, `pong`, `snapshot` |
-| Sơn môn | `build.start`, `build.cancel`, `train.start`, `heal.start` | `player.patch` |
-| Quân | `army.send`, `army.redirect`, `army.recall` | `army`, `army.gone`, `battle`, `report` |
-| Võ công | `technique.track`, `technique.learn`, `technique.equip` | `player.patch`, `fragment.gained` |
-| Do thám | `scout.send` | `scout.report`, `alert.incoming` |
-| Bang | `guild.*`, `rally.create`, `rally.join` | `guild.patch`, `rally` |
-| Chat | `chat.send`, `chat.block` | `chat` |
-| Chung | | `ok`, `error` (kèm mã lỗi và `id` lệnh) |
+| Tin từ máy chủ | Nội dung |
+| --- | --- |
+| `welcome` | Toàn bộ trạng thái khi vừa vào hoặc nối lại |
+| `ok`, `fail` | Trả lời một lệnh, kèm `id`; `fail` có mã lỗi |
+| `me` | Các phần của nhân vật vừa đổi |
+| `strongholds` | Sơn môn đổi hoặc biến mất, gửi cho mọi người |
+| `see` | Mỏ, sơn tặc, ma đầu, đạo quân vừa vào, đổi hoặc rời vùng nhìn |
+| `fight`, `effects` | Quân còn lại và nộ mỗi giây, tuyệt kỹ, kết trận; chỉ trong vùng nhìn |
+| `guild`, `guilds`, `activity`, `chat`, `report`, `notice` | Bang, hoạt động chung, trò chuyện, chiến báo, thông báo ngắn |
 
 - **Vùng nhìn:** bản đồ chia ô lớn 32 × 32. Trình duyệt báo đang nhìn ô nào qua `view.set`, máy chủ chỉ gửi những gì nằm trong đó.
 - **Đồng bộ giờ:** đo bằng `ping` lúc vào game, sau đó mỗi 30 giây. Trình duyệt điều chỉnh từ từ để quân không nhảy giật.
-- **Mất kết nối:** tự nối lại sau 1, 2, 4 rồi tối đa 15 giây. Nối lại thì nhận `snapshot` mới, không cố vá phần thiếu.
+- **Mất kết nối:** tự nối lại sau 1, 2, 4 rồi tối đa 15 giây. Nối lại thì nhận `welcome` mới, không cố vá phần thiếu.
 - **Chuyển tab trên điện thoại:** khi quay lại thì kiểm tra kết nối ngay, vì trình duyệt thường ngắt ngầm.
 - **Khác phiên bản:** `hello` gửi kèm phiên bản giao thức. Bản cũ được yêu cầu tải lại trang.
 
@@ -368,13 +394,18 @@ Cách đạt được:
 - **Tự hạ chất lượng:** dưới 25 fps trong 5 giây thì giảm tỷ lệ điểm ảnh, rồi giảm số đệ tử.
 - **Mất ngữ cảnh WebGL:** bắt sự kiện `webglcontextlost` và dựng lại cảnh từ kho trạng thái.
 
-### Hình ảnh tạm
+### Hướng hình ảnh
 
-Phong cách hình ảnh chưa chốt, nên M1 tới M4 dùng khối đơn giản và bảng màu theo phái. Mã đọc mô hình qua một file danh mục, nhờ vậy thay hình thật mà không sửa mã.
+**Thế giới giấy gấp theo màu tranh Đông Hồ:** low-poly mặt phẳng, khối to rõ, màu đặc không texture. Bảng màu gồm giấy điệp, sỏi son, chàm, hoa hòe, gỉ đồng và than lá tre, nằm ở `apps/client/src/ui/kit/tokens.css`.
+
+- **Nhận ra phái từ xa:** Thiếu Lâm mái vàng tường son, nhiều tầng; Hoa Sơn mái chàm tường trắng, cao nhọn; Minh Giáo mái than viền son, có đài lửa.
+- **Nhận ra nhánh đệ tử chỉ bằng dáng:** Hộ Pháp mang khiên lớn, Khinh Công vung kiếm, Ám Khí đội nón rộng vành.
+- **Mọi model dựng bằng mã** trong `apps/client/src/models`, nên không cần tải file hình và không vướng bản quyền. Muốn thay bằng model của họa sĩ thì chỉ sửa thư mục này.
 
 ### Giao diện
 
-- Năm màn chính: bản đồ, sơn môn, xuất quân, Tàng Kinh Các, bang hội. Thêm báo cáo trận, chat và hướng dẫn mở đầu.
+- Màn chính: bản đồ, sơn môn, xuất quân, hiệp khách, Tàng Kinh Các, nhiệm vụ, hoạt động, bang hội, chiến báo, xếp hạng, chat.
+- Dải nhiệm vụ trên màn hình luôn chỉ việc nên làm tiếp và dẫn tới đúng chỗ. Đó cũng là phần hướng dẫn người mới.
 - Nút bấm tối thiểu 44 × 44 điểm. Không dùng riêng màu sắc để phân biệt địch, ta: luôn kèm biểu tượng.
 - Mọi chữ nằm trong file ngôn ngữ, bản thử chỉ có tiếng Việt.
 - Bấm lệnh thì nút chuyển sang trạng thái chờ. Kết quả chỉ hiện khi máy chủ xác nhận.
@@ -398,6 +429,7 @@ Phong cách hình ảnh chưa chốt, nên M1 tới M4 dùng khối đơn giản
 | Giao thức | Tin sai định dạng, lệnh trùng `id`, lệnh lên đồ của người khác đều bị từ chối |
 | Tải | 100 bot, 500 đạo, 50 trận trong 1 giờ; sau đó tăng gấp ba để tìm giới hạn |
 | Luồng chính | Playwright: tạo nhân vật, xây, luyện, xuất quân, cướp, nhận mảnh, tham ngộ |
+| Model 3D | Kết hợp đo bằng OpenCV và xem bằng mắt, ghi kết quả vào [Kiem_Tra_Model.md](Kiem_Tra_Model.md) |
 | Máy thật | Ít nhất một Android tầm trung và một iPhone ở mỗi mốc |
 
 CI chạy kiểm tra kiểu, kiểm thử và đóng gói ở mỗi lần push. Thử tải chạy tay trước khi đóng mỗi mốc.
@@ -446,12 +478,12 @@ Sáu mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình 
 | Một tiến trình quá tải khi lên hàng nghìn người | `packages/sim` tách riêng, mỗi thế giới là một tiến trình. Chia một thế giới ra nhiều tiến trình là việc của bước 3 |
 | Người chơi web không biết mình đang bị đánh | Sau bản thử: thông báo đẩy qua trình duyệt. Trong bản thử: khiên và báo cáo trận rõ ràng |
 | Three.js đổi giao diện lập trình giữa các bản | Ghim phiên bản, gom shader vào `materials/` |
-| Phạm vi phình ra | Thứ ngoài mục 2 chỉ được thêm sau M5 |
+| Phạm vi phình ra | Nhiệm vụ và hoạt động đã được đưa vào ở bản nháp 2. Thứ khác ngoài mục 2 chỉ được thêm sau M5 |
 
 ## 15. Việc cần quyết định
 
 - [ ] Xác nhận sáu điểm spec tự chọn ở mục 1
-- [ ] Phong cách hình ảnh: cần trước khi thay hình tạm, không chặn M0–M4
+- [ ] Xác nhận hướng hình ảnh ở mục 8, hoặc chọn hướng khác
 - [ ] Đội có bao nhiêu người: cần để ước lượng thời gian từng mốc
 - [ ] Nhà cung cấp máy chủ và tên miền: cần ở M0
 - [ ] Repo để công khai hay riêng tư khi bắt đầu viết mã

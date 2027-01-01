@@ -6,3 +6,8 @@ playwright-report/
 .env
 .env.*
 !.env.example
+
+# Kết quả kiểm tra model
+model-check-out/
+.venv/
+__pycache__/
