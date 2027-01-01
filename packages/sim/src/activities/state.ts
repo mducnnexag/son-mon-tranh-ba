@@ -1,0 +1,37 @@
+import type { BountyRarity, ContestBoard, HeroId, StanceId, Troops } from "@smtb/config";
+
+type Progress = { id: string; progress: number; goal: number; claimed: boolean };
+
+/** Phần của mỗi người chơi do `activities/` quản lý và lưu cùng người chơi. */
+export type ActivityState = {
+  chapter: number;
+  main: Progress[];
+  /** Ngày giang hồ của các lượt bên dưới. Sang ngày mới thì làm lại. */
+  day: number;
+  daily: { quests: Progress[]; points: number; chests: boolean[] };
+  bounties: {
+    refreshAt: number;
+    board: { slot: number; id: string; rarity: BountyRarity; progress: number; goal: number; state: "open" | "active" | "done"; endsAt: number | null }[];
+  };
+  encounters: { today: number; pending: { uid: string; id: string; expiresAt: number }[]; seen: string[] };
+  arena: { attempts: number; heroes: HeroId[]; stances: StanceId[] };
+  campaign: { stars: number[]; sweeps: number };
+  dungeon: {
+    runs: number;
+    best: number;
+    run: { floor: number; heroes: HeroId[]; troops: Troops; initial: number; boons: string[]; offers: string[] | null } | null;
+  };
+  escort: { left: number };
+  contest: { day: number; score: number };
+};
+
+export type WorldActivityState = {
+  boss: { id: string; x: number; y: number; level: number; endsAt: number; damage: Record<string, number> } | null;
+  nextBossAt: number;
+  bossNoticed: boolean;
+  /** Xếp hạng ma đầu gần nhất, để xem lại. */
+  lastBoss: { player: string; damage: number }[];
+  /** Thứ hạng lôi đài: vị trí trong mảng là hạng, bắt đầu từ 0. */
+  arena: string[];
+  contest: { day: number; board: ContestBoard; endsAt: number };
+};

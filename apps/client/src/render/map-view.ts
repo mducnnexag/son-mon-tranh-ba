@@ -1,4 +1,4 @@
-import type { Terrain } from "@smtb/sim";
+import type { Terrain } from "@smtb/sim/shared";
 import {
   Color,
   DirectionalLight,

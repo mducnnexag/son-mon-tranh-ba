@@ -4,14 +4,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --open '/?mock'",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "6.0.2",
+    "@fontsource/yeseva-one": "6.0.2",
     "@preact/signals": "2.12.0",
     "@smtb/config": "*",
     "@smtb/protocol": "*",
     "@smtb/sim": "*",
+    "@smtb/text": "*",
     "preact": "11.3.0",
     "three": "0.188.0"
   },

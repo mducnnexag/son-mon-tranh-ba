@@ -8,6 +8,8 @@ export const text = {
     online: "Trực tuyến",
     reconnecting: "Đang nối lại",
     outdated: "Bản cũ",
+    replaced: "Mở ở nơi khác",
+    unauthorized: "Chưa đăng nhập",
   },
   reconnecting: "Mất kết nối với máy chủ. Đang tự nối lại…",
   outdated: "Game đã có bản mới.",

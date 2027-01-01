@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 
 const target = process.env.SERVER_URL ?? "http://localhost:3000";
-const proxy = { "/ws": { target, ws: true }, "/healthz": { target } };
+const proxy = { "/ws": { target, ws: true }, "/healthz": { target }, "/api": { target } };
 
 export default defineConfig({
   // `host: true` để mở được từ điện thoại cùng mạng Wi-Fi.

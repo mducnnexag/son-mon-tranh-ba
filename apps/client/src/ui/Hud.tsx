@@ -1,6 +1,7 @@
 import { text } from "../i18n.ts";
-import { clockRunning, debugLine, status, webglFailed, worldSeconds } from "../state.ts";
-import { splitWorldTime } from "./format.ts";
+import { clockRunning, status, worldSeconds } from "../state/game.ts";
+import { debugLine, webglFailed } from "../state/ui.ts";
+import { splitWorldTime } from "./kit/format.ts";
 
 function WorldTime() {
   if (worldSeconds.value === null) return null;

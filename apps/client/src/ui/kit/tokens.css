@@ -1,0 +1,46 @@
+/*
+ * Bảng màu lấy từ tranh Đông Hồ: giấy điệp, sỏi son, chàm, hoa hòe, gỉ đồng, than lá tre.
+ * Giao diện là những tờ giấy điệp viền mực đặt trên thế giới giấy gấp. Chỉ dùng biến ở đây, không viết mã màu thẳng.
+ */
+:root {
+  --ink: #2a2320;
+  --ink-2: #6a5c50;
+  --paper: #f6edd8;
+  --paper-2: #eaddbf;
+  --paper-3: #d8c59c;
+  --line: #2a232033;
+
+  --son: #b8402a;
+  --son-dark: #8c2d1d;
+  --cham: #2f4a6d;
+  --cham-dark: #20344e;
+  --hoe: #e0a32e;
+  --hoe-dark: #7a5206;
+  --dong: #3f7358;
+  --dong-dark: #2b5440;
+
+  /* Quan hệ trên bản đồ. Luôn đi kèm biểu tượng, không chỉ dựa vào màu. */
+  --mine: var(--dong);
+  --ally: var(--cham);
+  --foe: var(--son);
+  --neutral: #8a7a66;
+
+  --food: #c98a1b;
+  --wood: #6f8a3c;
+  --iron: #54687c;
+  --silver: #8b8f98;
+
+  --font: "Be Vietnam Pro", system-ui, sans-serif;
+  --display: "Yeseva One", "Be Vietnam Pro", serif;
+
+  --r-1: 6px;
+  --r-2: 12px;
+  --r-3: 18px;
+  --shadow: 0 1px 0 #fff8 inset, 0 2px 0 #2a232026, 0 8px 24px #2a232033;
+  --tap: 44px;
+
+  --z-hud: 10;
+  --z-sheet: 20;
+  --z-dialog: 30;
+  --z-toast: 40;
+}

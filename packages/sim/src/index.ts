@@ -1,2 +1,3 @@
 export { WorldClock } from "./clock.ts";
-export { generateTerrain, heightAt, Ground, type Terrain } from "./terrain.ts";
+export * from "./shared.ts";
+export * from "./contract.ts";

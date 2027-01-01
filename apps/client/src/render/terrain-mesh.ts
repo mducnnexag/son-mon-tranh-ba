@@ -1,5 +1,5 @@
 import { world as config } from "@smtb/config";
-import { Ground, heightAt, type Terrain } from "@smtb/sim";
+import { Ground, heightAt, type Terrain } from "@smtb/sim/shared";
 import {
   BufferAttribute,
   BufferGeometry,

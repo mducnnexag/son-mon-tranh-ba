@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { splitWorldTime } from "../src/ui/format.ts";
+import { splitWorldTime } from "../src/ui/kit/format.ts";
 
 test.each([
   [0, 1, "00:00:00"],

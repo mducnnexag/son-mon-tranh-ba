@@ -34,7 +34,7 @@ class FakeSocket {
   }
   welcome(): void {
     this.open();
-    this.receive({ t: "welcome", d: { world: { seed: 1, mapSize: 64 }, clock: { worldMs: 0, running: true } } });
+    this.receive({ t: "welcome", d: { clock: { worldMs: 0, running: true } } } as unknown as ServerMessage);
   }
   pong(): void {
     this.receive({ t: "pong", d: { sentAt: 0, clock: { worldMs: 0, running: true } } });

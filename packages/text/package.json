@@ -1,0 +1,7 @@
+{
+  "name": "@smtb/text",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": { "@smtb/config": "*", "@smtb/protocol": "*" }
+}

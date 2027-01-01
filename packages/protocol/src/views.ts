@@ -1,0 +1,335 @@
+import type {
+  BountyRarity,
+  BuildingId,
+  ContestBoard,
+  HeroId,
+  ItemId,
+  ResourceId,
+  Resources,
+  Reward,
+  SectId,
+  SlotId,
+  StanceId,
+  TechniqueId,
+  TroopId,
+  Troops,
+} from "@smtb/config";
+
+/** Mọi mốc thời gian trong các kiểu dưới đây là giờ thế giới, tính bằng mili giây. */
+
+// ───────────── Bản đồ ─────────────
+
+/** Sơn môn của một người, ai cũng thấy. Gửi cho mọi người, không theo vùng nhìn. */
+export type StrongholdView = {
+  id: string;
+  name: string;
+  sect: SectId;
+  /** Ô ở tâm. */
+  x: number;
+  y: number;
+  /** Cấp Chính Điện. */
+  level: number;
+  guild: string | null;
+  shieldUntil: number;
+  wanted: boolean;
+  power: number;
+  /** Đang bị đánh. */
+  underAttack: boolean;
+  npc: boolean;
+};
+
+export type MapObject =
+  | { id: string; kind: "node"; resource: ResourceId; level: number; x: number; y: number; left: number; by: string | null }
+  | { id: string; kind: "bandit"; level: number; x: number; y: number; fighting: boolean }
+  | { id: string; kind: "boss"; level: number; x: number; y: number; hp: number; maxHp: number; endsAt: number }
+  | { id: string; kind: "post"; x: number; y: number };
+
+export type ArmyState = "march" | "gather" | "fight" | "station" | "return";
+/** Mục đích chuyến đi. `escort` là áp tiêu, `scout` là chim câu do thám. */
+export type ArmyMode = "attack" | "gather" | "reinforce" | "escort" | "rally" | "scout";
+
+export type Target =
+  | { kind: "stronghold"; id: string }
+  | { kind: "army"; id: string }
+  | { kind: "node"; id: string }
+  | { kind: "bandit"; id: string }
+  | { kind: "boss"; id: string }
+  | { kind: "post"; id: string }
+  | { kind: "cell"; x: number; y: number };
+
+/** Đạo quân đang ở trong vùng nhìn. Phần `own` chỉ có với quân của mình hoặc đồng minh cùng bang. */
+export type ArmyView = {
+  id: string;
+  /** Mã người chơi, hoặc `null` nếu là quân của máy (sơn tặc đi cướp). */
+  owner: string | null;
+  ownerName: string;
+  sect: SectId | null;
+  guild: string | null;
+  hero: HeroId | null;
+  mode: ArmyMode;
+  state: ArmyState;
+  /** Các điểm gấp của đường đi, tính bằng ô. Đứng yên thì chỉ có một điểm. */
+  path: [number, number][];
+  /** Lúc bắt đầu đi. Vị trí hiện tại tính bằng `positionAt` trong `@smtb/sim`. */
+  start: number;
+  /** Ô mỗi giây. */
+  speed: number;
+  /** Độ lớn ước lượng, 1 tới 5, để vẽ số đệ tử. */
+  size: number;
+  own?: OwnArmy;
+};
+
+export type OwnArmy = {
+  heroes: HeroId[];
+  troops: Troops;
+  initial: number;
+  target: Target | null;
+  cargo: Resources;
+  /** Thu thập xong lúc nào, khi đang thu thập. */
+  gatherEndsAt: number | null;
+  arriveAt: number | null;
+};
+
+/** Một bên đang giao chiến, gửi mỗi giây: [mã, phần quân còn lại 0–1000, nộ 0–100]. */
+export type UnitTick = [id: string, left: number, rage: number];
+
+export type Effect =
+  | { kind: "signature"; unit: string; hero: HeroId; targets: string[] }
+  | { kind: "battle_start"; x: number; y: number }
+  | { kind: "battle_end"; x: number; y: number; winner: string | null }
+  | { kind: "build_done"; stronghold: string; building: BuildingId }
+  | { kind: "boss_down"; x: number; y: number };
+
+// ───────────── Người chơi ─────────────
+
+export type QueueView = { id: string; building: BuildingId; level: number; start: number; end: number; helps: number };
+export type HeroView = { id: HeroId; level: number; xp: number; slots: Partial<Record<SlotId, TechniqueId>>; armyId: string | null };
+
+export type QuestView = { id: string; progress: number; goal: number; claimed: boolean };
+
+export type BountyView = {
+  slot: number;
+  id: string;
+  rarity: BountyRarity;
+  progress: number;
+  goal: number;
+  state: "open" | "active" | "done";
+  /** Hạn hoàn thành khi đang làm. */
+  endsAt: number | null;
+};
+
+export type IncomingView = {
+  army: string;
+  fromName: string;
+  fromSect: SectId | null;
+  arriveAt: number;
+  target: { kind: "stronghold" } | { kind: "army"; id: string };
+  rally: boolean;
+};
+
+export type DungeonRun = {
+  floor: number;
+  heroes: HeroId[];
+  troops: Troops;
+  initial: number;
+  boons: string[];
+  /** Ba phúc duyên đang chờ chọn. Có thì phải chọn trước khi đánh tầng kế. */
+  offers: string[] | null;
+};
+
+export type PlayerView = {
+  id: string;
+  name: string;
+  sect: SectId;
+  x: number;
+  y: number;
+  power: number;
+  res: Resources;
+  /** Lúc `res` được tính. Trình duyệt tự cộng thêm theo `perHour`. */
+  resAt: number;
+  perHour: Resources;
+  /** Mức chứa tối đa của từng loại do mỏ nhà làm ra. */
+  storage: Resources;
+  protected: Resources;
+  buildings: Record<BuildingId, number>;
+  builds: QueueView[];
+  training: { troop: TroopId; count: number; start: number; end: number } | null;
+  healing: { troops: Troops; start: number; end: number } | null;
+  troops: Troops;
+  wounded: Troops;
+  heroes: HeroView[];
+  garrisonHero: HeroId | null;
+  armySize: number;
+  maxArmies: number;
+  items: Partial<Record<ItemId, number>>;
+  fragments: Partial<Record<TechniqueId, number>>;
+  learned: TechniqueId[];
+  tracking: TechniqueId | null;
+  learnCost: number;
+  infamy: number;
+  shieldUntil: number;
+  /** Luật tạm của Hoa Sơn: thắng trận thì trận kế mạnh hơn tới lúc này. */
+  moraleUntil: number;
+  relocations: number;
+  guildId: string | null;
+  incoming: IncomingView[];
+  quests: { chapter: number; main: QuestView[]; chapterClaimable: boolean };
+  daily: { quests: (QuestView & { points: number })[]; points: number; chests: boolean[]; resetsAt: number };
+  bounties: { board: BountyView[]; refreshAt: number };
+  encounters: { uid: string; id: string; expiresAt: number }[];
+  arena: { rank: number | null; attempts: number; heroes: HeroId[]; stances: StanceId[] };
+  campaign: { stars: number[]; sweeps: number };
+  dungeon: { runs: number; best: number; run: DungeonRun | null };
+  escort: { left: number };
+  contest: { score: number };
+  blocked: string[];
+};
+
+// ───────────── Bang hội và hoạt động chung ─────────────
+
+export type GuildRole = "leader" | "deputy" | "member";
+
+export type GuildSummary = { id: string; name: string; tag: string; members: number; power: number; leader: string };
+
+export type RallyView = {
+  id: string;
+  leader: string;
+  target: Target;
+  targetName: string;
+  startsAt: number;
+  armies: { player: string; hero: HeroId; count: number }[];
+};
+
+/** Chỉ người trong bang nhận được. */
+export type GuildView = GuildSummary & {
+  roster: { id: string; name: string; role: GuildRole; power: number; online: boolean }[];
+  helps: { player: string; name: string; queue: string; building: BuildingId; level: number; helps: number; mine: boolean; helped: boolean }[];
+  rallies: RallyView[];
+  reinforcements: { host: string; player: string; hero: HeroId; count: number }[];
+  defense: { wave: number; nextWaveAt: number; points: number } | null;
+  defenseReadyAt: number;
+};
+
+/** Hoạt động chung của cả máy chủ. */
+export type WorldActivity = {
+  boss: { id: string; x: number; y: number; level: number; endsAt: number } | null;
+  nextBossAt: number;
+  contest: { board: ContestBoard; endsAt: number };
+};
+
+// ───────────── Báo cáo ─────────────
+
+export type SideReport = {
+  name: string;
+  sect: SectId | null;
+  heroes: { id: HeroId; level: number }[];
+  troops: Troops;
+  initial: number;
+  wounded: number;
+  dead: number;
+  left: number;
+};
+
+/** Diễn biến để vẽ lại trận: mỗi mốc là [giây, phần quân còn của mình 0–1000, của địch 0–1000]. */
+export type BattleLog = {
+  points: [number, number, number][];
+  signatures: { at: number; mine: boolean; hero: HeroId }[];
+};
+
+export type ReportPlace = { kind: "stronghold" | "army" | "node" | "bandit" | "boss"; x: number; y: number; level?: number; name?: string };
+
+export type ReportBody =
+  | {
+      kind: "battle";
+      outcome: "win" | "loss" | "draw";
+      role: "attack" | "defend";
+      place: ReportPlace;
+      me: SideReport;
+      foe: SideReport;
+      loot: Resources;
+      fragment: TechniqueId | null;
+      infamy: number;
+      xp: number;
+      log: BattleLog;
+    }
+  | { kind: "gather"; resource: ResourceId; amount: number; x: number; y: number }
+  | {
+      kind: "scout";
+      target: ReportPlace;
+      sect: SectId;
+      troops: Troops;
+      heroes: { id: HeroId; level: number }[];
+      res: Resources | null;
+      wall: number | null;
+      reinforcements: number;
+      learned: TechniqueId[];
+    }
+  | { kind: "scouted"; byName: string }
+  | { kind: "escort"; outcome: "done" | "robbed"; silver: number; byName?: string }
+  | { kind: "boss"; rank: number; damage: number; reward: Reward; defeated: boolean }
+  | { kind: "contest"; board: ContestBoard; rank: number; reward: Reward }
+  | { kind: "guild_defense"; waves: number; points: number; reward: Reward };
+
+export type ReportView = { id: string; at: number; read: boolean } & ReportBody;
+
+// ───────────── Kết quả của lệnh ─────────────
+
+export type FightResult = { won: boolean; stars: number; me: SideReport; foe: SideReport; log: BattleLog; reward: Reward };
+
+export type DuelRound = {
+  mine: HeroId | null;
+  theirs: HeroId | null;
+  myStance: StanceId;
+  theirStance: StanceId;
+  /** Sức đánh sau khi cộng trừ thế. */
+  myScore: number;
+  theirScore: number;
+  won: boolean;
+};
+export type ArenaOpponent = { id: string; name: string; sect: SectId; rank: number; power: number; heroes: { id: HeroId; level: number }[] };
+export type ArenaResult = { won: boolean; rounds: DuelRound[]; rankBefore: number | null; rankAfter: number | null; reward: Reward };
+
+export type RankingBoard = "power" | "raids" | "bandits" | "arena" | "contest" | "boss" | "guilds";
+export type RankingRow = { rank: number; id: string; name: string; sect: SectId | null; guild: string | null; score: number };
+
+export type ProfileView = StrongholdView & {
+  guildName: string | null;
+  raids: number;
+  bandits: number;
+  heroes: { id: HeroId; level: number }[];
+  learned: number;
+};
+
+export type ChatMessage = { id: string; at: number; channel: "world" | "guild"; from: string; name: string; sect: SectId; guild: string | null; text: string };
+
+/** Thông báo ngắn. Chữ do trình duyệt dựng từ `code` và `params`. */
+export type Notice = { code: NoticeCode; params?: Record<string, string | number>; reward?: Reward };
+export type NoticeCode =
+  | "raided"
+  | "army_attacked"
+  | "raid_won"
+  | "build_done"
+  | "train_done"
+  | "heal_done"
+  | "hero_joined"
+  | "hero_level"
+  | "fragment_gained"
+  | "quest_done"
+  | "bounty_expired"
+  | "encounter_found"
+  | "boss_soon"
+  | "boss_here"
+  | "boss_down"
+  | "guild_joined"
+  | "guild_kicked"
+  | "guild_helped"
+  | "rally_started"
+  | "rally_cancelled"
+  | "defense_wave"
+  | "defense_end"
+  | "shield_lost"
+  | "army_returned"
+  | "army_lost"
+  | "target_gone"
+  | "wanted"
+  | "server_message";
