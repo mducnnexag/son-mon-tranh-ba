@@ -11,7 +11,8 @@ export const scene = signal<"map" | "home">("home");
 export const selection = signal<Target | null>(null);
 
 export type Panel =
-  | { kind: "building"; building: BuildingId }
+  /** Diễn Võ Trường, Dược Lư và Sơn Môn mở vào việc riêng của nó trước. `tab: "upgrade"` thì mở thẳng thẻ nâng cấp. */
+  | { kind: "building"; building: BuildingId; tab?: "upgrade" }
   | { kind: "army"; target: Target; mode: "attack" | "gather" | "reinforce" | "rally" | "escort" | "ambush" }
   /** Không có `tab` thì mở danh sách hiệp khách của mình. `inn` là Khách Điếm. `hero` mở thẳng trang một người. */
   | { kind: "heroes"; tab?: "inn"; hero?: HeroId }

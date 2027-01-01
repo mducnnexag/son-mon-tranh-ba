@@ -519,14 +519,14 @@ function Guard() {
   );
 }
 
-/** Công trình có việc riêng thì mở vào việc đó trước, nâng cấp nằm ở thẻ bên cạnh. */
+/** Công trình có việc riêng thì mở vào việc đó trước, trừ khi người ta tới để nâng cấp. */
 const jobs: Partial<Record<BuildingId, string>> = { training: words.train, clinic: words.heal, wall: words.guard };
 
-export function BuildingPanel({ building }: { building: BuildingId }) {
+export function BuildingPanel({ building, first }: { building: BuildingId; first?: "upgrade" | undefined }) {
   const player = me.value!;
   const level = player.buildings[building];
   const job = jobs[building];
-  const [tab, setTab] = useState<"job" | "upgrade">(job ? "job" : "upgrade");
+  const [tab, setTab] = useState<"job" | "upgrade">(job && !first ? "job" : "upgrade");
   const training = useTraining();
   const patients = healable();
   const hurt = countTroops(player.wounded);

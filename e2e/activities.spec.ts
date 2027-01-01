@@ -57,6 +57,21 @@ test("Hành Tẩu: vượt ải đầu, được sao và mở ải kế tiếp",
   expect(player.state.act.campaign.stars[0]).toBe(3);
 });
 
+test("cuộn xuống cuối bảng có tranh lớn thì nút đóng ở đầu bảng vẫn bấm được", PC, async ({ join }) => {
+  const player = await join("Lâm Phong", "minh_giao", { profile: strong });
+  for (const activity of ["campaign", "dungeon", "boss"] as const) {
+    await player.openActivity(activity);
+    const body = player.page.locator(".sheet > .body");
+    // Dừng ở vài chỗ: tranh chỉ che nút lúc đã trượt lên đúng ngang đầu bảng.
+    for (const share of [0.25, 0.5, 0.75, 1]) {
+      await body.evaluate((el, at) => void (el.scrollTop = (el.scrollHeight - el.clientHeight) * at), share);
+      await player.tid("close").click({ trial: true });
+    }
+    await player.click("close");
+    await expect(player.tid("close")).toBeHidden();
+  }
+});
+
 test("Bí Cảnh: qua một tầng, chọn phúc duyên, rút lui với rương thưởng", PC, async ({ join }) => {
   const player = await join("Lâm Phong", "minh_giao", { profile: strong });
   await player.openActivity("dungeon");

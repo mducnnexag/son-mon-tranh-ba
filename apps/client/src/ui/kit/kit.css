@@ -199,6 +199,9 @@ button {
 /* Nội dung dài thì phần giữa cuộn, không bóp đầu và chân bảng. */
 .sheet > :is(header, .tabs, footer) {
   flex: none;
+  /* Trên máy tính, tranh đã cuộn khuất vẫn hứng cú bấm ở đầu bảng (Chromium, vì bảng có `filter`). Nhấc đầu và chân bảng lên trên. */
+  position: relative;
+  z-index: 1;
 }
 .sheet > header {
   display: flex;

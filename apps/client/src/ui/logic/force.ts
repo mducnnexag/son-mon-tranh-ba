@@ -109,3 +109,16 @@ export function restoreTroops(saved: Troops, available: Troops, cap: number): Tr
   }
   return takeTroops(possible, cap);
 }
+
+/** Đem đi hết người rồi, hoặc đã đầy đạo. */
+export const tookAll = (sent: Troops, available: Troops, cap: number): boolean => countTroops(sent) >= Math.min(cap, countTroops(available));
+
+/**
+ * Số quân mở sẵn theo lần trước. Lần trước đem hết thì trả về `null` để gợi ý lại từ đầu: giữ con số cũ thì người mới luyện
+ * thêm cứ nằm nhà mãi mà chủ nhà không hay. Chưa đi kiểu này bao giờ, hoặc không còn ai như lần trước, cũng là `null`.
+ */
+export function habitTroops(saved: { troops: Troops; all?: boolean } | null, available: Troops, cap: number): Troops | null {
+  if (!saved || saved.all) return null;
+  const troops = restoreTroops(saved.troops, available, cap);
+  return countTroops(troops) > 0 ? troops : null;
+}

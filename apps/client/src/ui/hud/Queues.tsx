@@ -18,7 +18,7 @@ const words = {
   list: "Việc đang làm",
 };
 
-const openBuilding = (building: BuildingId) => () => (panel.value = { kind: "building", building });
+const openBuilding = (building: BuildingId, tab?: "upgrade") => () => (panel.value = { kind: "building", building, ...(tab && { tab }) });
 
 function Slip(props: { icon: IconName; tone: string; name: string; short?: string; start?: number; end?: number; tail?: ComponentChildren; hot?: boolean; idle?: boolean; onClick: () => unknown; testid: string }) {
   const { start, end } = props;
@@ -69,12 +69,12 @@ export function Queues() {
             start={b.start}
             end={b.end}
             hot={free}
-            onClick={free ? () => void run("build.finish", { queue: b.id }) : openBuilding(b.building)}
+            onClick={free ? () => void run("build.finish", { queue: b.id }) : openBuilding(b.building, "upgrade")}
             testid={`queue-build-${b.building}`}
           />
         );
       })}
-      {next && <Slip key="idle" icon="plus" tone="var(--paper-3)" name={words.idle} short={words.idleShort} idle onClick={openBuilding(next)} testid="queue-idle" />}
+      {next && <Slip key="idle" icon="plus" tone="var(--paper-3)" name={words.idle} short={words.idleShort} idle onClick={openBuilding(next, "upgrade")} testid="queue-idle" />}
       {training && (
         <Slip
           key="train"

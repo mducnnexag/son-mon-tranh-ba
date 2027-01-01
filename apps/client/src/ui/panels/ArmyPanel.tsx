@@ -11,8 +11,8 @@ import { duelErrand, gatherErrand } from "../activities/objective.ts";
 import { forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
 import { ago, Button, compact, Crest, duration, Empty, full, HeroPortrait, Icon, NumberSlider, percent, run, Seal, Sheet, toast, TroopIcon } from "../kit/index.tsx";
 import { armyRelation, myArmies, objectOf, placeOf, relationOf, routeFrom, structureOf } from "../land.ts";
-import { balancedTroops, counterOf, counterTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../logic/force.ts";
-import { banditPower, headcount, lastScout } from "../logic/foes.ts";
+import { balancedTroops, counterOf, counterTroops, habitTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, tookAll, wallIgnored } from "../logic/force.ts";
+import { banditPower, headcount, lastScout, stanceHolds } from "../logic/foes.ts";
 import { bondEffect } from "../logic/inn.ts";
 import { alreadyOn, demolishSeconds, gatherPlan, marchSeconds } from "../logic/march.ts";
 import { odds, raidOutlook } from "../logic/raid.ts";
@@ -119,7 +119,7 @@ function study(target: Target): Foe | null {
       intel: seen && words.foeSeen(headcount(seen.troops), ago((worldNow() - seen.at) / 1000)),
       victim: friendly ? null : s,
       human: !s.npc && !friendly,
-      stance: friendly ? null : seen ? { known: seen.stance } : habit(s.sect),
+      stance: friendly ? null : seen && stanceHolds(reports.value, s, seen) ? { known: seen.stance } : habit(s.sect),
     };
   }
   if (target.kind === "army") {
@@ -209,9 +209,9 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   const [troops, setTroops] = useState<Troops>(() => {
     // Chỉ có một đạo mà đi lấy cho đầy thì mười phút liền không làm được gì khác. Có từ hai đạo thì cứ theo thói quen.
     if (duel || (errand && player.maxArmies === 1)) return light(chosen);
-    const saved = restoreTroops(savedFormation(mode)?.troops ?? {}, player.troops, cap);
-    if (countTroops(saved) > 0) return saved;
-    // Chưa đánh kiểu này bao giờ thì gợi ý sẵn: cướp cổng có Cơ Quan, đi lấy của thì chở được nhiều nhất.
+    const habit = habitTroops(savedFormation(mode), player.troops, cap);
+    if (habit) return habit;
+    // Không có con số nào để theo thì gợi ý sẵn: cướp cổng có Cơ Quan, đi lấy của thì chở được nhiều nhất.
     return storming || target.kind === "structure" ? raidTroops(player.troops, cap, branch) : mode === "gather" ? haulTroops(player.troops, cap) : mostTroops(player.troops, cap);
   });
   const [stance, setStance] = useState<StanceId | null>(() => {
@@ -263,8 +263,9 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
           : await run("army.send", { heroes, troops: force, target, mode, stance: pose });
     if (sent === undefined) return;
     // Đội hình vừa đủ cho một nhiệm vụ không phải thói quen, chuyến sau đừng lấy lại.
-    const habit = (errand || duel) && sameTroops(force, light(heroes)) ? (savedFormation(mode)?.troops ?? {}) : force;
-    saveFormation(mode, { heroes, troops: habit, ...(duels && { stance }) });
+    const before = savedFormation(mode);
+    const habit = (errand || duel) && sameTroops(force, light(heroes)) ? { troops: before?.troops ?? {}, all: !!before?.all } : { troops: force, all: tookAll(force, player.troops, cap) };
+    saveFormation(mode, { heroes, ...habit, ...(duels && { stance }) });
     toast(words.sent[mode], { icon: "check", tone: "good" });
     selection.value = null;
     close();

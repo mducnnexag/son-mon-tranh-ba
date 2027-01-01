@@ -12,7 +12,7 @@ import { wants } from "./activities/objective.ts";
 import { bestPower } from "./commanders.ts";
 import { ago, Bar, Button, compact, confirm, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, ResourceIcon, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
 import { armyRelation, getTerrain, objectOf, placeOf, relationOf, routeFrom, structureOf, type Relation } from "./land.ts";
-import { banditPower, headcount, lastScout } from "./logic/foes.ts";
+import { banditPower, headcount, lastScout, stanceHolds } from "./logic/foes.ts";
 import { marchSeconds, nodeCapacity, scoutSeconds, total } from "./logic/march.ts";
 import { odds, raidMood, raidOutlook } from "./logic/raid.ts";
 import { place, placeable, placingBlock, problemAt } from "./Placing.tsx";
@@ -57,7 +57,7 @@ const words = {
   infamy: (n: number) => (n > 0 ? `ác danh +${n}` : "không tăng ác danh"),
   scouted: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân giữ nhà`,
   unscouted: "Chưa rõ trong nhà có bao nhiêu quân. Do thám trước cho chắc.",
-  foeStance: { some: (name: string) => `Họ sẽ ra thế ${name} khi tỷ võ.`, none: "Họ không nhận tỷ võ." },
+  foeStance: { some: (name: string) => `Họ sẽ ra thế ${name} khi tỷ võ.`, none: "Họ không nhận tỷ võ.", stale: "Sau trận vừa rồi họ có thể đã đổi thế." },
   aid: "Chữa giúp",
   aided: (n: number) => `Đã chữa khỏi ${full(n)} người.`,
   aidNone: "Nhà này không có ai bị thương.",
@@ -298,7 +298,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
               </span>
             ) : null;
           })}
-          <small>{scouted.stance ? words.foeStance.some(stances[scouted.stance].name) : words.foeStance.none}</small>
+          <small>{!stanceHolds(reports.value, s, scouted) ? words.foeStance.stale : scouted.stance ? words.foeStance.some(stances[scouted.stance].name) : words.foeStance.none}</small>
         </p>
       )}
     </>
@@ -481,8 +481,11 @@ function cellCard(target: Target & { kind: "cell" }): View | null {
     body: (
       <>
         {kinds.map((kind) => (
-          <p key={kind} class="row wrap">
-            <Icon name={kind} /> {w.about[kind]} {kind !== "ambush" && <Cost cost={structures[kind].cost} />}
+          <p key={kind} class="intel">
+            <Icon name={kind} />
+            <span>
+              {w.about[kind]} {kind !== "ambush" && <Cost cost={structures[kind].cost} />}
+            </span>
           </p>
         ))}
       </>

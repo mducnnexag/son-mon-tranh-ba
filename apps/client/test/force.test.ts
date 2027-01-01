@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { army } from "@smtb/config";
 import { carryCapacity, countTroops } from "@smtb/sim/shared";
-import { balancedTroops, counterOf, counterTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, wallIgnored } from "../src/ui/logic/force.ts";
+import { balancedTroops, counterOf, counterTroops, habitTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, tookAll, wallIgnored } from "../src/ui/logic/force.ts";
 
 const camp = { guard1: 420, swift1: 310, ranged1: 40, guard2: 100 };
 
@@ -51,6 +51,18 @@ test("đội hình lần trước được cắt cho vừa số quân hiện có
   expect(restoreTroops({ guard1: 300, swift1: 300 }, { guard1: 100, swift1: 500 }, 1_000)).toEqual({ guard1: 100, swift1: 300 });
   expect(countTroops(restoreTroops({ guard1: 300, swift1: 300 }, camp, 200))).toBe(200);
   expect(restoreTroops({ ranged2: 50 }, camp, 200)).toEqual({});
+});
+
+test("lần trước đem hết thì lần này cũng đem hết, kể cả người mới luyện; chọn tay thì giữ đúng số ấy", () => {
+  const first = { guard1: 60, swift1: 60, ranged1: 60 };
+  const grown = { guard1: 210, swift1: 40, ranged1: 40 };
+  const next = (sent: typeof first, cap = 400) => habitTroops({ troops: sent, all: tookAll(sent, first, cap) }, grown, cap);
+  // `null` là để bảng xuất quân gợi ý lại từ đầu, tức là đem đi hết.
+  expect(next(first)).toBeNull();
+  expect(next(first, 180)).toBeNull();
+  expect(next({ ...first, guard1: 20 })).toEqual({ guard1: 20, swift1: 40, ranged1: 40 });
+  expect(habitTroops(null, grown, 400)).toBeNull();
+  expect(habitTroops({ troops: { ranged2: 50 } } as never, grown, 400)).toBeNull();
 });
 
 const engineers = { ...camp, siege1: 200, siege2: 60 };

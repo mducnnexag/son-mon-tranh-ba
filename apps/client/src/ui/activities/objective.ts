@@ -5,11 +5,14 @@ import {
   BUILDINGS,
   daily as dailyRules,
   economy,
+  healCost,
   MAX_BUILDING_LEVEL,
   RESOURCES,
   STAGES,
   recruit,
   structures,
+  technique,
+  TECHNIQUES,
   techniques,
   trainCost,
   troops as troopSpecs,
@@ -28,6 +31,7 @@ import type { Panel } from "../../state/ui.ts";
 import { leadModifiers } from "../commanders.ts";
 import { upgradeBlock } from "../logic/buildings.ts";
 import { gatherRate } from "../logic/march.ts";
+import { STRONG } from "../logic/raid.ts";
 import { questInfo } from "./content.ts";
 
 /** Cần đi tìm gì trên bản đồ. */
@@ -50,7 +54,10 @@ export type Search =
 /** `job`: tới công trình để luyện quân hay chữa thương, không phải để nâng cấp. */
 export type Destination = { go: "panel"; panel: Panel; job?: true } | { go: "map"; search: Search };
 
-type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "guildId" | "encounters" | "healing" | "wounded" | "aidReadyAt" | "incoming" | "campaign">;
+type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "learned" | "guildId" | "encounters" | "healing" | "wounded" | "aidReadyAt" | "incoming" | "campaign"> & {
+  /** Nhà đang bị đánh: giặc đã tới cổng nên không còn trong `incoming`. */
+  besieged?: boolean;
+};
 
 /** Người bị thương chiếm từ chừng này số cần có thì chữa trước, rẻ và nhanh hơn luyện người mới. */
 const MANY_HURT = 0.05;
@@ -68,7 +75,7 @@ export function nextBuilding(me: Pick<Me, "buildings" | "builds">): BuildingId {
 
 export function destination(o: Objective, me: Me): Destination {
   const open = (panel: Panel): Destination => ({ go: "panel", panel });
-  const building = (id: BuildingId) => open({ kind: "building", building: id });
+  const building = (id: BuildingId) => open({ kind: "building", building: id, tab: "upgrade" });
   const work = (id: BuildingId): Destination => ({ go: "panel", panel: { kind: "building", building: id }, job: true });
   const map = (search: Search): Destination => ({ go: "map", search });
   const inn = () => (me.buildings.main_hall < recruit.minMainHall ? building("main_hall") : open({ kind: "heroes", tab: "inn" }));
@@ -156,7 +163,10 @@ type Seeker = Pick<PlayerView, "id" | "x" | "y" | "power" | "troops" | "armySize
 /** Đông gấp đôi toán cướp thì thắng mà không hao bao nhiêu. */
 const comfortable = (level: number) => bandit(level).troops * 2;
 
-/** Sơn môn cướp được, xếp từ hợp nhất: gần, vừa sức, đúng phái đang cần tàn quyển. */
+/** Nhà mạnh quá thì đứng sau mọi nhà vừa sức, dù có gần hay đúng phái đang cần tới đâu: đem quân tới đó là mất trắng. */
+const TOO_STRONG = 1_000;
+
+/** Sơn môn cướp được, xếp từ hợp nhất: vừa sức, gần, đúng phái đang cần tàn quyển. */
 export function rankFoes(me: Pick<Seeker, "id" | "x" | "y" | "power">, all: Iterable<StrongholdView>, options: { guildTag: string | null; now: number; sect?: SectId | null }): { foe: StrongholdView; far: number }[] {
   const scored: { foe: StrongholdView; far: number; score: number }[] = [];
   for (const foe of all) {
@@ -165,7 +175,7 @@ export function rankFoes(me: Pick<Seeker, "id" | "x" | "y" | "power">, all: Iter
     // Dưới 0,8 thì mất phần thưởng và tăng ác danh, trên 1,2 thì dễ thua.
     const fit = ratio < 0.8 ? (0.8 - ratio) * 60 : Math.max(0, ratio - 1.2) * 40;
     const far = Math.hypot(foe.x - me.x, foe.y - me.y);
-    scored.push({ foe, far, score: far + fit + (options.sect && foe.sect !== options.sect ? 60 : 0) });
+    scored.push({ foe, far, score: far + fit + (options.sect && foe.sect !== options.sect ? 60 : 0) + (ratio > STRONG ? TOO_STRONG : 0) });
   }
   return scored.sort((a, b) => a.score - b.score || (a.foe.id < b.foe.id ? -1 : 1));
 }
@@ -325,11 +335,17 @@ export function duelErrand(me: Pick<PlayerView, "quests">): string | null {
   return me.quests.main.some((q) => q.id === DUEL_ONLY && undone(q)) ? questInfo(DUEL_ONLY).name : null;
 }
 
+/** Đã gom đủ mảnh của một võ công chưa học. */
+const canLearn = (me: Pick<Me, "fragments" | "learned" | "sect">, foreign: boolean): boolean =>
+  TECHNIQUES.some((t) => (me.fragments[t] ?? 0) >= technique.fragmentsNeeded && !me.learned.includes(t) && (!foreign || techniques[t].sect !== me.sect));
+
 /** Việc đang tự chạy thì trả về lúc xong, làm được ngay thì 0. Sắp hoàn tất miễn phí được cũng tính là làm được ngay. */
 function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): number {
   const { objective } = questInfo(quest.id);
   if (!objective) return 0;
   if (objective.what === "aid") return me.aidReadyAt > now ? me.aidReadyAt : 0;
+  // Chưa đủ mảnh thì vào Tàng Kinh Các cũng không bấm được gì: để việc khác lên trước, nhất là việc đi cướp cho có mảnh.
+  if (objective.kind === "reach" && (objective.what === "techniques" || objective.what === "foreign_techniques") && !canLearn(me, objective.what === "foreign_techniques")) return Infinity;
   const waiting = waitingFor(objective, me, armies);
   if (waiting) return freeNow(waiting, now) ? 0 : (waiting.end ?? (waiting.kind === "army" && waiting.state === "fight" ? now : Infinity));
   // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
@@ -349,8 +365,8 @@ export function focusOf(me: Busy, now: number, armies: readonly Sent[] = []): Fo
   if (ready) return { kind: "claim", quest: ready };
   if (chapterClaimable) return { kind: "chapter" };
   const open = main.filter((q) => !q.claimed);
-  // Toán cướp của nhiệm vụ giữ nhà đang trên đường tới: đừng chỉ người ta đem quân đi chỗ khác.
-  const guard = raidersAt(me) && open.find((q) => questInfo(q.id).objective?.what === "defend");
+  // Toán cướp của nhiệm vụ giữ nhà đang trên đường tới hay đang phá cổng: đừng chỉ người ta đem quân đi chỗ khác.
+  const guard = (me.besieged || raidersAt(me)) && open.find((q) => questInfo(q.id).objective?.what === "defend");
   if (guard) return { kind: "do", quest: guard };
   for (const quest of open) {
     const army = dugEnough(quest, me, now, armies);
@@ -366,12 +382,15 @@ const raidersAt = (me: Pick<Me, "incoming">): number | null => {
   return times.length ? Math.min(...times) : null;
 };
 
-/** `raiders`: ngồi nhà đợi giặc tới. `end` là lúc chúng tới cổng, chưa thấy bóng thì `null`. */
-export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "raiders"; end: number | null } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "ambush" | "demolish" | "away"; end: number | null };
+/** `raiders`: ngồi nhà đợi giặc tới. `end` là lúc chúng tới cổng, chưa thấy bóng thì `null`. `atGate`: đang đánh nhau ngoài cổng. */
+export type Waiting = { kind: "building" | "training" | "healing"; start: number; end: number } | { kind: "raiders"; end: number | null; atGate?: true } | { kind: "army"; id: string; state: "march" | "gather" | "fight" | "ambush" | "demolish" | "away"; end: number | null };
 
 /** Đạo quân đang đi làm đúng việc ấy, hoặc mọi đạo đều ở ngoài nên phải đợi một đạo về. */
 function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonly Sent[]): Waiting | null {
-  if (o.kind !== "count" || destination(o, me).go !== "map") return null;
+  const to = destination(o, me);
+  // Áp tiêu chọn người ở bảng riêng, nhưng cũng cần một đạo rảnh như mọi việc ngoài bản đồ.
+  const escorts = o.what === "escort" && to.go === "panel" && to.panel.kind === "activities";
+  if (o.kind !== "count" || (to.go !== "map" && !escorts)) return null;
   for (const { id, mode, state, own } of armies) {
     if (!own?.target || state === "station" || state === "return") continue;
     const aim = own.target.kind;
@@ -386,6 +405,7 @@ function sentFor(o: Objective, me: Pick<Busy, "maxArmies"> & Me, armies: readonl
       field_win: mode === "attack" && aim === "army",
       scout: mode === "scout",
       reinforce: mode === "reinforce",
+      escort: mode === "escort",
     }[o.what as string];
     if (fits) return { kind: "army", id, state, end: state === "gather" ? own.gatherEndsAt : state === "march" ? own.arriveAt : null };
   }
@@ -407,7 +427,7 @@ export function waitingFor(o: Objective, me: Omit<Busy, "quests">, armies: reado
     const queue = me.builds.reduce((a, b) => (b.end < a.end ? b : a));
     return { kind: "building", start: queue.start, end: queue.end };
   }
-  if (o.what === "defend") return { kind: "raiders", end: raidersAt(me) };
+  if (o.what === "defend") return me.besieged ? { kind: "raiders", end: null, atGate: true } : { kind: "raiders", end: raidersAt(me) };
   const trains = (o.kind === "count" && o.what === "train") || (o.kind === "reach" && o.what === "troops");
   // Chữa và luyện chạy song song: còn việc nào bỏ trống thì chưa phải là chờ.
   if (healFirst(o, me)) return null;
@@ -425,6 +445,21 @@ export function meanwhile(me: Pick<PlayerView, "buildings" | "builds" | "trainin
   if (open[0]) return open[0];
   const cost = trainCost("guard1", 20);
   return !me.training && !me.builds.some((b) => b.building === "training") && RESOURCES.every((r) => have[r] >= cost[r]) ? "training" : null;
+}
+
+/** Chừng này phần đệ tử đang nằm chờ chữa thì đạo quân đã mỏng thấy rõ. */
+const THINNED = 0.2;
+/**
+ * Nên chữa thương trước đã, dù đang làm việc gì: đông người nằm, thầy thuốc rảnh tay và kho đủ trả. Không nhắc thì người mới
+ * cứ đánh tiếp với đạo quân mỗi lúc một mỏng. Hồi một thì chưa nhắc: hồi hai có việc dạy chữa thương, phải còn người mà chữa.
+ */
+export function shouldHeal(me: Pick<PlayerView, "quests" | "healing" | "wounded" | "troops">, have: Resources, armies: readonly Sent[] = []): boolean {
+  const hurt = countTroops(me.wounded);
+  if (!hurt || me.healing || me.quests.chapter === 0) return false;
+  const cost = healCost(me.wounded);
+  // Người đang ở ngoài vẫn là người lành: cả đạo đi vắng thì mươi người nằm nhà chưa phải chuyện gấp.
+  const well = armies.reduce((sum, { own }) => sum + countTroops(own?.troops ?? {}), countTroops(me.troops));
+  return hurt >= (hurt + well) * THINNED && RESOURCES.every((r) => have[r] >= cost[r]);
 }
 
 /** Số việc nhận thưởng được, để đặt chấm đỏ. */

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { BUILDINGS, buildCost, heroes, MAX_BUILDING_LEVEL, unlocks, type BuildingId, type HeroId } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { buildingStats, hallUnlocks, helperOf, suggestBuilding, trainLevel, upgradeBlock } from "../src/ui/logic/buildings.ts";
-import { lastScout } from "../src/ui/logic/foes.ts";
+import { lastScout, stanceHolds } from "../src/ui/logic/foes.ts";
 import { learnable } from "../src/ui/logic/tasks.ts";
 
 const rich = { food: 1e9, wood: 1e9, iron: 1e9, silver: 1e9 };
@@ -46,6 +46,17 @@ test("tin do thám: lấy đúng chỗ, bỏ qua báo cáo loại khác", () => 
   const reports = [{ id: "b", at: 9, read: true, kind: "battle", target: { x: 3, y: 5 } }, scout(4, 8), scout(3, 7), scout(3, 1)] as unknown as Parameters<typeof lastScout>[0];
   expect(lastScout(reports, { x: 3, y: 5 })?.troops).toEqual({ guard1: 7 });
   expect(lastScout(reports, { x: 9, y: 5 })).toBeNull();
+});
+
+test("thế tỷ võ do thám được: môn phái ẩn cư đánh xong một trận là đổi, người chơi thì không", () => {
+  const seen = { at: 5 } as Parameters<typeof stanceHolds>[2];
+  const fought = (at: number, x = 3, kind = "stronghold") => [{ id: "b", at, read: true, kind: "battle", place: { kind, x, y: 5 } }] as unknown as Parameters<typeof stanceHolds>[0];
+  const home = { x: 3, y: 5, npc: true };
+  expect(stanceHolds([], home, seen)).toBe(true);
+  expect(stanceHolds(fought(4), home, seen)).toBe(true);
+  expect(stanceHolds(fought(9), home, seen)).toBe(false);
+  expect(stanceHolds(fought(9, 4), home, seen)).toBe(true);
+  expect(stanceHolds(fought(9), { ...home, npc: false }, seen)).toBe(true);
 });
 
 test("tham ngộ: cần đủ mảnh, đủ bạc và chưa học", () => {

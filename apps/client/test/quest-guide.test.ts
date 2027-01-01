@@ -5,7 +5,7 @@ import { describeObjective } from "@smtb/text";
 import { placeHero } from "../src/ui/activities/arena.tsx";
 import { shareAt } from "../src/ui/activities/stage/script.ts";
 import { stanceEdge } from "../src/ui/activities/stance.tsx";
-import { claimable, destination, findTarget, focusOf, gatherErrand, meanwhile, trainErrand, waitingFor, wants } from "../src/ui/activities/objective.ts";
+import { claimable, destination, findTarget, focusOf, gatherErrand, meanwhile, shouldHeal, trainErrand, waitingFor, wants } from "../src/ui/activities/objective.ts";
 import { nextButtons } from "../src/ui/activities/tracker.tsx";
 import { countUnread } from "../src/ui/social/chat.tsx";
 
@@ -22,6 +22,7 @@ const base = {
   tracking: null,
   sect: "thieu_lam" as const,
   fragments: {},
+  learned: [],
   guildId: null,
   encounters: [],
   wounded: {},
@@ -49,7 +50,7 @@ test("mọi nhiệm vụ đều có câu việc cần làm và một nơi để 
 test("nhiệm vụ đầu tiên là nâng Chính Điện và vòng chỉ dẫn đi đúng từng nút", () => {
   const first = CHAPTERS[0]!.quests[0]!;
   const to = destination(first.objective, player());
-  expect(to).toEqual({ go: "panel", panel: { kind: "building", building: "main_hall" } });
+  expect(to).toEqual({ go: "panel", panel: { kind: "building", building: "main_hall", tab: "upgrade" } });
   expect(nextButtons(to, null, null)).toEqual(["quest-tracker"]);
   expect(nextButtons(to, { kind: "building", building: "main_hall" }, null)).toContain("build-start");
   expect(nextButtons("tap", { kind: "building", building: "main_hall" }, null)).toEqual(["close"]);
@@ -61,6 +62,15 @@ test("công trình có hai thẻ thì vòng chỉ đúng thẻ trước khi ch�
   const upgrade = destination({ kind: "reach", what: "building", building: "clinic", level: 2 }, player({ buildings: { ...player().buildings, main_hall: 2, clinic: 1 } }));
   expect(nextButtons(upgrade, clinic, null)).toEqual(["build-finish", "build-start", "tab-upgrade"]);
   expect(nextButtons(destination({ kind: "count", what: "heal", count: 1 }, player()), clinic, null)).toEqual(["train-start", "heal-start", "tab-job"]);
+});
+
+test("tới để nâng cấp thì mở thẳng thẻ nâng cấp, tới để luyện hay chữa thì mở thẻ việc riêng", () => {
+  const at = (o: Objective) => destination(o, player({ buildings: { ...buildings, main_hall: 2 } }));
+  const first = CHAPTERS[1]!.quests[0]!.objective;
+  expect(first).toMatchObject({ what: "building", building: "training" });
+  expect(at(first)).toEqual({ go: "panel", panel: { kind: "building", building: "training", tab: "upgrade" } });
+  expect(at({ kind: "count", what: "train", count: 5 })).toEqual({ go: "panel", panel: { kind: "building", building: "training" }, job: true });
+  expect(at({ kind: "count", what: "heal", count: 5 })).toEqual({ go: "panel", panel: { kind: "building", building: "clinic" }, job: true });
 });
 
 test("công trình chạm trần Chính Điện thì dẫn tới Chính Điện trước", () => {
@@ -119,6 +129,16 @@ test("việc đang tự chạy thì chỉ sang việc khác, sắp hoàn tất m
   expect(focus({ builds: upgrade(NOW + 1_000) })).toMatchObject({ kind: "do", quest: { id: hall!.id } });
 });
 
+test("chưa đủ mảnh để tham ngộ thì chỉ sang việc làm được, đủ mảnh thì chỉ vào Tàng Kinh Các", () => {
+  const quest = (id: string) => ({ id, progress: 0, goal: 1, claimed: false });
+  const quests = { chapter: 2, main: [quest("c3_4"), quest("c3_7")], chapterClaimable: false };
+  const shown = (more: object = {}) => focusOf(player({ quests, learned: ["lien_phong_kiem"], ...more }), NOW);
+  expect(shown()).toMatchObject({ kind: "do", quest: { id: "c3_7" } });
+  expect(shown({ fragments: { luu_van_cong: 2, lien_phong_kiem: 3 } })).toMatchObject({ kind: "do", quest: { id: "c3_7" } });
+  expect(shown({ fragments: { luu_van_cong: 3 } })).toMatchObject({ kind: "do", quest: { id: "c3_4" } });
+  expect(shown({ quests: { ...quests, main: [quest("c3_4")] } })).toMatchObject({ kind: "do", quest: { id: "c3_4" } });
+});
+
 test("nhận thưởng luôn đứng trước, trọn chương đứng sau từng việc", () => {
   const at = (main: object[], chapterClaimable = false) => focusOf(player({ quests: { chapter: 0, main, chapterClaimable } }), NOW).kind;
   expect(at([quest(hall!.id), quest(second!.id, 2)])).toBe("claim");
@@ -138,6 +158,13 @@ test("đạo quân đang đi đánh sơn tặc thì nhiệm vụ sơn tặc là 
   expect(waitingFor(raid, player({ maxArmies: 2 }), [army("march", NOW + 20_000)])).toBeNull();
   // Do thám dùng chim câu, không cần đạo quân.
   expect(waitingFor({ kind: "count", what: "scout", count: 1 }, player(), [army("march", NOW + 20_000)])).toBeNull();
+  // Áp tiêu cũng cần một đạo rảnh: đạo duy nhất đang ở ngoài thì bấm "Lên đường" chỉ bị từ chối.
+  const escort: Objective = { kind: "count", what: "escort", count: 1 };
+  const open = { buildings: { ...buildings, main_hall: 3 } };
+  expect(waitingFor(escort, player(open))).toBeNull();
+  expect(waitingFor(escort, player(open), [army("return", NOW + 9_000)])).toMatchObject({ state: "away", end: NOW + 9_000 });
+  const cart = { ...(army("march", NOW + 60_000) as object), mode: "escort", own: { target: { kind: "post", id: "t1" }, arriveAt: NOW + 60_000, gatherEndsAt: null } } as never;
+  expect(waitingFor(escort, player({ ...open, maxArmies: 2 }), [cart])).toMatchObject({ state: "march", end: NOW + 60_000 });
   // Mọi việc đều đang chờ thì hiện việc sắp xong nhất.
   const find = (what: string) => CHAPTERS[0]!.quests.find((q) => (q.objective as { what: string }).what === what)!.id;
   const quests = { chapter: 0, main: [quest(find("train")), quest(find("bandit"))], chapterClaimable: false };
@@ -302,6 +329,9 @@ test("giữ nhà: chưa có giặc thì làm việc khác, giặc đang tới th
   const o: Objective = { kind: "count", what: "defend", count: 1 };
   expect(waitingFor(o, player({ incoming: [raid] }))).toEqual({ kind: "raiders", end: NOW + 60_000 });
   expect(waitingFor(o, player())).toEqual({ kind: "raiders", end: null });
+  // Giặc tới cổng rồi thì không còn trong danh sách đang kéo tới, nhưng càng không được chỉ người ta đem quân đi.
+  expect(focusOf(player({ besieged: true, ...chapterOne(main, 1) }), NOW)).toMatchObject({ kind: "do", quest: { id: "c2_thieu_lam" } });
+  expect(waitingFor(o, player({ besieged: true }))).toEqual({ kind: "raiders", end: null, atGate: true });
 });
 
 test("trong lúc chờ: thợ rảnh thì xây, hết thợ thì luyện, không đủ của thì thôi", () => {
@@ -314,6 +344,21 @@ test("trong lúc chờ: thợ rảnh thì xây, hết thợ thì luyện, không
   expect(meanwhile(player(), poor)).toBeNull();
   const to = { go: "panel", panel: { kind: "building", building: "farm" } } as const;
   expect(nextButtons(to, null, null, ["quest-meanwhile"])).toEqual(["quest-meanwhile"]);
+});
+
+test("nhắc chữa thương khi đạo quân đã mỏng, thầy thuốc rảnh và kho đủ trả", () => {
+  const rich = { food: 9_999, wood: 9_999, iron: 9_999, silver: 9_999 };
+  const at = (more: object, have = rich, out: object[] = []) => shouldHeal(player({ troops: { guard1: 120 }, wounded: { guard1: 80 }, ...chapterOne([], 2), ...more }) as never, have, out as never);
+  expect(at({})).toBe(true);
+  expect(at({ wounded: { guard1: 10 } })).toBe(false);
+  // Cả đạo quân đi vắng thì mươi người nằm nhà chưa phải chuyện gấp.
+  expect(at({ troops: {}, wounded: { guard1: 10 } }, rich, [{ own: { troops: { guard1: 200 } } }])).toBe(false);
+  expect(at({ troops: {} }, rich, [{ own: { troops: { guard1: 200 } } }])).toBe(true);
+  expect(at({ wounded: {} })).toBe(false);
+  expect(at({ healing: { start: NOW, end: NOW + 60_000, troops: { guard1: 30 } } })).toBe(false);
+  expect(at({}, { ...rich, food: 0 })).toBe(false);
+  // Hồi một để dành người bị thương cho việc dạy chữa thương ở hồi hai.
+  expect(at(chapterOne([]))).toBe(false);
 });
 
 test("đếm việc nhận thưởng được", () => {

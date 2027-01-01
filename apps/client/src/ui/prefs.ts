@@ -33,8 +33,8 @@ if (typeof document !== "undefined") {
   effect(mark);
 }
 
-/** `stance` thiếu là chưa chọn bao giờ, `null` là đã từ chối tỷ võ. */
-export type Formation = { heroes: HeroId[]; troops: Troops; stance?: StanceId | null };
+/** `all`: lần ấy đã đem đi hết người có thể đem. `stance` thiếu là chưa chọn bao giờ, `null` là đã từ chối tỷ võ. */
+export type Formation = { heroes: HeroId[]; troops: Troops; all?: boolean; stance?: StanceId | null };
 export const savedFormation = (mode: string): Formation | null => read(`army:${mode}`);
 export const saveFormation = (mode: string, formation: Formation): void => write(`army:${mode}`, formation);
 

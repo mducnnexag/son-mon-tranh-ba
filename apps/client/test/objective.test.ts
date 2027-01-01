@@ -23,16 +23,23 @@ test("đang theo dõi một võ công thì phái có võ công đó lên trướ
   expect(names([foe("gan", { x: 55 }), foe("dung_phai", { x: 75, sect: "minh_giao" })], "minh_giao")).toEqual(["dung_phai", "gan"]);
 });
 
+test("nhà quá mạnh đứng sau mọi nhà vừa sức, kể cả khi gần hơn hay đúng phái đang cần", () => {
+  const strong = foe("manh", { x: 52, power: 2_100, sect: "duong_mon" });
+  expect(names([strong, foe("vua_suc", { x: 85, power: 900 })], "duong_mon")).toEqual(["vua_suc", "manh"]);
+  // Không còn ai vừa sức thì vẫn phải chỉ ra một nhà.
+  expect(names([strong], "duong_mon")).toEqual(["manh"]);
+});
+
 const host = (main_hall: number) => ({
   buildings: { main_hall, training: 3, clinic: 2, library: 2, wall: 2, vault: 2, farm: 2, lumber: 2, mine: 2, market: 2 } as never,
-  builds: [], tracking: null, sect: "duong_mon" as const, fragments: {}, guildId: null, encounters: [], healing: null, wounded: {}, aidReadyAt: 0, incoming: [], campaign: { stars: [], sweeps: 0 },
+  builds: [], tracking: null, sect: "duong_mon" as const, fragments: {}, learned: [], guildId: null, encounters: [], healing: null, wounded: {}, aidReadyAt: 0, incoming: [], campaign: { stars: [], sweeps: 0 },
 });
 test("việc mới đều có nơi để tới: mời người, tỷ võ, mai phục, đặt bẫy", () => {
   const go = (what: "recruit" | "duel" | "ambush" | "trap", hall = 5) => destination({ kind: "count", what, count: 1 }, host(hall));
   expect(go("recruit")).toEqual({ go: "panel", panel: { kind: "heroes", tab: "inn" } });
   expect(destination({ kind: "reach", what: "heroes", count: 6 }, host(5))).toEqual(go("recruit"));
   // Khách Điếm chưa mở thì dẫn tới Chính Điện.
-  expect(go("recruit", 2)).toEqual({ go: "panel", panel: { kind: "building", building: "main_hall" } });
+  expect(go("recruit", 2)).toEqual({ go: "panel", panel: { kind: "building", building: "main_hall", tab: "upgrade" } });
   expect(go("duel")).toMatchObject({ go: "map", search: { find: "stronghold" } });
   expect(go("ambush")).toMatchObject({ go: "map", search: { find: "lair" } });
   expect(go("trap")).toMatchObject({ go: "map", search: { find: "yard" } });

@@ -15,7 +15,7 @@ export function Panels() {
     case "army":
       return <ArmyPanel key={`${open.mode}:${"id" in open.target ? open.target.id : ""}`} target={open.target} mode={open.mode} />;
     case "building":
-      return <BuildingPanel key={open.building} building={open.building} />;
+      return <BuildingPanel key={`${open.building}:${open.tab}`} building={open.building} first={open.tab} />;
     case "find":
       return <FindPanel />;
     case "heroes":

@@ -6,12 +6,12 @@ import { buildings, describeObjective } from "@smtb/text";
 import { armies as allArmies, armiesRev, me, resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { cameraAt, panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, run, toast, type IconName } from "../kit/index.tsx";
-import { goTo, objectOf, placeOf } from "../land.ts";
+import { goTo, myStronghold, objectOf, placeOf } from "../land.ts";
 import { tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, freeNow, healFirst, meanwhile, waitingFor, type Destination, type Focus, type Search, type Waiting } from "./objective.ts";
+import { destination, focusOf, freeNow, healFirst, meanwhile, shouldHeal, waitingFor, type Destination, type Focus, type Search, type Waiting } from "./objective.ts";
 
 type Watch = Extract<Focus, { kind: "watch" }>;
 
@@ -22,6 +22,9 @@ const sentByMe = () => {
   void armiesRev.value;
   return [...allArmies.values()].flatMap((a) => (a.owner === me.value?.id ? [{ ...a, digs: (a.own?.target && objectOf(a.own.target, "node")?.resource) ?? null }] : []));
 };
+
+/** Mình, kèm chuyện nhà có đang bị đánh hay không. */
+const myself = () => me.value && { ...me.value, besieged: !!myStronghold()?.underAttack };
 
 async function recall(army: string): Promise<void> {
   if ((await run("army.recall", { army })) !== undefined) toast(text.recalled, { icon: "back", tone: "good" });
@@ -40,7 +43,7 @@ function watching(focus: Watch): boolean {
 }
 
 export function QuestTracker() {
-  const player = me.value;
+  const player = myself();
   if (!player) return null;
   const armies = sentByMe();
   const focus = focusOf(player, worldNow(), armies);
@@ -131,7 +134,11 @@ export function QuestTracker() {
     else openPanel({ kind: "quests" });
   };
   const label = info.objective ? describeObjective(info.objective, quest.goal) : info.name;
-  const aside = waiting && !free ? meanwhile(player, resources.value ?? player.res) : null;
+  const have = resources.value ?? player.res;
+  const to = info.objective && destination(info.objective, player);
+  const atClinic = to?.go === "panel" && to.panel.kind === "building" && to.panel.building === "clinic";
+  const heal = !atClinic && shouldHeal(player, have, armies);
+  const aside = waiting && !free && !heal ? meanwhile(player, have) : null;
   const hint = info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : info.objective && healFirst(info.objective, player) ? ` · ${text.healFirst(countTroops(player.wounded))}` : "";
 
   return (
@@ -148,8 +155,15 @@ export function QuestTracker() {
         </span>
         <Icon name="arrow" />
       </button>
+      {heal && (
+        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: "clinic" })} data-testid="quest-heal">
+          <small>{text.healNow}</small>
+          <b>{text.healHurt(countTroops(player.wounded))}</b>
+          <Icon name="arrow" />
+        </button>
+      )}
       {aside && (
-        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: aside })} data-testid="quest-meanwhile">
+        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: aside, ...(aside !== "training" && { tab: "upgrade" }) })} data-testid="quest-meanwhile">
           <small>{text.meanwhile}</small>
           <b>{aside === "training" ? text.meanwhileTrain : text.meanwhileBuild(buildings[aside].name, player.buildings[aside] + 1)}</b>
           <Icon name="arrow" />
@@ -159,7 +173,7 @@ export function QuestTracker() {
   );
 }
 
-const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : w.kind === "raiders" && !w.end ? text.raidersSoon : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
+const waitText = (w: Waiting, left: number) => `${w.kind === "army" ? text.army[w.state] : w.kind === "raiders" && w.atGate ? text.atGate : w.kind === "raiders" && !w.end ? text.raidersSoon : text[w.kind]}${left > 0 ? ` · ${duration(left)}` : ""}`;
 
 // ───────────── Vòng chỉ dẫn ─────────────
 
@@ -243,7 +257,7 @@ export function GuideRing() {
 function find(): HTMLElement | null {
   // Đang có hộp thoại che màn hình thì thôi chỉ.
   if (document.querySelector(".dialog-back, .b-battle")) return null;
-  const player = me.value!;
+  const player = myself()!;
   const armies = sentByMe();
   const focus = focusOf(player, worldNow(), armies);
   if (focus.kind === "none") return null;

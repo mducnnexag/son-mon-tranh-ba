@@ -60,3 +60,41 @@ test("người mới lập môn phái, chỉ bấm theo vòng chỉ dẫn cũng 
   await player.click(`report-${report!.id}`);
   await expect(player.tid("report")).toContainText("Thắng");
 });
+
+/** Sang hồi hai bằng đúng lệnh của game, chỉ giữ lại những việc cần thử. */
+function openSecondChapter(player: Seat, keep: (id: string) => boolean): void {
+  const { server, state, id } = player;
+  server.world.act(() => state.act.main.forEach((quest) => (quest.claimed = true)));
+  server.world.execute(id, "chapter.claim", {});
+  server.world.act(() => {
+    state.act.main = state.act.main.filter((quest) => keep(quest.id));
+    server.game.touch(id, "quests");
+  });
+}
+
+test("vào hồi hai lúc đang luyện người, bấm dải nhiệm vụ vẫn tới thẳng chỗ nâng cấp", async ({ join, server }) => {
+  const player = await join("Thanh Phong", "hoa_son", { profile: { buildings: { main_hall: 2 } } });
+  openSecondChapter(player, () => true);
+  server.world.execute(player.id, "train.start", { troop: "guard1", count: 20 });
+  await expect(player.tid("quest-tracker")).toContainText("Nâng Diễn Võ Trường");
+  await player.click("quest-tracker");
+  await player.click("build-start");
+  await expect.poll(() => player.state.builds.map(({ building }) => building)).toEqual(["training"]);
+});
+
+test("luyện thêm người rồi thì chuyến đánh sau đem theo cả người mới", async ({ join, server }) => {
+  const player = await join("Thanh Phong", "hoa_son", { profile: { buildings: { main_hall: 2 }, troops: { guard1: 60, swift1: 60, ranged1: 60 }, heroLevel: 5 } });
+  openSecondChapter(player, (id) => id === "c2_3");
+  const prepare = async () => {
+    await expect(player.tid("quest-tracker")).toHaveAttribute("data-state", "doing");
+    await player.click("quest-tracker");
+    await player.click("act-attack");
+  };
+  await prepare();
+  await expect(player.tid("army-panel")).toContainText("180/");
+  await player.click("army-send");
+  server.skipUntil(() => player.armies.length === 0, { what: "quân đánh xong về nhà" });
+  server.shape(player.id, { troops: { guard1: 210, swift1: 40, ranged1: 40 } });
+  await prepare();
+  await expect(player.tid("army-panel")).toContainText("290/");
+});
