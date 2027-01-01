@@ -46,7 +46,7 @@ Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở sáu đi�
 
 ## 3. Yêu cầu phi chức năng
 
-Các con số dưới đây là mục tiêu, phải đo lại trên máy thật ở mốc M1.
+Các con số dưới đây là mục tiêu.
 
 | Hạng mục | Mục tiêu |
 | --- | --- |
@@ -60,6 +60,20 @@ Các con số dưới đây là mục tiêu, phải đo lại trên máy thật 
 | Vòng mô phỏng | 99% nhịp xong trong 50 ms ở mức sức chứa trên |
 | Mất dữ liệu khi sập | Tối đa 1 giây, không bao giờ lưu nửa chừng |
 | Màn hình | Điện thoại ưu tiên dọc; máy tính và máy tính bảng ngang |
+
+### Đã đo
+
+Máy thử 4 nhân, PostgreSQL thật, bot thử tải chạy chung máy với máy chủ.
+
+| Tình huống | Lệnh p95 | Nhịp p99 | Băng thông mỗi người | Kết quả |
+| --- | --- | --- | --- | --- |
+| 100 người mới, 100 đạo | 9 ms | 17 ms | 0,9 KB/giây | Đạt |
+| 170 người mới, 259 đạo | 66 ms | 26 ms | 1,6 KB/giây | Đạt |
+| 170 người đã phát triển, 508 đạo, 156 đạo đang đánh | 44–51 ms | 47–49 ms | 1,6–2,0 KB/giây | Đạt, nhịp sát ngưỡng |
+
+Mỗi người tối đa ba đạo nên phải 170 bot mới có 500 đạo. Độ trễ chưa gồm đường truyền thật. Tắt ngang máy chủ mất tối đa 1 giây dữ liệu.
+
+**Chưa đo:** khung hình và bộ nhớ trên điện thoại thật, Safari và Firefox.
 
 ## 4. Luật chơi bản thử
 
