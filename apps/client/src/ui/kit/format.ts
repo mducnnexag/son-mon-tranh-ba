@@ -20,6 +20,10 @@ export function duration(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+/** Cho chỗ hẹp: trên một giờ thì bỏ giây, ví dụ "4g23". */
+export const shortDuration = (seconds: number): string =>
+  seconds < 3600 ? duration(seconds) : seconds < 86_400 ? `${Math.floor(seconds / 3600)}g${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(seconds / 86_400)} ngày`;
+
 /** Cách đây bao lâu: "vừa xong", "5 phút trước". */
 export function ago(seconds: number): string {
   if (seconds < 60) return "vừa xong";

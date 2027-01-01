@@ -54,7 +54,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   quest_done: (p) => {
     const id = str(p, "id");
     const name = id && questInfo(id).name;
-    return { text: str(p, "kind") === "bounty" ? text.bountyDone(name) : text.questDone(name), icon: "quest", tone: "good", sound: "done" };
+    return { text: str(p, "kind") === "bounty" ? text.bountyDone(name, num(p, "count")) : text.questDone(name, num(p, "count")), icon: "quest", tone: "good", sound: "done" };
   },
   bounty_expired: (p) => {
     const id = str(p, "id");
@@ -73,7 +73,7 @@ const views: Record<NoticeCode, (p: Params, reward: Notice["reward"]) => NoticeV
   rally_started: (p) => ({ text: text.rallyStarted(who(p), str(p, "target")), icon: "rally", tone: "info", sound: "drum" }),
   rally_cancelled: () => ({ text: text.rallyCancelled, icon: "rally", tone: "info", sound: "notice" }),
   defense_wave: (p) => ({ text: num(p, "wave") === 0 ? text.defenseStarted(str(p, "host") ?? text.someone) : text.defenseWave(num(p, "wave")), icon: "shield", tone: "bad", sound: "drum" }),
-  defense_end: (p) => ({ text: text.defenseEnd(num(p, "points")), icon: "shield", tone: "good", sound: "victory" }),
+  defense_end: (p) => ({ text: text.defenseEnd(num(p, "waves"), num(p, "points")), icon: "shield", tone: "good", sound: "victory" }),
   shield_lost: () => ({ text: text.shieldLost, icon: "shield", tone: "bad", sound: "notice" }),
   army_returned: (_, reward) => ({ text: text.armyReturned(spoils(reward)), icon: "back", tone: "good", sound: "done" }),
   army_lost: () => ({ text: text.armyLost, icon: "wounded", tone: "bad", sound: "defeat" }),

@@ -9,6 +9,7 @@
     "alert alert" auto
     "left map" auto
     "left army" minmax(0, 1fr)
+    "work work" auto
     "chat chat" auto
     "nav nav" auto / minmax(0, 1fr) auto;
 }
@@ -297,20 +298,31 @@
   font-size: 0.875rem;
   animation: toast-in 140ms ease-out;
 }
-.queues {
-  display: grid;
+.hud-work {
+  grid-area: work;
+  display: flex;
+  justify-content: space-between;
   gap: 6px;
-  justify-items: start;
+  min-width: 0;
+  padding: 0 10px 8px;
+}
+.hud[data-selected] .hud-work {
+  visibility: hidden;
+}
+.queues {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
 }
 /* Thẻ tre ghi việc đang làm, vạch đáy là tiến độ. */
 .slip {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 88px;
+  gap: 5px;
+  min-width: var(--tap);
   min-height: var(--tap);
-  padding: 4px 10px 5px 7px;
+  padding: 4px 8px 5px 6px;
   text-align: left;
   background: var(--diep), var(--paper);
   border: 1.5px solid var(--ink);
@@ -337,6 +349,7 @@
   white-space: nowrap;
 }
 .slip i {
+  white-space: nowrap;
   font: 600 0.9rem/1.2 var(--font);
   font-variant-numeric: tabular-nums;
 }
@@ -356,16 +369,40 @@
   background: var(--hoe);
 }
 
-/* Trong sơn môn thì xếp ngang, để không che nhà hai bên. */
 @media (max-width: 899px) {
-  .hud[data-scene="home"] .queues {
-    display: flex;
-    flex-wrap: wrap;
+  .hud-work[data-tight] .slip {
+    justify-content: center;
+    padding-inline: 0;
   }
-  .hud[data-scene="home"] .slip {
-    gap: 5px;
-    min-width: 0;
-    padding-inline: 5px 8px;
+  /* Giờ vẫn đọc được bằng trình đọc màn hình. */
+  .hud-work[data-tight] .slip i {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .hud-work .armies {
+    display: flex;
+    gap: 6px;
+    padding: 0;
+  }
+  .hud-work .armies button {
+    display: flex;
+    align-items: center;
+    width: auto;
+    min-width: var(--tap);
+    height: var(--tap);
+  }
+  .hud-work .armies .portrait {
+    width: 40px;
+    height: 40px;
+  }
+  .hud-work .armies span.num {
+    width: auto;
+    padding: 0 7px;
+    border: 0;
+  }
+  .hud-work[data-tight] .armies span.num {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 
@@ -580,6 +617,7 @@
       "top top top top" auto
       "alert alert . ." auto
       "left left . ." auto
+      "work work . ." auto
       "army army . ." auto
       ". . . ." 1fr
       "map chat . nav" auto / auto minmax(0, 320px) minmax(0, 1fr) auto;
@@ -620,8 +658,21 @@
     padding-left: 16px;
     width: 300px;
   }
+  .hud-work {
+    display: grid;
+    justify-content: start;
+    gap: 0;
+    padding: 8px 0 0 16px;
+  }
+  .hud[data-selected] .hud-work {
+    visibility: visible;
+  }
+  .queues {
+    display: grid;
+  }
   .slip {
     width: 156px;
+    gap: 8px;
   }
   .slip b {
     position: static;
@@ -710,7 +761,7 @@
     grid-template-columns: 68px repeat(5, minmax(0, 1fr));
   }
   .nav button {
-    font-size: 0.65rem;
+    font-size: max(10.5px, 0.65rem);
   }
   .drawer[data-open] {
     grid-template-columns: repeat(5, 64px);
@@ -721,8 +772,5 @@
   .minimap {
     width: 92px;
   }
-  .queues {
-    grid-template-rows: repeat(2, auto);
-    grid-auto-flow: column;
-  }
+
 }

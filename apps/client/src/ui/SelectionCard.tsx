@@ -373,7 +373,7 @@ function Card({ target }: { target: Target }) {
         {view.lead}
         <div>
           <h2>{view.title}</h2>
-          <p class="clip">
+          <p>
             {view.relation && (
               <span class="rel" data-rel={view.relation}>
                 {text.relation[view.relation]}

@@ -750,7 +750,7 @@
 }
 .segments button {
   min-width: 50px;
-  min-height: 42px;
+  min-height: var(--tap);
   padding: 0 9px;
   font: 600 0.8125rem/1 var(--font);
   background: var(--paper-2);

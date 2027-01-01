@@ -58,9 +58,15 @@ const SHARE: Record<BuildingId, number> = {
   wall: 0.5,
 };
 
+/**
+ * Số giây nâng Chính Điện lên cấp 2, 3, … 10. Hai cấp đầu xong ngay trong buổi chơi đầu tiên, rồi chậm dần:
+ * cấp 4 trong buổi đầu, cấp 6 trong ngày đầu, cấp 10 khoảng cuối ngày thứ hai nếu chơi siêng.
+ */
+const MAIN_HALL_SECONDS = [60, 360, 1_800, 5_400, 10_800, 19_800, 32_400, 46_800, 64_800];
+
 /** Thời gian nâng lên `level` (từ 2 trở đi), tính bằng giây. */
 export function buildSeconds(building: BuildingId, level: number): number {
-  return Math.round(90 * 2 ** (level - 2) * SHARE[building]);
+  return Math.round(MAIN_HALL_SECONDS[level - 2]! * SHARE[building]);
 }
 
 /** Chi phí nâng lên `level`. Lương thực, gỗ và huyền thiết bằng nhau. */

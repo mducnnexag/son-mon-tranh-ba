@@ -15,7 +15,7 @@ const wholeMap = { t: "view.set", d: { x0: 0, y0: 0, x1: 127, y1: 127 } };
 const armiesSeen = (client: TestClient): ArmyView[] => client.messages.flatMap((m) => (m.t === "see" ? (m.d.armies ?? []) : []));
 
 test("đem quân đi cướp: nạn nhân được báo, người ngoài không biết quân số và đích đến", async () => {
-  const [robber, victim, witness] = [await server.join("Lâm Phong"), await server.join("Bạch Vân"), await server.join("Hắc Mộc")];
+  const [robber, victim, witness] = [await server.join("Lâm Phong"), await server.join("Bạch Vân"), await server.join("Ô Thạch")];
   const { game } = server;
   for (const { id } of [robber, victim]) game.state.players.get(id)!.shieldUntil = 0;
   witness.post(wholeMap);

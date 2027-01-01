@@ -51,7 +51,7 @@ test("tên không trùng, không phân biệt hoa thường, kể cả với mô
   expect(await error(await register("LÂM PHONG"))).toEqual([409, "name_taken"]);
   // Dấu tiếng Việt gửi dạng tách rời vẫn là cùng một tên.
   expect(await error(await register("lâm phong".normalize("NFD")))).toEqual([409, "name_taken"]);
-  expect(await error(await register("hắc mộc nhai"))).toEqual([409, "name_taken"]);
+  expect(await error(await register("ô thạch động"))).toEqual([409, "name_taken"]);
   expect((await register("Lam Phong")).status).toBe(200);
 });
 

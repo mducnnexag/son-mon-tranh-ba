@@ -18,8 +18,8 @@ import type { Surface } from "./surface.ts";
 import { type Frame, inRect, type Rect } from "./view-frame.ts";
 
 const YARD = new Color("#cdb283");
-const SMOKE = new Color("#4b4648");
-const SMOKE_LIGHT = new Color("#8d8580");
+const SMOKE = new Color("#5d5654");
+const SMOKE_LIGHT = new Color("#a39a92");
 const EMBER = new Color("#ff8a3a");
 const LANTERN = new Color("#ffb457");
 const DOME = new Color("#8fd6c4");
@@ -270,10 +270,10 @@ export class PlaceLayer {
     this.lively = true;
     const guard = this.#guard(s.id, s.sect, Math.min(12, frame.quality.troopsPerArmy), frame, foe, x, z, 1.68);
     frame.icons.bar(x, top, z, 56, 10, RELATION_COLOR[strongholdRelation(s)], guard.left, guard.rage);
-    if (Math.random() < frame.dt * (frame.quality.level > 1 ? 4 : 8)) {
+    if (Math.random() < frame.dt * (frame.quality.level > 1 ? 6 : 13)) {
       const px = x + (Math.random() - 0.5) * 1.8;
       const pz = z + (Math.random() - 0.5) * 1.4;
-      frame.particles.puff({ x: px, y: y + 0.6 + Math.random() * 0.7, z: pz, vx: 0.28 + Math.random() * 0.2, vy: 0.75, vz: -0.1, size: 0.16 + Math.random() * 0.1, grow: 2.8, spin: 0.6, drag: 0.35, life: 2.6, tint: Math.random() < 0.5 ? SMOKE : SMOKE_LIGHT });
+      frame.particles.puff({ x: px, y: y + 0.6 + Math.random() * 0.7, z: pz, vx: 0.28 + Math.random() * 0.2, vy: 0.75, vz: -0.1, size: 0.1 + Math.random() * 0.07, grow: 2.7, spin: 0.6, drag: 0.35, life: 2.6, tint: Math.random() < 0.5 ? SMOKE : SMOKE_LIGHT });
       if (Math.random() < 0.6) frame.particles.spark(px, y + 0.5 + Math.random() * 0.5, pz, 0.16, EMBER, 0.5);
     }
     if (frame.night > 0.2) frame.decals.add(Decal.glow, x, y + 0.06, z, 3.4, EMBER, 0.45 * frame.night);

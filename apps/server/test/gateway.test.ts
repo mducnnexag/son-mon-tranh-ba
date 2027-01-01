@@ -339,7 +339,7 @@ test("chiến báo và thông báo chỉ tới đúng người, chiến báo đ�
 // ───────────── Trò chuyện ─────────────
 
 test("chat tới mọi người trừ người đã chặn, có giới hạn nhịp và cấm chat", async () => {
-  const [a, b, c] = [await server.join("Lâm Phong"), await server.join("Bạch Vân"), await server.join("Hắc Mộc")];
+  const [a, b, c] = [await server.join("Lâm Phong"), await server.join("Bạch Vân"), await server.join("Ô Thạch")];
   server.game.state.players.get(c.id)!.blocked.push(a.id);
   expect(await a.command("chat.send", { channel: "world", text: "Chào\u202e <b>cả nhà</b>" })).toMatchObject({ t: "ok", d: null });
   const message = (await b.next("chat")).d;

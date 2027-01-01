@@ -21,7 +21,8 @@ export function useForce(options: { virtual?: boolean; foe?: Side | null; extra?
   const available: Troops = options.virtual
     ? Object.fromEntries((player.buildings.training >= unlocks.secondTier ? VIRTUAL_2 : VIRTUAL_1).map((t) => [t, max]))
     : player.troops;
-  const free = player.heroes.filter((h) => !h.armyId).sort((a, b) => b.level - a.level);
+  // Quân ảo thì hiệp khách đang ở ngoài vẫn góp mặt được.
+  const free = player.heroes.filter((h) => options.virtual || !h.armyId).sort((a, b) => b.level - a.level);
   const foeBranch = options.foe ? mainBranch(options.foe.troops) : null;
   const fill = () => (foeBranch ? counterTroops(available, max, foeBranch) : options.virtual ? balancedTroops(available, max) : mostTroops(available, max));
   const [value, setValue] = useState<Force>(() => ({
@@ -58,7 +59,7 @@ export function ForcePicker({ state, min = 0 }: { state: ForceState; min?: numbe
       <div class="b-force-heroes" role="group" aria-label={force.lead}>
         {all.map((h) => {
           const at = value.heroes.indexOf(h.id);
-          const busy = !!h.armyId;
+          const busy = !virtual && !!h.armyId;
           return (
             <button key={h.id} type="button" class="b-force-hero" aria-pressed={at >= 0} disabled={busy} onClick={() => toggle(h.id)} data-testid={`force-hero-${h.id}`}>
               <HeroPortrait hero={h.id} size={60} />

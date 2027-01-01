@@ -217,6 +217,7 @@ export class Game implements GameCore {
     const command = allCommands()[name] as Commands[K];
     const result = command ? command(this, actor, args) : this.activities.execute(this, player, name, args);
     if (result === undefined) fail("unknown");
+    this.touchQuietly(player);
     return result;
   }
 
@@ -345,7 +346,11 @@ export class Game implements GameCore {
   }
 
   emit(event: GameEvent): void {
-    if ("player" in event && this.state.players.get(event.player)?.npc) return;
+    if ("player" in event) {
+      if (this.state.players.get(event.player)?.npc) return;
+      // Hoạt động có thể ghi lại điều không hiện ra màn hình, nhưng vẫn phải được lưu.
+      this.touchQuietly(event.player);
+    }
     this.activities.onEvent(this, event);
   }
 

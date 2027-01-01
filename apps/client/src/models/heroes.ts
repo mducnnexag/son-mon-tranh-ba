@@ -474,15 +474,18 @@ export function boss(b: Sculpt): void {
   });
 }
 
-/** Khung ảnh chân dung: tâm ngắm theo chiều cao, nửa bề cao khung và góc quay người, theo đơn vị model. */
+/**
+ * Khung ảnh chân dung: tâm ngắm theo chiều cao (và ngang), nửa bề cao khung, góc quay người, theo đơn vị model.
+ * Chọn sao cho vật đặc trưng của từng người nằm trong khung mà mặt vẫn rõ ở cỡ 56 điểm ảnh.
+ */
 export const portraitFrames: Record<HeroId, { y: number; half: number; turn: number; x?: number }> = {
-  nhat_dau: { y: 0.5, half: 0.24, turn: 0.35 },
-  giac_hai: { y: 0.64, half: 0.3, turn: 0.35 },
-  vien_dung: { y: 0.66, half: 0.3, turn: 0.35 },
-  lao_thiet: { y: 0.6, half: 0.28, turn: 0.35 },
-  tham_tieu_lau: { y: 0.66, half: 0.27, turn: 0.35 },
-  co_kiem_no: { y: 0.66, half: 0.3, turn: 0.35 },
-  quy_tieu_that: { y: 0.52, half: 0.26, turn: 0.35 },
-  do_tam_dao: { y: 0.66, half: 0.3, turn: 0.35 },
-  da_vo_nguyet: { y: 0.68, half: 0.29, turn: 0.35 },
+  nhat_dau: { y: 0.46, half: 0.37, turn: 0.8 },
+  giac_hai: { y: 0.6, half: 0.39, turn: 0.35 },
+  vien_dung: { y: 0.75, half: 0.39, turn: 0.35, x: -0.03 },
+  lao_thiet: { y: 0.67, half: 0.37, turn: 0.35, x: -0.08 },
+  tham_tieu_lau: { y: 0.68, half: 0.36, turn: 0.6, x: -0.06 },
+  co_kiem_no: { y: 0.64, half: 0.36, turn: 0.35 },
+  quy_tieu_that: { y: 0.57, half: 0.32, turn: 0.35 },
+  do_tam_dao: { y: 0.67, half: 0.47, turn: -0.88 },
+  da_vo_nguyet: { y: 0.78, half: 0.4, turn: 0.35 },
 };

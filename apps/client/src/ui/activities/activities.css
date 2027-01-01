@@ -41,6 +41,10 @@
   /* Băng giấy xé chéo. */
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
 }
+/* Chừa mặt Ma Đầu ra. */
+.b-banner[data-kind="boss"] .b-banner-text {
+  max-width: 66%;
+}
 .b-banner-text h3 {
   font-size: 1.3rem;
 }
@@ -1651,7 +1655,7 @@ button.b-board-row {
   align-items: center;
   gap: 12px;
   width: 100%;
-  font: 400 1.15rem/1.2 var(--display);
+  font: 400 1.02rem/1.2 var(--display);
 }
 .b-duel-names > :last-child {
   text-align: right;
@@ -1770,7 +1774,7 @@ button.b-board-row {
 .b-power {
   position: relative;
   width: 100%;
-  max-width: 190px;
+  max-width: 156px;
   height: 26px;
   overflow: hidden;
   background: var(--paper);
@@ -1805,6 +1809,8 @@ button.b-board-row {
   opacity: 1;
 }
 .b-rounds {
+  position: relative;
+  z-index: 1;
   display: grid;
   gap: 6px;
   width: min(420px, 100%);

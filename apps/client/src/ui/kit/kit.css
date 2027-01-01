@@ -482,7 +482,7 @@ input[type="range"]:disabled {
 }
 .seal small {
   display: block;
-  font: 600 calc(var(--size, 44px) * 0.2) / 1.1 var(--font);
+  font: 600 max(10.5px, calc(var(--size, 44px) * 0.2)) / 1.1 var(--font);
 }
 
 /* ── Huy hiệu môn phái ── */
@@ -548,6 +548,8 @@ input[type="range"]:disabled {
 .portrait {
   position: relative;
   display: block;
+  width: var(--size);
+  height: var(--size);
   flex: none;
   overflow: hidden;
   background: linear-gradient(#fff3, #0000 60%), color-mix(in srgb, var(--sect, var(--paper-3)) 45%, var(--paper-3));

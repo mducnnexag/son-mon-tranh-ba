@@ -132,21 +132,21 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
 
   test("công cụ quản trị: mã mời, cấm chat, cấp lại mã khôi phục, thông báo", async () => {
     await boot();
-    const { cookie, code: oldCode } = await register("Hắc Mộc");
+    const { cookie, code: oldCode } = await register("Ô Thạch");
     const { client } = await enter(cookie);
 
     const invite = (await admin("invite", "--uses", "1", "--note", "thử")).trim();
     expect((await api("/api/register", { invite: "", name: "Không Mời", sect: "hoa_son" })).status).toBe(403);
     expect((await api("/api/register", { invite: invite.toLowerCase(), name: "Có Mời", sect: "hoa_son" })).status).toBe(200);
     expect((await api("/api/register", { invite, name: "Hết Lượt", sect: "hoa_son" })).status).toBe(403);
-    expect(await admin("players")).toContain("Hắc Mộc");
+    expect(await admin("players")).toContain("Ô Thạch");
 
     expect(await admin("say", "Bảo trì sau 5 phút")).toContain("Đã gửi");
     expect((await client.next("notice", (m) => m.d.code === "server_message")).d.params).toEqual({ text: "Bảo trì sau 5 phút" });
-    expect(await admin("mute", "hắc mộc", "10")).toContain("10 phút");
+    expect(await admin("mute", "ô thạch", "10")).toContain("10 phút");
     expect(await client.command("chat.send", { channel: "world", text: "a" })).toMatchObject({ d: { code: "muted" } });
 
-    const newCode = /: (\S+)/.exec(await admin("recovery", "Hắc Mộc"))![1]!;
+    const newCode = /: (\S+)/.exec(await admin("recovery", "Ô Thạch"))![1]!;
     expect(await client.closed).toBe(4005);
     expect((await api("/api/recover", { code: oldCode })).status).toBe(403);
     expect((await api("/api/recover", { code: newCode })).status).toBe(200);

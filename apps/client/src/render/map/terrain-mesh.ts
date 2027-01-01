@@ -17,7 +17,7 @@ const C = {
   straw: rgb("#d3c67f"),
   grass: rgb("#b3b766"),
   moss: rgb("#8fa858"),
-  sand: rgb("#eddcae"),
+  sand: rgb("#e6dbb4"),
   bed: rgb("#8fa98e"),
   bedDeep: rgb("#3c6a72"),
   wood: rgb("#7f9a52"),
@@ -242,16 +242,17 @@ function buildWater(surface: Surface): Mesh {
           float w = wobble(vAt);
           float far = vShore.x + w * 0.1;
           vec3 color = mix(vec3(0.17, 0.42, 0.40), vec3(0.03, 0.125, 0.215), smoothstep(0.1, 4.5, far));
-          // Ba vành bọt như nét khắc gỗ, trôi chậm vào bờ và mờ dần ra xa.
-          float ring = fract(far * 1.05 + uTime * 0.13);
-          float soft = fwidth(far) * 1.2 + 0.01;
-          float foam = (smoothstep(0.86 - soft, 0.86 + soft, ring) - smoothstep(1.0 - soft, 1.0, ring)) * (1.0 - smoothstep(0.9, 3.1, far)) * 0.75;
-          foam = max(foam, 1.0 - smoothstep(0.02, 0.06, vShore.y + w * 0.012));
+          float soft = fwidth(far) + 0.008;
+          // Một viền bọt sát bờ, thêm một gợn mảnh ra vào theo nhịp sóng và đứt quãng.
+          float beat = sin(uTime * 0.55 + vAt.x * 0.21 + vAt.y * 0.17);
+          float line = 1.0 - smoothstep(0.022, 0.022 + soft, abs(far - 0.72 - 0.2 * beat));
+          float foam = line * (0.3 - 0.14 * beat) * smoothstep(-0.25, 0.35, sin(vAt.x * 0.9 + sin(vAt.y * 1.1) * 1.4) + 0.3);
+          foam = max(foam, (1.0 - smoothstep(0.015, 0.05, vShore.y + w * 0.012)) * 0.8);
           // Nét sóng ngắn ngoài xa.
           float row = sin(vAt.y * 2.1 + sin(vAt.x * 0.9) * 0.8);
           float dash = smoothstep(0.985, 0.995, row) * smoothstep(0.72, 0.84, sin(vAt.x * 1.5 + floor(vAt.y * 0.334) * 2.4 + uTime * 0.22));
-          foam = max(foam, dash * 0.34 * smoothstep(1.6, 3.2, far));
-          color = mix(color, vec3(0.90, 0.83, 0.68), foam);
+          foam = max(foam, dash * 0.26 * smoothstep(1.6, 3.2, far));
+          color = mix(color, vec3(0.80, 0.88, 0.80), foam);
           vec4 ink = vec4(color * uLight, clamp(0.72 + vShore.y * 1.6 + foam * 0.3, 0.0, 1.0) * smoothstep(-0.03, 0.01, vShore.y));
           // @out
         }`,

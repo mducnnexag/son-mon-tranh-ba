@@ -110,15 +110,17 @@ Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
 
 | Cấp | Thời gian xây Chính Điện | Chi phí mỗi loại | Sản lượng mỗi giờ của mỏ |
 | --- | --- | --- | --- |
-| 2 | 1,5 phút | 200 | 810 |
-| 4 | 6 phút | 720 | 1.500 |
-| 6 | 24 phút | 2.600 | 2.700 |
-| 8 | 1 giờ 36 phút | 9.400 | 4.900 |
-| 10 | 6 giờ 24 phút | 34.000 | 8.900 |
+| 2 | 1 phút | 200 | 810 |
+| 4 | 30 phút | 720 | 1.500 |
+| 6 | 3 giờ | 2.600 | 2.700 |
+| 8 | 9 giờ | 9.400 | 4.900 |
+| 10 | 18 giờ | 34.000 | 8.900 |
 
-- Công thức: thời gian = 90 giây × 2^(cấp − 2); chi phí = 200 × 1,9^(cấp − 2); sản lượng = 600 × 1,35^(cấp − 1).
+- Thời gian xây nằm trong bảng `MAIN_HALL_SECONDS`; chi phí = 200 × 1,9^(cấp − 2); sản lượng = 600 × 1,35^(cấp − 1).
 - Bảy công trình còn lại tốn một nửa thời gian và chi phí của Chính Điện cùng cấp.
-- Nâng tất cả lên cấp 10 cần khoảng 29 giờ nếu hai hàng chờ luôn đầy. Trong thời gian đó mỏ nhà chỉ làm ra gần một nửa chi phí, phần còn lại phải đi thu thập hoặc cướp.
+- Dưới 60 giây thì hoàn tất ngay, miễn phí. Nhờ vậy vài phút đầu trôi nhanh.
+
+Đo bằng người chơi máy bấm gần tối ưu (`node packages/sim/balance/pacing.ts`), cả thẻ tăng tốc lẫn phần thưởng nhiệm vụ: Chính Điện cấp 4 sau 11–16 phút, cấp 6 sau 2–3 giờ, cấp 8 sau 12 giờ, cấp 9 sau khoảng một ngày. Người thật sẽ chậm hơn. Công thức cũ cho lên cấp tối đa trong chưa tới một ngày, nên đợt thử 3 ngày sẽ hết việc để làm.
 
 ### 4.4 Hành quân
 

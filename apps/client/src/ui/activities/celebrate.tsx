@@ -73,6 +73,7 @@ let shows = 0;
 
 /** Hiện một màn lớn. Đang có màn khác thì đợi tới lượt. */
 export function celebrate(view: Show["view"]): void {
+  flash.value = null; // Phần thưởng đang bay lên thì nhường chỗ.
   queue.value = [...queue.value, { id: ++shows, view }];
 }
 

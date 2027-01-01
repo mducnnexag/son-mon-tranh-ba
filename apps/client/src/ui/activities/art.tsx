@@ -376,7 +376,7 @@ export function Battlefield({ kind }: { kind: SceneryKind }) {
 
 export function Banner({ kind, title, children }: { kind: SceneryKind; title: ComponentChildren; children?: ComponentChildren }) {
   return (
-    <div class="b-banner">
+    <div class="b-banner" data-kind={kind}>
       <Scenery kind={kind} aside />
       <div class="b-banner-text">
         <h3>{title}</h3>

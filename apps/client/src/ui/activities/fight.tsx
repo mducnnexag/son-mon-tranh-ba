@@ -195,7 +195,7 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
           {loot.length > 0 && <LootGrid loot={loot} pop />}
           {show.note && <p>{show.note}</p>}
           {children ?? (
-            <Button kind="gold" onClick={onDone} testid="battle-done">
+            <Button kind="gold" big onClick={onDone} testid="battle-done">
               {won && loot.length > 0 ? "Nhận lấy" : "Xong"}
             </Button>
           )}

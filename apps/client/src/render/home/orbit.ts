@@ -15,10 +15,13 @@ const OUTLINE: readonly Point[] = [
   [-4.9, 0.5, 9.4], [4.9, 0.5, 9.4], [-6.3, 0.7, 4], [6.3, 0.7, 4], [-6.2, 3.1, -4], [6.2, 3.1, -4], [-4.2, 9.6, -8.6], [5, 10.4, -8.6],
 ];
 
+/** Góc ngẩng lúc lùi xa nhất. */
+export const farPitch = (portrait: boolean): number => (portrait ? 0.62 : 0.55);
+
 /** Góc ngẩng camera: càng lại gần càng hạ thấp cho thấy bề thế của nhà cửa. */
 export function pitchAt(distance: number, range: Range, portrait: boolean): number {
   const t = smoothstep(range.near, range.far, distance);
-  return lerp(0.46, portrait ? 0.68 : 0.55, t);
+  return lerp(0.46, farPitch(portrait), t);
 }
 
 /** Điểm camera nhìn vào. */
@@ -39,27 +42,34 @@ export function clampPose(pose: Pose, range: Range): Pose {
 }
 
 /**
- * Khoảng cách vừa đủ để cả ngọn núi lọt khung hình tỷ lệ `aspect`.
- * `top` và `bottom`: phần chiều cao bị giao diện che ở hai đầu, 0 tới 1.
+ * Lùi xa bao nhiêu thì cả ngọn núi nằm gọn trong phần màn hình không bị giao diện che, và phải dời hình bao nhiêu để nó nằm giữa phần đó.
+ * `top`, `bottom`: phần chiều cao bị che ở hai đầu, 0 tới 1. `shift`: dời lên trên, tính theo chiều cao màn hình (âm là dời xuống).
  */
-export function fitDistance(aspect: number, portrait: boolean, top: number, bottom: number): number {
+export function fitMountain(aspect: number, pitch: number, top: number, bottom: number): { distance: number; shift: number } {
   const half = Math.tan((FOV * Math.PI) / 360);
   const focus = focusAt(0.5);
-  let low = 10;
-  let high = 90;
-  for (let i = 0; i < 18; i++) {
-    const distance = (low + high) / 2;
-    const pitch = portrait ? 0.68 : 0.55;
-    const [s, c] = [Math.sin(pitch), Math.cos(pitch)];
-    const fits = OUTLINE.every(([x, y, z]) => {
+  const [s, c] = [Math.sin(pitch), Math.cos(pitch)];
+  const measure = (distance: number) => {
+    let [side, high, low] = [0, -Infinity, Infinity];
+    for (const [x, y, z] of OUTLINE) {
       const dy = y - focus.y;
       const dz = z - focus.z;
-      const depth = distance - (dz * c + dy * s);
+      const depth = Math.max(1, distance - (dz * c + dy * s));
       const up = (dy * c - dz * s) / (depth * half);
-      return depth > 1 && Math.abs(x - focus.x) / (depth * half * aspect) < 1.02 && up < 1 - top * 2 && up > -1 + bottom * 2;
-    });
-    if (fits) high = distance;
-    else low = distance;
+      side = Math.max(side, Math.abs(x - focus.x) / (depth * half * aspect));
+      high = Math.max(high, up);
+      low = Math.min(low, up);
+    }
+    return { side, high, low };
+  };
+  let near = 10;
+  let far = 90;
+  for (let i = 0; i < 18; i++) {
+    const distance = (near + far) / 2;
+    const { side, high, low } = measure(distance);
+    if (side < 1.02 && high - low < 2 * (1 - top - bottom)) far = distance;
+    else near = distance;
   }
-  return high;
+  const { high, low } = measure(far);
+  return { distance: far, shift: (bottom - top - (high + low) / 2) / 2 };
 }

@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { RESOURCES, type Resources, type Troops, TROOPS } from "@smtb/config";
 import type { ReportBody, ReportPlace, ReportView, SideReport, Target } from "@smtb/protocol";
 import { countTroops } from "@smtb/sim/shared";
-import { contests, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
+import { contests, foeName, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
 import { send } from "../../net/link.ts";
 import { me, objects, reports, strongholds, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
@@ -32,7 +32,7 @@ export function headline(r: ReportBody): { title: string; note: string; icon: Ic
     case "battle": {
       const home = r.role === "defend" && r.place.kind === "stronghold";
       return {
-        title: home ? text.defendHome(r.foe.name || text.places.bandit) : r.role === "defend" ? text.defendField(r.foe.name || text.places.army) : text.attackPlace(placeName(r.place)),
+        title: home ? text.defendHome(foeName(r.foe.name) || text.places.bandit) : r.role === "defend" ? text.defendField(foeName(r.foe.name) || text.places.army) : text.attackPlace(placeName(r.place)),
         note: text.outcome[r.outcome],
         icon: home ? "shield" : "attack",
         tone: r.outcome === "win" ? "good" : r.outcome === "loss" ? "bad" : "plain",
@@ -245,7 +245,7 @@ function SideCard({ side, mine, fallback }: { side: SideReport; mine?: boolean; 
       <div class="row">
         {lead ? <HeroPortrait hero={lead.id} size={52} alt={heroes[lead.id].name} /> : <Crest sect={side.sect} size={52} />}
         <span class="grow">
-          <b class="b-clamp">{mine ? common.you : side.name || fallback}</b>
+          <b class="b-clamp">{mine ? common.you : fallback}</b>
           <small class="muted">{side.heroes.map((h) => `${heroes[h.id].name} ${h.level}`).join(", ") || text.noHero}</small>
         </span>
       </div>
@@ -274,7 +274,7 @@ function BattleReport({ report: r }: { report: Battle }) {
   const home = r.role === "defend" && r.place.kind === "stronghold";
   const won = r.outcome === "win";
   const why = explainBattle(r);
-  const foeName = r.foe.name || placeName(r.place);
+  const foeTitle = foeName(r.foe.name) || placeName(r.place);
   const foe = [...strongholds.values()].find((s) => s.name === r.foe.name && s.id !== me.value?.id);
   const gains = won || r.role === "attack" ? lootOf({ res: r.loot, xp: r.xp }) : [];
   const target: Target | null =
@@ -286,13 +286,13 @@ function BattleReport({ report: r }: { report: Battle }) {
     <>
       <div class="b-verdict" data-outcome={r.outcome}>
         <Stamp text={text.outcome[r.outcome]} tone={won ? "var(--son)" : "var(--ink)"} />
-        <Button icon="time" onClick={() => void showBattle({ outcome: r.outcome, me: r.me, foe: { ...r.foe, name: foeName }, log: r.log, loot: won ? r.loot : {}, fragment: won ? r.fragment : null })} testid="report-replay">
+        <Button icon="time" onClick={() => void showBattle({ outcome: r.outcome, me: r.me, foe: { ...r.foe, name: foeTitle }, log: r.log, loot: won ? r.loot : {}, fragment: won ? r.fragment : null })} testid="report-replay">
           {text.replay}
         </Button>
       </div>
       <div class="b-versus">
         <SideCard side={r.me} mine fallback="" />
-        <SideCard side={r.foe} fallback={foeName} />
+        <SideCard side={r.foe} fallback={foeTitle} />
       </div>
 
       <section class="b-why" data-testid="report-why">

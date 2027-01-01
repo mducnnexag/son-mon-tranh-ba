@@ -4,7 +4,7 @@ import { buildings as buildingText, branches } from "@smtb/text";
 import { countTroops } from "@smtb/sim/shared";
 import { me, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
-import { buildingIcons, buildingTones, duration, full, Icon, run, type IconName } from "../kit/index.tsx";
+import { buildingIcons, buildingTones, full, Icon, shortDuration, run, type IconName } from "../kit/index.tsx";
 import { suggestBuilding } from "../logic/buildings.ts";
 import { playSound } from "../sound.ts";
 
@@ -14,7 +14,7 @@ const words = {
   idleShort: "Xây",
   train: (name: string) => `Luyện ${name}`,
   healing: "Đang chữa",
-  hurt: (n: number) => `${full(n)} người đau`,
+  hurt: (n: number) => `${full(n)} người bị thương`,
   list: "Việc đang làm",
 };
 
@@ -40,7 +40,7 @@ function Slip(props: { icon: IconName; tone: string; name: string; short?: strin
       <span>
         <b>{props.name}</b>
         {props.short && <i class="num" aria-hidden="true">{props.short}</i>}
-        {end !== undefined && (props.hot ? <i>{words.finish}</i> : <i class="num">{duration((end - now) / 1000)}</i>)}
+        {end !== undefined && (props.hot ? <i>{words.finish}</i> : <i class="num">{shortDuration((end - now) / 1000)}</i>)}
       </span>
       {start !== undefined && end !== undefined && !props.hot && <s style={{ width: `${Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start))) * 100}%` }} />}
     </button>

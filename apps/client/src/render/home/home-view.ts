@@ -20,7 +20,7 @@ import { Particles } from "../common/particles.ts";
 import type { Quality } from "../common/quality.ts";
 import { forcedHour, type Pace, type SceneView } from "../view.ts";
 import { Backdrop } from "./backdrop.ts";
-import { clampPose, FOV, fitDistance, focusAt, pitchAt, type Pose, type Range } from "./orbit.ts";
+import { clampPose, farPitch, fitMountain, FOV, focusAt, pitchAt, type Pose, type Range } from "./orbit.ts";
 import { HomePeople } from "./people.ts";
 import { pickBuilding } from "./pick-building.ts";
 import { Sites } from "./sites.ts";
@@ -70,6 +70,8 @@ export class HomeView implements SceneView {
   #height = 1;
   #portrait = true;
   #range: Range = { near: NEAREST, far: 40 };
+  /** Hình dời xuống bao nhiêu điểm ảnh để núi nằm dưới thanh tài nguyên. */
+  #lower = 0;
   #touchedAt = 0;
   #pose: Pose = { yaw: 0, climb: 0.5, distance: 40 };
   /** Camera đang ở đâu. Mỗi khung hình nó trượt dần về chỗ `#pose` hoặc công trình đang mở. */
@@ -146,7 +148,10 @@ export class HomeView implements SceneView {
     this.#portrait = width / height < 0.85;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.#range = { near: NEAREST, far: fitDistance(width / height, this.#portrait, this.#portrait ? 0.13 : 0.1, this.#portrait ? 0.15 : 0.12) };
+    // Trên điện thoại, thanh tài nguyên, việc đang chờ và hàng đợi chiếm gần một phần ba phía trên.
+    const fit = this.#portrait ? fitMountain(width / height, farPitch(true), 0.315, 0.125) : fitMountain(width / height, farPitch(false), 0.1, 0.12);
+    this.#range = { near: NEAREST, far: fit.distance };
+    this.#lower = fit.shift * height;
     this.#pose = clampPose(full ? { ...this.#pose, distance: this.#range.far } : this.#pose, this.#range);
     this.#touchedAt = performance.now();
   }
@@ -258,7 +263,7 @@ export class HomeView implements SceneView {
       };
     } else {
       const { yaw, climb, distance } = this.#pose;
-      goal = { ...focusAt(climb), yaw, pitch: pitchAt(distance, this.#range, this.#portrait), distance, shiftX: 0, shiftY: this.#portrait ? -this.#height * 0.04 : 0 };
+      goal = { ...focusAt(climb), yaw, pitch: pitchAt(distance, this.#range, this.#portrait), distance, shiftX: 0, shiftY: this.#lower * smoothstep(this.#range.near, this.#range.far, distance) };
     }
     const ease = 1 - Math.exp(-dt * (this.#pointers.size > 0 ? 18 : this.#intro ? 1.5 : 5.5));
     let left = 0;
@@ -400,13 +405,15 @@ export class HomeView implements SceneView {
       const slot = strongholdSlots[building];
       const job = player.builds.find((b) => b.building === building);
       const progress = job && { share: clamp((at - job.start) / Math.max(1, job.end - job.start), 0, 1), text: duration(Math.max(0, Math.ceil((job.end - at) / 1000))) };
+      // Trên điện thoại, nhãn của hai nhà trên đỉnh treo dưới thềm để không chui vào dưới thanh hàng đợi.
+      const below = this.#portrait && SUMMIT.has(building);
       const focused = open?.kind === "building" && open.building === building;
       this.#labels.put(
         {
           id: building, kind: "building", badge: String(player.buildings[building]), text: buildingText[building].name,
-          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: 4, ...(progress && { progress }),
+          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: below ? -30 : 4, ...(progress && { progress }),
         },
-        slot.x, slot.y + site.height * LABEL_AT[building], slot.z,
+        slot.x, slot.y + (below ? 0 : site.height), slot.z + (below ? 1.5 * site.scale : 0),
       );
     }
     this.#labels.end(now);
@@ -427,5 +434,4 @@ export class HomeView implements SceneView {
 }
 
 const FOCUS = new Vector3(0, 3, -1.2);
-/** Nhãn đặt ở chừng này chiều cao nhà: tháp cao thì để ngang thân cho khỏi bay lên trời. */
-const LABEL_AT: Record<BuildingId, number> = { main_hall: 1, farm: 1, lumber: 1, mine: 1, training: 1.02, clinic: 1.02, library: 1, wall: 1 };
+const SUMMIT: ReadonlySet<BuildingId> = new Set(["main_hall", "library"]);
