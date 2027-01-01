@@ -45,6 +45,10 @@ const LAYOUT_EVERY_MS = 180;
 const SHOUT_HEIGHT = 28;
 const point = new Vector3();
 
+/** Số lần phông chữ tải xong. Nhãn đo lúc chữ còn dùng phông thay thế thì sai bề rộng, phải đo lại. */
+let fontLoads = 0;
+if (typeof document !== "undefined") document.fonts?.addEventListener("loadingdone", () => fontLoads++);
+
 /** Nhãn HTML nổi trên cảnh: chữ nét ở mọi tỷ lệ điểm ảnh, đủ dấu tiếng Việt, và đọc được bằng trình đọc màn hình. */
 export class LabelLayer {
   readonly root: HTMLElement;
@@ -56,6 +60,7 @@ export class LabelLayer {
   #height = 1;
   #camera: PerspectiveCamera | null = null;
   #dirty = false;
+  #fontLoads = 0;
   #shouts = new Set<{ x: number; y: number; half: number }>();
   limit = 30;
 
@@ -136,6 +141,10 @@ export class LabelLayer {
     this.#laidOutAt = now;
     this.#dirty = false;
     const list = [...this.#live.values()];
+    if (this.#fontLoads !== fontLoads) {
+      this.#fontLoads = fontLoads;
+      for (const label of [...list, ...this.#spare]) label.width = 0;
+    }
     // Đọc hết kích thước trước rồi mới ghi, để trình duyệt chỉ phải tính bố cục một lần.
     for (const label of list) {
       if (label.width > 0) continue;

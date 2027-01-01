@@ -145,6 +145,10 @@ function openCrossings(terrain: Terrain, seed: number): void {
     if (count > merged[main]!) main = r;
   });
   fillRegions(terrain, region, (r) => root(r) !== main);
+  // Hai vùng nối với nhau rồi cùng bị bỏ thì lối giữa chúng còn trơ lại, phải bỏ nốt.
+  const left = labelRegions(terrain, region);
+  const largest = left.indexOf(Math.max(...left));
+  fillRegions(terrain, region, (r) => r !== largest);
 
   // Mỗi khúc núi, khúc sông chỉ xét chỗ hẹp nhất, rồi ưu tiên chỗ bớt được đường vòng nhiều nhất.
   const stepsFrom = walker(terrain);
@@ -156,14 +160,14 @@ function openCrossings(terrain: Terrain, seed: number): void {
   const ranked = narrow
     .map((crossing) => ({ crossing, gain: stepsFrom(crossing.from, crossing.to) / (crossing.length + 8) }))
     .sort((a, b) => b.gain - a.gain);
-  let left = Math.floor((size * size) / CELLS_PER_SHORTCUT);
+  let quota = Math.floor((size * size) / CELLS_PER_SHORTCUT);
   for (const { crossing } of ranked) {
-    if (left <= 0) break;
+    if (quota <= 0) break;
     if (opened.some((other) => middleDistance(size, other, crossing) < SHORTCUT_GAP)) continue;
     // Đo lại vì các lối vừa mở có thể đã rút ngắn đường vòng.
     if (stepsFrom(crossing.from, crossing.to) < crossing.length * SHORTCUT_GAIN) continue;
     open(crossing);
-    left--;
+    quota--;
   }
 }
 

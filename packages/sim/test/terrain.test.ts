@@ -56,8 +56,11 @@ test("mọi ô đi được đều thông nhau", async () => {
     }),
     { numRuns: 60 },
   );
-  const { reached, total } = reachable(generateTerrain(20270101, 256));
-  expect(reached).toBe(total);
+  // Bản đồ 841188573 từng còn trơ một cây cầu giữa hai mảnh đất đã bị bỏ.
+  for (const [seed, size] of [[20270101, 256], [841188573, 128]] as const) {
+    const { reached, total } = reachable(generateTerrain(seed, size));
+    expect(reached, `hạt ${seed}`).toBe(total);
+  }
 });
 
 test("đèo thấp hơn núi, cầu nằm ngang", () => {

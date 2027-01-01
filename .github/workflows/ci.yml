@@ -37,11 +37,11 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Vẽ 3D bằng CPU rất chậm nên chia bài cho ba máy.
+    # Vẽ 3D bằng CPU rất chậm nên chia bài cho bốn máy.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -49,7 +49,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --shard=${{ matrix.part }}/3
+      - run: npm run e2e -- --shard=${{ matrix.part }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
