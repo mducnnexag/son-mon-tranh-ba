@@ -7,7 +7,7 @@ import { Button, compact, Crest, HeroPortrait, Icon, RewardList, run, toast, use
 import { activities, common, fight as fightText } from "../text-b.ts";
 import { Banner, Battlefield, Rays, Stamp } from "./art.tsx";
 import { celebrate, lootOf, LootGrid } from "./celebrate.tsx";
-import { play } from "./sound.ts";
+import { play } from "../../audio/index.ts";
 
 const text = activities.arena;
 const stanceIcon: Record<StanceId, IconName> = { attack: "attack", defend: "shield", break: "power" };

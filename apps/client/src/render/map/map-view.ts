@@ -1,11 +1,11 @@
-import { map as rules } from "@smtb/config";
 import type { Effect, Target } from "@smtb/protocol";
-import { canPlaceStronghold, type Terrain } from "@smtb/sim/shared";
+import type { Terrain } from "@smtb/sim/shared";
 import { Color, MathUtils, PerspectiveCamera, Plane, Raycaster, Scene, TOUCH, Vector2, Vector3 } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { setView } from "../../net/link.ts";
 import { armies, armiesRev, effects, guild, me, objects, objectsRev, strongholds, strongholdsRev, worldNow } from "../../state/game.ts";
 import { cameraAt, cameraTo, pickingCell, selection } from "../../state/ui.ts";
+import { siteProblem } from "../../ui/logic/site.ts";
 import { ModelPool } from "../common/batches.ts";
 import { createDaylight, daylightAt, hourOfDay } from "../common/daylight.ts";
 import { Decal, GroundDecals } from "../common/decals.ts";
@@ -450,13 +450,9 @@ export class MapView implements SceneView {
 
   /** Đặt được sơn môn ở ô này không. Máy chủ vẫn kiểm tra lại. */
   #canSettle(x: number, y: number): boolean {
-    if (!canPlaceStronghold(this.#surface.terrain, x, y)) return false;
     const mine = me.peek()?.id;
-    for (const s of strongholds.values()) {
-      if (s.id !== mine && Math.max(Math.abs(s.x - x), Math.abs(s.y - y)) < rules.strongholdSpacing) return false;
-    }
-    for (const o of objects.values()) if (Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1) return false;
-    return true;
+    const others = [...strongholds.values()].filter((s) => s.id !== mine);
+    return siteProblem(this.#surface.terrain, { x, y }, others, objects.values()) === null;
   }
 
   tap(x: number, y: number): void {

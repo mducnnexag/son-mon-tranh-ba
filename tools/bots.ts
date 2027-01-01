@@ -252,7 +252,8 @@ class Bot {
     const { me } = this;
     const hero = me.heroes.find((h) => h.armyId === null);
     const out = [...this.armies.values()].filter((a) => a.owner === me.id).length;
-    if (!hero || out >= me.maxArmies) return null;
+    // Đang bị vây thì không ra khỏi sơn môn được.
+    if (!hero || out >= me.maxArmies || this.strongholds.get(me.id)?.underAttack) return null;
     const force: Troops = {};
     let room = me.armySize;
     for (const [troop, count] of Object.entries(me.troops) as [keyof Troops, number][]) {

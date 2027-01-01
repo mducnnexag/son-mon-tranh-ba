@@ -9,7 +9,7 @@ import { Button, Crest, duration, full, HeroPortrait, useLayer } from "../kit/in
 import { fight, reportText } from "../text-b.ts";
 import { Battlefield, Rays, Stamp, Stars, type SceneryKind } from "./art.tsx";
 import { celebrate, lootOf, LootGrid, type Loot } from "./celebrate.tsx";
-import { play } from "./sound.ts";
+import { play } from "../../audio/index.ts";
 
 export type BattleShow = {
   outcome: "win" | "loss" | "draw";

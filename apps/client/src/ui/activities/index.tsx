@@ -11,7 +11,7 @@ import { ActivitiesPanel } from "./hub.tsx";
 import { alreadyShown, enqueue, showFor, type Waiting } from "./notice-queue.ts";
 import { noticeView } from "./notice-text.ts";
 import { QuestsPanel } from "./quests.tsx";
-import { play } from "./sound.ts";
+import { play } from "../../audio/index.ts";
 import { GuideRing } from "./tracker.tsx";
 
 export { hotActivities } from "./hub.tsx";

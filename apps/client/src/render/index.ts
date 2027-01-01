@@ -1,6 +1,7 @@
 import { effect, signal } from "@preact/signals";
 import type { SectId } from "@smtb/config";
 import { generateTerrain } from "@smtb/sim/shared";
+import { WebGLRenderer } from "three";
 import { clock, me, phase, world } from "../state/game.ts";
 import { debugLine, scene, settings, webglFailed } from "../state/ui.ts";
 import "./common/labels.css";
@@ -24,15 +25,17 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
   mist.className = "w3-mist on";
   layer.append(mist);
 
-  let stage: Stage;
+  let renderer: WebGLRenderer;
   try {
-    stage = new Stage(canvas, labels);
+    // Ném lỗi nếu trình duyệt không có WebGL 2.
+    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   } catch (error) {
     console.error(error);
     webglFailed.value = true;
     layer.remove();
     return;
   }
+  const stage = new Stage(renderer, labels);
 
   let map: MapView | null = null;
   let home: HomeView | null = null;
@@ -57,6 +60,11 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
   let shown: Name | null = null;
   let wanted: Name = "intro";
   let wiping = false;
+  const unveil = (): void => {
+    mist.classList.remove("on");
+    wiping = false;
+    follow();
+  };
   /** Đổi cảnh sau một màn sương giấy: phủ kín, đổi, rồi tan ra. */
   const follow = (): void => {
     if (wiping || shown === wanted) return;
@@ -71,17 +79,14 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
         try {
           open(shown);
         } catch (error) {
+          // Lỗi dựng một cảnh không phải lỗi WebGL: giữ cảnh cũ để người chơi còn quay lại được.
           console.error(error);
-          webglFailed.value = true;
+          unveil();
           return;
         }
         if (shown === "map" && from === "home") map?.riseFromHome(900);
         // Khung hình đầu phải nạp hình và dịch shader, chờ vẽ xong mới tan sương.
-        stage.afterFrame(() => {
-          mist.classList.remove("on");
-          wiping = false;
-          follow();
-        });
+        stage.afterFrame(unveil);
       },
       first ? 0 : WIPE_MS,
     );

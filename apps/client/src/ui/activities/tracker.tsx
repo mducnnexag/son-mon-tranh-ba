@@ -185,8 +185,23 @@ function find(): HTMLElement | null {
   for (const id of nextButtons(to, panel.value, selected, start)) {
     const match = id.endsWith("*") ? `[data-testid^="${id.slice(0, -1)}"]` : `[data-testid="${id}"]`;
     for (const el of document.querySelectorAll<HTMLElement>(match)) {
-      if (el.offsetWidth > 0 && !(el as HTMLButtonElement).disabled) return el;
+      if (el.offsetWidth === 0 || (el as HTMLButtonElement).disabled) continue;
+      if (onTop(el)) return el;
+      if (!el.closest(".sheet")) continue;
+      // Nút cần bấm đang bị cuộn khuất trong bảng: kéo vào tầm mắt một lần, sau đó để người chơi tự cuộn.
+      if (!revealed.has(el)) el.scrollIntoView({ block: "center" });
+      revealed.add(el);
+      return null;
     }
   }
   return null;
+}
+
+const revealed = new WeakSet<HTMLElement>();
+
+/** Chỉ khoanh nút nào bấm vào giữa là trúng, không khoanh xuyên qua bảng đang che nó. */
+function onTop(el: HTMLElement): boolean {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+  return !!hit && el.contains(hit);
 }

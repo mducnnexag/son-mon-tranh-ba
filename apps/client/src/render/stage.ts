@@ -1,5 +1,4 @@
-import { PCFShadowMap, WebGLRenderer } from "three";
-import { webglFailed } from "../state/ui.ts";
+import { PCFShadowMap, type WebGLRenderer } from "three";
 import type { LabelLayer } from "./common/labels.ts";
 import { shared } from "./common/materials.ts";
 import { QualityGovernor } from "./common/quality.ts";
@@ -8,8 +7,6 @@ import type { SceneView } from "./view.ts";
 /** Cảnh đứng yên thì vẽ thưa lại để đỡ tốn pin. Cảnh tự chuyển động trên điện thoại chỉ cần 30 khung hình mỗi giây. */
 const IDLE_FRAME_MS = 1000 / 15;
 const LIVE_FRAME_MS = 1000 / 30;
-/** Ngữ cảnh WebGL mất mà quá chừng này không được trả lại thì báo cho người chơi. */
-const LOST_TOO_LONG_MS = 10_000;
 /** Giờ của shader quay vòng để số thực 32 bit không mất độ chính xác khi mở trang nhiều giờ. */
 const TIME_WRAP = 7_200;
 
@@ -24,28 +21,22 @@ export class Stage {
   #frames = 0;
   #calls = 0;
   #triangles = 0;
-  #lostTimer: ReturnType<typeof setTimeout> | undefined;
   #onFrame: (() => void) | null = null;
 
-  /** Ném lỗi nếu trình duyệt không có WebGL 2. */
-  constructor(canvas: HTMLCanvasElement, labels: LabelLayer) {
+  constructor(renderer: WebGLRenderer, labels: LabelLayer) {
+    const canvas = renderer.domElement;
+    this.renderer = renderer;
     this.#labels = labels;
     this.governor = new QualityGovernor(this.#mobile);
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
 
     canvas.addEventListener("webglcontextlost", () => {
       labels.visible = false;
-      this.#lostTimer = setTimeout(() => {
-        webglFailed.value = true;
-      }, LOST_TOO_LONG_MS);
     });
     canvas.addEventListener("webglcontextrestored", () => {
       // Three.js tự nạp lại mọi hình và ảnh từ bộ nhớ của trang, chỉ cần vẽ tiếp.
-      clearTimeout(this.#lostTimer);
-      webglFailed.value = false;
       labels.visible = true;
       this.#lastFrameAt = 0;
     });

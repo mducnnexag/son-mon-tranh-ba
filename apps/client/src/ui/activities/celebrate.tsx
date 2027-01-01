@@ -7,7 +7,7 @@ import { Button, compact, Crest, Dialog, HeroPortrait, Icon, itemIcons, type Ico
 import { panel } from "../../state/ui.ts";
 import { common, notice } from "../text-b.ts";
 import { Rays, Stamp } from "./art.tsx";
-import { play } from "./sound.ts";
+import { play } from "../../audio/index.ts";
 
 export type Loot = { key: string; icon: IconName; tone: string; amount: string; name: string };
 
