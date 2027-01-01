@@ -9,7 +9,7 @@ import { CommandError, send } from "../../net/link.ts";
 import { resources, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { commandErrors } from "../errors.ts";
-import { playSound, type SoundName } from "../sound.ts";
+import { commandSounds, playSound, type SoundName } from "../sound.ts";
 import { compact, duration, full } from "./format.ts";
 import { buildingIcons, buildingTones, Icon, itemIcons, type IconName } from "./icons.tsx";
 
@@ -53,7 +53,10 @@ export function ToastHost() {
 /** Gửi lệnh. Bị từ chối thì hiện lý do và trả về `undefined`. */
 export async function run<K extends CommandName>(name: K, args: CommandArgs[K]): Promise<CommandResults[K] | undefined> {
   try {
-    return await send(name, args);
+    const result = await send(name, args);
+    const sound = commandSounds[name];
+    if (sound) playSound(sound);
+    return result;
   } catch (error) {
     if (!(error instanceof CommandError)) throw error;
     toast(commandErrors[error.code], { icon: "warning", tone: "bad" });

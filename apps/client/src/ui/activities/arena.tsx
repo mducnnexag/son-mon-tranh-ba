@@ -194,7 +194,7 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
   const root = useRef<HTMLDivElement>(null);
   useLayer(root, over ? onDone : () => setRound(result.rounds.length), true);
   useEffect(() => {
-    if (over) return play(result.won ? "victory" : "defeat");
+    if (over) return play(result.won ? "win" : "loss");
     if (beat === 2) play("signature");
     const timer = setTimeout(() => {
       if (beat < BEATS.length - 1) setBeat(beat + 1);

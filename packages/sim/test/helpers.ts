@@ -62,10 +62,11 @@ export function flatTerrain(): void {
 
 export type World = { game: Game; events: GameEvent[] };
 
-export function setup(): World {
+/** Mặc định dùng mô-đun hoạt động giả; truyền bản thật vào để thử cả hai phần nối với nhau. */
+export function setup(real?: ActivityModule): World {
   flatTerrain();
   const events: GameEvent[] = [];
-  const activities = fakeActivities(events);
+  const activities = real ?? fakeActivities(events);
   const state: GameState = {
     world: { seed: SEED, mapSize: SIZE, now: 0, rng: 7, nextId: 1, respawns: [], sieges: {}, act: activities.createWorldState(0) },
     players: [],

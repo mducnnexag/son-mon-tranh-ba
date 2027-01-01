@@ -49,3 +49,33 @@ Xem bảng ảnh ở cỡ lớn lẫn cỡ thật trong game, rồi trả lời:
 | Máy không báo | Mặt người dưới nón ngả xám như đá | Giữ vùng tối ấm hơn |
 
 Lượt đo đầu tiên báo nhầm lưỡi kiếm là mặt lộn ngược, vì hai mặt của lưỡi trùng nhau. Công cụ đã được sửa để bỏ qua trường hợp này.
+
+### Lượt 2 · 1 thg 1, 2027 · toàn bộ 131 model
+
+Họa sĩ sửa xong mới đo, rồi PM đo lại độc lập và ra cùng kết quả. Không có ngoại lệ nào trong `allow.json`.
+
+| Phép đo | Số lượt đo | Không đạt |
+| --- | --- | --- |
+| Mặt lộn ngược | 131 | 0 |
+| Mảnh lơ lửng | 131 | 0 |
+| Bóng dáng dễ lẫn | 321 | 0 |
+| Ba phái khác màu | 93 | 0 |
+| Chìm vào nền | 524 | 0 |
+| Cỡ lớn dần | 56 | 0 |
+| Sáng tối | 131 | 0 |
+
+| Nhóm | Xem bằng mắt | Đã sửa sau khi xem |
+| --- | --- | --- |
+| 12 đệ tử | Đạt | Đủ các điểm của lượt 1; khiên Minh Giáo đổi sang đen viền son |
+| 9 hiệp khách, đầu lĩnh sơn tặc | Đạt, mỗi người một dáng | Kín khe áo; áo Dạ Vô Nguyệt từ đen tuyền sang đen ánh tím |
+| 9 chân dung | Đạt | Lùi khung để thấy đòn gánh của Nhất Đậu, đầu búa của Lão Thiết, vòng tích trượng của Viên Dung |
+| 9 sơn môn trên bản đồ | Đạt: chùa vuông tháp vàng, đỉnh đá tháp chàm, pháo đài đen có lửa | |
+| 72 công trình, 3 ngọn núi | Đạt, không cần chữ vẫn nhận ra | Dời cây, đá khỏi nền công trình; nối tường vào cổng |
+| Mỏ, trại, cây, đá, núi | Đạt | Mỏ có nền chung; trúc dựng lại |
+| Ma đầu, trạm tiêu cục, xe tiêu, cầu, cổng đèo, bồ câu, cờ, đèn | Đạt | Bịt đầu cầu; đèn đá đổi thành đèn lồng đỏ |
+
+Ba điểm nhỏ giữ nguyên:
+
+- Thanh kiếm đá ở sơn môn Hoa Sơn cỡ 3 hơi chìm khi nhìn xa.
+- Ngọn trúc che một phần chân hang mỏ khi cả hai công trình lên cỡ 3.
+- Vầng trăng của Dạ Vô Nguyệt tách khỏi người là cố ý.

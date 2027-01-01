@@ -124,10 +124,10 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
 
   useEffect(() => {
     if (over) {
-      play(show.outcome === "win" ? "victory" : "defeat");
+      play(show.outcome === "win" ? "win" : "loss");
       return;
     }
-    play("battle");
+    play("clash");
     // Trận dài mấy cũng diễn gọn trong 6 tới 9 giây.
     const rate = end / Math.min(9, Math.max(6, end / 15));
     let frame = 0;

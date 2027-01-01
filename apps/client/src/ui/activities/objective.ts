@@ -3,6 +3,7 @@ import {
   army as armyRules,
   bandit,
   daily as dailyRules,
+  economy,
   MAX_BUILDING_LEVEL,
   techniques,
   troops as troopSpecs,
@@ -15,6 +16,7 @@ import {
 import { countTroops, positionAt, type Moving } from "@smtb/sim/shared";
 import type { MapObject, PlayerView, QuestView, StrongholdView, Target } from "@smtb/protocol";
 import type { Panel } from "../../state/ui.ts";
+import { questInfo } from "./content.ts";
 
 /** Cần đi tìm gì trên bản đồ. */
 export type Search =
@@ -166,12 +168,28 @@ export type Focus =
   | { kind: "do"; quest: QuestView }
   | { kind: "none" };
 
-/** Ưu tiên nhận thưởng trước, rồi tới việc đầu tiên còn dở. */
-export function focusOf(quests: PlayerView["quests"]): Focus {
-  const ready = quests.main.find((q) => isDone(q) && !q.claimed);
+type Busy = Pick<PlayerView, "quests" | "builds" | "training" | "healing"> & Me;
+
+/** Việc đang tự chạy, người chơi chỉ còn chờ. Sắp hoàn tất miễn phí được thì không tính là chờ. */
+function runsItself(quest: QuestView, me: Busy, now: number): boolean {
+  const { objective } = questInfo(quest.id);
+  if (!objective) return false;
+  const waiting = waitingFor(objective, me);
+  if (waiting) return waiting.kind !== "building" || waiting.end - now > economy.freeFinishSec * 1000;
+  // Cần công trình khác nâng trước, mà công trình đó cũng đang xây.
+  const to = destination(objective, me);
+  const building = to.go === "panel" && to.panel.kind === "building" ? to.panel.building : null;
+  return me.builds.some((b) => b.building === building && b.end - now > economy.freeFinishSec * 1000);
+}
+
+/** Nhận thưởng trước, rồi tới việc đầu tiên làm được ngay. Mọi việc đều đang chờ thì chỉ vào việc đầu tiên. */
+export function focusOf(me: Busy, now: number): Focus {
+  const { main, chapterClaimable } = me.quests;
+  const ready = main.find((q) => isDone(q) && !q.claimed);
   if (ready) return { kind: "claim", quest: ready };
-  if (quests.chapterClaimable) return { kind: "chapter" };
-  const next = quests.main.find((q) => !q.claimed);
+  if (chapterClaimable) return { kind: "chapter" };
+  const open = main.filter((q) => !q.claimed);
+  const next = open.find((q) => !runsItself(q, me, now)) ?? open[0];
   return next ? { kind: "do", quest: next } : { kind: "none" };
 }
 

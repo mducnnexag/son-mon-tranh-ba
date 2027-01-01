@@ -69,7 +69,7 @@ const MOVES: Record<Exclude<Motion, "still">, string> = {
 };
 
 /** Các màu tự sáng (viết với dấu `!`) mà `models/` dùng cho cửa sổ, đèn, lửa và dung nham. Ban đêm chúng rực lên. */
-const SELF_LIT = ["#cf3d1d", "#d8452a", "#e0442a", "#e8662a", "#ef7a24", "#f0743a", "#f5a53c", "#ffc24d", "#ffc862", "#ffd060"];
+export const SELF_LIT: readonly string[] = ["#cf3d1d", "#d8452a", "#e0442a", "#e8662a", "#ef7a24", "#f0743a", "#f5a53c", "#ffc24d", "#ffc862", "#ffd060"];
 const GLOW = `
   vGlow = 0.0;
   ${SELF_LIT.map((hex) => {

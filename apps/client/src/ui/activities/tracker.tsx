@@ -16,7 +16,7 @@ const waitIcon: Record<"building" | "training" | "healing", IconName> = { buildi
 export function QuestTracker() {
   const player = me.value;
   if (!player) return null;
-  const focus = focusOf(player.quests);
+  const focus = focusOf(player, worldNow());
 
   if (focus.kind === "none") {
     return (
@@ -140,7 +140,7 @@ function find(): HTMLElement | null {
   // Đang có hộp thoại che màn hình thì thôi chỉ.
   if (document.querySelector(".dialog-back, .b-battle")) return null;
   const player = me.value!;
-  const focus = focusOf(player.quests);
+  const focus = focusOf(player, worldNow());
   if (focus.kind === "none") return null;
   let to: Destination | "claim" = "claim";
   if (focus.kind === "do") {
