@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { signOut } from "../../client.ts";
+import { solo, type Solo } from "../../solo.ts";
 import { me } from "../../state/game.ts";
-import { settings } from "../../state/ui.ts";
+import { settings, showStats } from "../../state/ui.ts";
 import { Button, confirm, Icon, Sheet, toast, type IconName } from "../kit/index.tsx";
 import { recovery, showRecovery } from "../prefs.ts";
 
@@ -33,6 +34,27 @@ const words = {
   },
   failed: "Chưa rời được. Kiểm tra mạng rồi thử lại.",
   player: (name: string) => `Đang chơi với danh hiệu ${name}`,
+  solo: {
+    title: "Bản chơi thử một mình",
+    kept: "Hàng xóm do máy chơi. Tiến độ lưu trong trình duyệt này. Đóng trang thì giang hồ vẫn trôi thêm, nhiều nhất 8 giờ.",
+    lost: "Hàng xóm do máy chơi. Trình duyệt này không cho lưu, nên đóng trang là mất tiến độ.",
+    skip: "Tua nhanh",
+    skipHint: "Để xem tiếp mà không phải chờ. Chỉ bản chơi thử mới có",
+    skips: [
+      [10, "10 phút"],
+      [60, "1 giờ"],
+    ],
+    skipped: "Giang hồ đã trôi thêm",
+    stats: "Thông số máy",
+    statsHint: "Hiện fps và số hình đang vẽ",
+    diary: "Nhật ký chơi",
+    diaryHint: "Chơi tới đâu, máy chạy ra sao. Chép rồi gửi cho người làm game",
+    copy: "Chép",
+    copied: "Đã chép nhật ký",
+    restart: "Chơi lại từ đầu",
+    restartHint: "Xóa sơn môn này, chọn phái khác",
+    restartAsk: { title: "Xóa sơn môn và chơi lại?", body: "Sơn môn, hiệp khách và võ công trong trình duyệt này sẽ mất hẳn.", yes: "Xóa và chơi lại" },
+  },
 };
 
 function Row({ icon, tone, title, hint, children }: { icon: IconName; tone: string; title: string; hint: string; children: ComponentChildren }) {
@@ -73,10 +95,108 @@ function Fullscreen() {
   );
 }
 
+function SoloRows({ kept, skip, diary, restart }: Solo) {
+  const text = words.solo;
+  const [busy, setBusy] = useState(false);
+  /** Trình duyệt không cho chép thì hiện ra để tự chọn. */
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <>
+      <div class="setting" data-testid="solo">
+        <Icon name="info" tone="var(--hoe)" />
+        <p>
+          <b>{text.title}</b>
+          <small>{kept ? text.kept : text.lost}</small>
+        </p>
+      </div>
+      <Row icon="time" tone="var(--cham)" title={text.skip} hint={text.skipHint}>
+        <div class="solo-skips">
+          {text.skips.map(([minutes, label]) => (
+            <Button
+              key={minutes}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await skip(Number(minutes));
+                setBusy(false);
+                toast(`${text.skipped} ${label}`, { icon: "time" });
+              }}
+              testid={`skip-${minutes}`}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </Row>
+      <Row icon="copy" tone="var(--dong)" title={text.diary} hint={text.diaryHint}>
+        <Button
+          kind="gold"
+          onClick={async () => {
+            const all = diary();
+            try {
+              await navigator.clipboard.writeText(all);
+              toast(text.copied, { icon: "check" });
+            } catch {
+              setShown(all);
+            }
+          }}
+          testid="copy-diary"
+        >
+          {text.copy}
+        </Button>
+      </Row>
+      {shown && <textarea class="solo-diary" readOnly value={shown} aria-label={text.diary} onFocus={(event) => event.currentTarget.select()} />}
+      <Row icon="power" tone="var(--cham)" title={text.stats} hint={text.statsHint}>
+        <Switch on={showStats.value} label={text.stats} onChange={(on) => (showStats.value = on)} testid="stats" />
+      </Row>
+      <Row icon="exit" tone="var(--son)" title={text.restart} hint={text.restartHint}>
+        <Button
+          onClick={async () => {
+            const { title, body, yes } = text.restartAsk;
+            if (await confirm(title, body, yes)) await restart();
+          }}
+          testid="restart"
+        >
+          {text.restartAsk.yes}
+        </Button>
+      </Row>
+    </>
+  );
+}
+
+/** Việc của tài khoản trên máy chủ: mã khôi phục và đăng xuất. */
+function AccountRows() {
+  const { saved } = recovery.value;
+  return (
+    <>
+      <Row icon="key" tone={saved ? "var(--dong)" : "var(--son)"} title={words.recovery} hint={saved ? words.saved : words.unsaved}>
+        {saved ? (
+          <Icon name="check" label="Đã cất" />
+        ) : (
+          <Button kind="gold" onClick={() => (showRecovery.value = true)} testid="show-recovery">
+            {words.show}
+          </Button>
+        )}
+      </Row>
+      <Row icon="exit" tone="var(--son)" title={words.out} hint={words.outHint}>
+        <Button
+          onClick={async () => {
+            const { title, body, bodyUnsaved, yes } = words.outAsk;
+            if (!(await confirm(title, saved ? body : bodyUnsaved, yes))) return;
+            await signOut().catch(() => toast(words.failed, { icon: "warning", tone: "bad" }));
+          }}
+          testid="sign-out"
+        >
+          {words.outAsk.yes}
+        </Button>
+      </Row>
+    </>
+  );
+}
+
 export function SettingsPanel() {
   const { sound, quality, calm } = settings.value;
   const set = (change: Partial<typeof settings.value>) => (settings.value = { ...settings.value, ...change });
-  const { saved } = recovery.value;
   return (
     <Sheet title={words.title} sub={words.player(me.value!.name)} testid="settings-panel">
       <div class="settings">
@@ -96,27 +216,7 @@ export function SettingsPanel() {
           <Switch on={calm} label={words.calm} onChange={(on) => set({ calm: on })} testid="calm" />
         </Row>
         <Fullscreen />
-        <Row icon="key" tone={saved ? "var(--dong)" : "var(--son)"} title={words.recovery} hint={saved ? words.saved : words.unsaved}>
-          {saved ? (
-            <Icon name="check" label="Đã cất" />
-          ) : (
-            <Button kind="gold" onClick={() => (showRecovery.value = true)} testid="show-recovery">
-              {words.show}
-            </Button>
-          )}
-        </Row>
-        <Row icon="exit" tone="var(--son)" title={words.out} hint={words.outHint}>
-          <Button
-            onClick={async () => {
-              const { title, body, bodyUnsaved, yes } = words.outAsk;
-              if (!(await confirm(title, saved ? body : bodyUnsaved, yes))) return;
-              await signOut().catch(() => toast(words.failed, { icon: "warning", tone: "bad" }));
-            }}
-            testid="sign-out"
-          >
-            {words.outAsk.yes}
-          </Button>
-        </Row>
+        {solo.value ? <SoloRows {...solo.value} /> : <AccountRows />}
       </div>
     </Sheet>
   );

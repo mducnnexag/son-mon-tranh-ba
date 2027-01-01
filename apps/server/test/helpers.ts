@@ -6,7 +6,7 @@ import type { GameApi } from "@smtb/sim";
 import Fastify, { type FastifyInstance } from "fastify";
 import { WebSocket } from "ws";
 import { Accounts } from "../src/accounts.ts";
-import { Gateway } from "../src/gateway.ts";
+import { WsGateway } from "../src/ws-gateway.ts";
 import { registerHttp, sessionToken, trustFirstHop } from "../src/http.ts";
 import { Rankings } from "../src/ranking.ts";
 import { MemoryStore } from "../src/store.ts";
@@ -22,7 +22,7 @@ export class TestServer<G extends GameApi = FakeGame> {
   readonly store: MemoryStore;
   readonly world: GameWorld;
   readonly accounts: Accounts;
-  readonly gateway: Gateway;
+  readonly gateway: WsGateway;
   readonly app: FastifyInstance;
   port = 0;
 
@@ -32,7 +32,7 @@ export class TestServer<G extends GameApi = FakeGame> {
     this.world = new GameWorld(game, this.store, silent);
     this.accounts = new Accounts(this.store, this.world, options.inviteCodes ?? []);
     this.app = Fastify({ trustProxy: trustFirstHop });
-    this.gateway = new Gateway(this.app.server, this.world, new Rankings(game, options.activityRows ?? (() => [])), silent, (request) => this.accounts.find(sessionToken(request)));
+    this.gateway = new WsGateway(this.app.server, this.world, new Rankings(game, options.activityRows ?? (() => [])), silent, (request) => this.accounts.find(sessionToken(request)));
     registerHttp(this.app, {
       accounts: this.accounts,
       world: this.world,

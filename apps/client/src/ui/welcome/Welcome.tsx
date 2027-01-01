@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { SectId } from "@smtb/config";
 import { sects } from "@smtb/text";
 import { inviteRequired, signIn, signUp } from "../../client.ts";
+import { solo } from "../../solo.ts";
 import { text } from "../../i18n.ts";
 import { SessionError } from "../../net/session.ts";
 import { previewSect } from "../../render/index.ts";
@@ -21,6 +22,7 @@ const words = {
   change: "Đổi phái",
   start: "Lập sơn môn",
   entering: "Đang lên núi…",
+  solo: "Bản chơi thử một mình. Hàng xóm do máy chơi, tiến độ lưu trong trình duyệt này.",
   toRecover: "Đã có sơn môn? Vào bằng mã khôi phục",
   toRegister: "Chưa có sơn môn? Lập môn phái mới",
   recoverTitle: "Trở về sơn môn",
@@ -174,7 +176,8 @@ export function Welcome() {
         <Button kind="primary" big type="submit" disabled={busy} testid={step === "sect" ? "choose-sect" : "enter"}>
           {busy ? (status.value === "reconnecting" ? text.loadingRetry : words.entering) : step === "sect" ? words.choose(sects[sect].name) : step === "name" ? words.start : words.recover}
         </Button>
-        {step !== "name" && (
+        {solo.value && step === "sect" && <p class="w-solo">{words.solo}</p>}
+        {step !== "name" && !solo.value && (
           <Button kind="quiet" onClick={() => go(step === "sect" ? "recover" : "sect")} disabled={busy} testid="toggle-recover">
             {step === "sect" ? words.toRecover : words.toRegister}
           </Button>

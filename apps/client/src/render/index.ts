@@ -4,7 +4,7 @@ import { generateTerrain } from "@smtb/sim/shared";
 import { WebGLRenderer } from "three";
 import { reportDevice } from "../net/session.ts";
 import { clock, me, phase, world } from "../state/game.ts";
-import { debugLine, scene, settings, webglFailed } from "../state/ui.ts";
+import { debugLine, scene, settings, showStats, webglFailed } from "../state/ui.ts";
 import "./common/labels.css";
 import { LabelLayer } from "./common/labels.ts";
 import { HomeView } from "./home/home-view.ts";
@@ -117,12 +117,14 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
     stage.onPace = (fps) => reportDevice(fps, loadMs);
   });
 
-  if (new URLSearchParams(location.search).has("debug")) {
-    setInterval(() => {
+  effect(() => {
+    if (!showStats.value) return void (debugLine.value = "");
+    const timer = setInterval(() => {
       const { frames, calls, triangles, geometries, textures, level } = stage.takeStats();
       const { x, y } = map?.center ?? me.peek() ?? { x: 0, y: 0 };
       const rtt = clock.rtt === null ? "–" : Math.round(clock.rtt);
       debugLine.value = `ô ${x.toFixed(1)}, ${y.toFixed(1)} · ${frames} fps · ${calls} lượt vẽ · ${triangles} tam giác · ${rtt} ms · mức ${level} · ${geometries} hình · ${textures} ảnh`;
     }, 1000);
-  }
+    return () => clearInterval(timer);
+  });
 }

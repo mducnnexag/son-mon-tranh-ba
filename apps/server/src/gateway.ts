@@ -1,5 +1,3 @@
-import type { IncomingMessage, Server } from "node:http";
-import type { Duplex } from "node:stream";
 import { net as config } from "@smtb/config";
 import {
   CloseCode,
@@ -16,18 +14,15 @@ import {
 } from "@smtb/protocol";
 import { parseClientMessage } from "@smtb/protocol/schema";
 import { GameError, type Army } from "@smtb/sim";
-import { WebSocketServer, type WebSocket } from "ws";
+import type { WebSocket } from "ws";
 import type { SessionPlayer } from "./accounts.ts";
 import { canSee } from "./chat.ts";
-import { isPhone, isSameOrigin } from "./http.ts";
 import type { Rankings } from "./ranking.ts";
 import { RateLimit } from "./rate-limit.ts";
 import type { StoredChat } from "./store.ts";
 import { Scene, type Spot } from "./scene.ts";
 import { chunkOf, coversChunk, sameRange, toRange, type Range } from "./sight.ts";
 import { emptyChange, type Change, type GameWorld, type Log } from "./world.ts";
-
-export const WS_PATH = "/ws";
 
 /** Số kết quả lệnh được nhớ cho mỗi người, để lệnh gửi lại không chạy hai lần. */
 const REMEMBERED_COMMANDS = 300;
@@ -43,10 +38,12 @@ const NONE: ReadonlySet<string> = new Set();
 /** Phần của một người chơi sống qua các lần nối lại. */
 type Seat = { results: Map<string, string>; limit: RateLimit };
 
+/** Ống TCP bên dưới, để gộp các tin gửi cùng lúc vào một lần ghi. */
+type Pipe = { cork(): void; uncork(): void };
+
 type Connection = {
   socket: WebSocket;
-  /** Ống TCP bên dưới, để gộp các tin gửi cùng lúc vào một lần ghi. */
-  pipe: Duplex;
+  pipe: Pipe;
   session: SessionPlayer | null;
   /** Mã người chơi sau khi đã chào và được nhận. */
   player: string | null;
@@ -91,12 +88,11 @@ type Update = {
   chat: { message: StoredChat; json: string }[];
 };
 
+/** Cổng phục vụ người chơi. Không tự mở ổ cắm mạng: `ws-gateway.ts` lo phần đó, còn bản chơi một mình nối thẳng trong trang. */
 export class Gateway {
   #world: GameWorld;
   #log: Log;
-  #authenticate: (request: IncomingMessage) => Promise<SessionPlayer | null>;
   #rankings: Rankings;
-  #wss: WebSocketServer;
   #connections = new Set<Connection>();
   /** Kết nối đang chơi của từng người. */
   #players = new Map<string, Connection>();
@@ -111,26 +107,11 @@ export class Gateway {
   /** Bảng bang hội dựng một lần cho cả bang, chừa phần `helps` vì mỗi người một khác. Bỏ đi mỗi khi thế giới đổi. */
   #guildViews = new Map<string, { open: string; helps: GuildView["helps"] }>();
 
-  constructor(
-    server: Server,
-    world: GameWorld,
-    rankings: Rankings,
-    log: Log,
-    authenticate: (request: IncomingMessage) => Promise<SessionPlayer | null>,
-  ) {
+  constructor(world: GameWorld, rankings: Rankings, log: Log) {
     this.#world = world;
     this.#scene = new Scene(world.game, log);
     this.#rankings = rankings;
     this.#log = log;
-    this.#authenticate = authenticate;
-    this.#wss = new WebSocketServer({
-      noServer: true,
-      maxPayload: config.maxMessageBytes,
-      // Đo với 170 người, 500 đạo: 8,5 còn 1,8 KB/giây mỗi người, đổi lại thêm khoảng 10% một nhân CPU.
-      // Tin nhỏ thì để nguyên, vì mỗi lần nén tốn một lượt chuyển sang luồng phụ.
-      perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3, memLevel: 7 }, clientNoContextTakeover: true },
-    });
-    server.on("upgrade", (request, socket, head) => void this.#upgrade(request, socket, head));
     world.onClockChange = (state) => this.#broadcast({ t: "clock", d: state });
     world.onChange = (change) => this.#record(change);
     world.onTick = () => this.#flushAll();
@@ -145,7 +126,6 @@ export class Gateway {
     clearInterval(this.#heartbeat);
     // 1001: máy chủ tắt. Trình duyệt sẽ tự nối lại.
     for (const c of this.#connections) c.socket.close(1001);
-    this.#wss.close();
   }
 
   /** Ngắt người này vì phiên đăng nhập không còn hiệu lực. Có `session` thì chỉ ngắt nếu đúng phiên đó. */
@@ -158,30 +138,15 @@ export class Gateway {
 
   // ───────────── Kết nối ─────────────
 
-  async #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-    socket.on("error", () => {});
-    if (request.url?.split("?")[0] !== WS_PATH) return void refuse("404 Not Found");
-    if (!isSameOrigin(request)) return void refuse("403 Forbidden");
-    let session: SessionPlayer | null;
-    try {
-      session = await this.#authenticate(request);
-    } catch (error) {
-      this.#log.error({ err: error }, "không kiểm tra được phiên đăng nhập");
-      return void refuse("503 Service Unavailable");
-    }
-    if (socket.destroyed) return;
-    this.#wss.handleUpgrade(request, socket, head, (ws) => this.#accept(ws, socket, session, request));
-  }
-
-  #accept(socket: WebSocket, pipe: Duplex, session: SessionPlayer | null, request: IncomingMessage): void {
+  /** Nhận một kết nối vừa mở. `session` là `null` khi chưa đăng nhập: vẫn nhận để báo lý do từ chối. */
+  accept(socket: WebSocket, pipe: Pipe, session: SessionPlayer | null, phone: boolean): void {
     const now = performance.now();
     const connection: Connection = {
       socket,
       pipe,
       session,
       player: null,
-      phone: isPhone(request),
+      phone,
       openedAt: now,
       alive: true,
       limit: new RateLimit(config.commandsPerSecond, config.commandBurst, now),

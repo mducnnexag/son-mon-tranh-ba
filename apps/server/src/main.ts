@@ -3,7 +3,7 @@ import { Game, newWorld, rankingRows } from "@smtb/sim";
 import { Accounts } from "./accounts.ts";
 import { AdminQueue } from "./admin-queue.ts";
 import { readEnv } from "./env.ts";
-import { Gateway } from "./gateway.ts";
+import { WsGateway } from "./ws-gateway.ts";
 import { registerHttp, sessionToken, trustFirstHop } from "./http.ts";
 import { PgStore } from "./pg-store.ts";
 import { Rankings } from "./ranking.ts";
@@ -46,7 +46,7 @@ const world = new GameWorld(game, store, app.log, saved);
 const accounts = new Accounts(store, world, env.inviteCodes);
 await accounts.restore();
 const rankings = new Rankings(game, (board) => rankingRows(game, board));
-const gateway = new Gateway(app.server, world, rankings, app.log, (request) => accounts.find(sessionToken(request)));
+const gateway = new WsGateway(app.server, world, rankings, app.log, (request) => accounts.find(sessionToken(request)));
 const admin = new AdminQueue(store, world, gateway, app.log);
 
 registerHttp(app, {

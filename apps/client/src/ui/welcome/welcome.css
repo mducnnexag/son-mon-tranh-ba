@@ -325,3 +325,9 @@
     filter: drop-shadow(0 12px 20px #2a232033);
   }
 }
+
+.w-solo {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  text-align: center;
+}

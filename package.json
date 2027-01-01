@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "concurrently -k -n server,client \"npm run dev -w @smtb/server\" \"npm run dev -w @smtb/client\"",
     "build": "npm run build -w @smtb/client",
+    "build:solo": "npm run build:solo -w @smtb/client",
     "start": "npm start -w @smtb/server",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/client/tsconfig.json && tsc -p e2e/tsconfig.json",
     "test": "vitest run",

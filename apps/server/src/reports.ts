@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { ReportBody, ReportView } from "@smtb/protocol";
 import type { StoredReport, Table } from "./store.ts";
 
@@ -6,7 +5,8 @@ const MAX_PER_PLAYER = 50;
 const KEEP_MS = 7 * 86_400_000;
 
 /** Mã ngắn cho báo cáo và tin chat. Ngẫu nhiên nên không trùng sau khi máy chủ khởi động lại. */
-export const shortId = (prefix: string): string => prefix + randomBytes(9).toString("base64url");
+export const shortId = (prefix: string): string =>
+  prefix + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(9)))).replaceAll("+", "-").replaceAll("/", "_");
 
 /** Chiến báo của mọi người chơi. `touch` được gọi cho mỗi dòng cần ghi hoặc xóa. */
 export class ReportBook {

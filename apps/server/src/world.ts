@@ -52,7 +52,7 @@ export class GameWorld {
   onTick: () => void = () => {};
 
   #clock: WorldClock;
-  #store: Store;
+  #store: Pick<Store, "save">;
   #log: Log;
   #timer: NodeJS.Timeout | null = null;
   #nextTickAt = 0;
@@ -66,7 +66,7 @@ export class GameWorld {
   #analytics: AnalyticsRow[] = [];
   #sources: Record<Table, (id: string) => object | undefined>;
 
-  constructor(game: GameApi, store: Store, log: Log, saved: { reports: StoredReport[]; chat: StoredChat[] } = { reports: [], chat: [] }) {
+  constructor(game: GameApi, store: Pick<Store, "save">, log: Log, saved: { reports: StoredReport[]; chat: StoredChat[] } = { reports: [], chat: [] }) {
     const { state } = game;
     this.game = game;
     this.info = { seed: state.world.seed, mapSize: state.world.mapSize };
@@ -120,6 +120,12 @@ export class GameWorld {
     } catch (error) {
       this.#log.error({ err: error }, "ghi lần cuối thất bại");
     }
+  }
+
+  /** Cho thế giới sống nhanh qua chừng này. Chỉ bản chơi một mình dùng; xong phải tự báo giờ mới bằng `onClockChange`. */
+  skip(ms: number): void {
+    this.#clock.skip(ms);
+    this.act(() => {});
   }
 
   /** Đưa thế giới tới hiện tại rồi chạy `run`. Ném `GameError("paused")` khi giờ thế giới đang dừng. */

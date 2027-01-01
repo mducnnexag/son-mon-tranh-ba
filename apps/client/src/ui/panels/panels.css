@@ -1172,3 +1172,19 @@ button.quarry {
 .find-list small[data-tone="bad"] {
   color: var(--son-dark);
 }
+
+/* Bản chơi một mình. */
+.solo-skips {
+  display: flex;
+  gap: 6px;
+}
+.solo-diary {
+  width: 100%;
+  height: 9rem;
+  padding: 8px;
+  font: 400 0.75rem/1.4 ui-monospace, monospace;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}

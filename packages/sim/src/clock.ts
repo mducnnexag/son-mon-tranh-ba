@@ -25,6 +25,11 @@ export class WorldClock {
     this.#startedAt ??= realMs;
   }
 
+  /** Cho giờ thế giới vọt thêm chừng này. Chỉ bản chơi một mình dùng. */
+  skip(ms: number): void {
+    this.#worldMs += ms;
+  }
+
   stop(realMs: number): void {
     this.#worldMs = this.now(realMs);
     this.#startedAt = null;

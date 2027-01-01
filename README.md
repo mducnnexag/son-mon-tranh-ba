@@ -25,16 +25,25 @@ Không có `DATABASE_URL` thì máy chủ giữ dữ liệu trong bộ nhớ và
 DATABASE_URL=postgres://tai_khoan:mat_khau@localhost:5432/smtb npm run dev
 ```
 
+## Chơi thử một mình, không cần máy chủ
+
+```bash
+npm run build:solo
+```
+
+Thư mục `apps/client/dist-solo` là một trang tĩnh, đặt ở đâu cũng chạy. Máy chủ thật nằm luôn trong trang, tiến độ lưu trong trình duyệt, mười hai hàng xóm do máy chơi. Phần Cài đặt có thêm nút tua nhanh, thông số máy và nút chép nhật ký chơi để gửi cho người làm game. Muốn vừa sửa vừa xem thì chạy `npm run dev:solo -w @smtb/client`.
+
 ## Kiểm thử
 
 | Lệnh | Việc |
 | --- | --- |
 | `npm run typecheck` | Kiểm tra kiểu |
 | `npm test` | Kiểm thử luật chơi, giao thức, máy chủ. Đặt `TEST_DATABASE_URL` để chạy thêm bài tắt ngang máy chủ |
-| `npm run build && npm run e2e` | Mở game bằng trình duyệt thật. Lần đầu cần `npx playwright install chromium` |
+| `npm run build && npm run build:solo && npm run e2e` | Mở game bằng trình duyệt thật. Lần đầu cần `npx playwright install chromium` |
 | `node packages/sim/balance/run.ts` | Tỷ lệ thắng của tám phái và bốn nhánh đệ tử |
 | `node packages/sim/balance/pacing.ts 3` | Nhịp chơi ba ngày đầu. Thêm `--crowd 100` để thử 100 người chung một thế giới |
 | `node tools/bots.ts --count 100 --minutes 1` | Thử tải. Bật máy chủ với `RELAX_LIMITS=1` trước, và đừng bật biến này trên máy thật |
+| `node tools/webkit-check/run.ts` | Người mới chơi tới trận đầu trên WebKit, nhân của Safari. Cần Linux có `webkit2gtk-driver` và `xvfb` |
 | [`tools/model-check`](tools/model-check/README.md) | Đo model 3D bằng OpenCV |
 
 ## Triển khai
@@ -80,7 +89,7 @@ packages/sim      Luật chơi thuần, dùng chung hai phía
 packages/protocol Tin nhắn giữa trình duyệt và máy chủ
 packages/config   Các con số cân bằng
 packages/text     Lời văn: cốt truyện, nhiệm vụ, tên gọi
-tools             Bot thử tải, kiểm tra model
+tools             Bot thử tải, kiểm tra model, chạy thử trên WebKit
 e2e               Kiểm thử bằng trình duyệt
 deploy            Docker và Caddy
 ```

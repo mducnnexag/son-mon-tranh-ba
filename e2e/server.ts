@@ -11,7 +11,7 @@ import { BUILDINGS, type BuildingId, type HeroId, type Resources, type SectId, t
 import { findPath, Game, newWorld, pathLength, type Player, positionAt, rankingRows, WorldClock } from "@smtb/sim";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Accounts } from "../apps/server/src/accounts.ts";
-import { Gateway } from "../apps/server/src/gateway.ts";
+import { WsGateway } from "../apps/server/src/ws-gateway.ts";
 import { registerHttp, sessionToken } from "../apps/server/src/http.ts";
 import { Rankings } from "../apps/server/src/ranking.ts";
 import { MemoryStore } from "../apps/server/src/store.ts";
@@ -73,7 +73,7 @@ export class GameServer {
   readonly errors: string[] = [];
   game!: Game;
   world!: GameWorld;
-  #gateway!: Gateway;
+  #gateway!: WsGateway;
   #app!: FastifyInstance;
   #port = 0;
 
@@ -102,7 +102,7 @@ export class GameServer {
     await accounts.restore();
     this.#app = Fastify();
     const game = this.game;
-    this.#gateway = new Gateway(this.#app.server, this.world, new Rankings(game, (board) => rankingRows(game, board)), log, (request) => accounts.find(sessionToken(request)));
+    this.#gateway = new WsGateway(this.#app.server, this.world, new Rankings(game, (board) => rankingRows(game, board)), log, (request) => accounts.find(sessionToken(request)));
     registerHttp(this.#app, { accounts, world: this.world, relaxLimits: false, onSignOut: (session) => this.#gateway.signOut(session.id, session.key) });
     const files = builtSite();
     this.#app.get("/*", (request, reply) => {

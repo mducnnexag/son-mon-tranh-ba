@@ -75,7 +75,11 @@ Mỗi người tối đa ba đạo nên phải 170 bot mới có 500 đạo. Đ�
 
 Trang tải lần đầu khoảng 680 KB sau nén, gồm cả phông chữ, model và âm thanh.
 
-**Chưa đo:** khung hình và bộ nhớ trên điện thoại thật, Safari và Firefox.
+**WebKit** (nhân của Safari, bản 2.52 trên Linux): lập môn phái, xây, luyện, xuất quân và thắng trận đầu chạy trọn ở cỡ điện thoại và máy tính, không có lỗi nào. Đây chưa phải Safari trên iPhone: chữ, âm thanh, card đồ họa và thanh địa chỉ vẫn phải xem trên máy thật.
+
+**Âm thanh** (kết xuất 40 giây mỗi loại rồi đo bằng ffmpeg): nhạc nền −28 LUFS, nhạc trận −23 LUFS, trận đông nhất −16 LUFS với đỉnh −1,8 dB, không vỡ tiếng. Nghe có hay không thì phải nghe bằng tai.
+
+**Chưa đo:** khung hình và bộ nhớ trên điện thoại thật, Firefox.
 
 ## 4. Luật chơi bản thử
 
@@ -483,11 +487,21 @@ packages/
   protocol/   kiểu tin nhắn và schema zod
   config/     bảng số cân bằng và nội dung nhiệm vụ, hoạt động
   text/       tên, mô tả và cốt truyện tiếng Việt
-tools/        người chơi giả để thử tải
+tools/        người chơi giả để thử tải, kiểm tra model, chạy thử trên WebKit
 docs/
 ```
 
 Quy tắc quan trọng nhất: **`packages/sim` nhận thời gian và bộ sinh số ngẫu nhiên từ bên ngoài.** Nhờ vậy luật chơi kiểm thử được, chạy lại được, và dùng chung cho máy chủ, bot và công cụ mô phỏng cân bằng.
+
+### Bản chơi một mình
+
+`apps/client/solo` đóng gói cả `GameWorld` và `Gateway` của máy chủ vào trang, thay ổ cắm mạng bằng một ổ cắm trong trang và PostgreSQL bằng IndexedDB. Trình duyệt dùng nguyên mã của bản thường, nên lỗi thấy ở đây cũng là lỗi của bản thật.
+
+- Mười hai hàng xóm do máy chơi, làm theo nhiệm vụ như người thật. Nửa xóm lập Hội Cây Đa, nửa còn lại theo bang và cờ tập kết của người chơi.
+- Cất trang thì ngưng nhịp, mở lại thì sống bù, nhiều nhất 8 giờ. Mở hai thẻ thì thẻ cũ nhường.
+- Nhật ký chơi ghi giờ làm xong từng việc, loại máy và fps. Người thử chép rồi gửi, không có gì tự gửi đi.
+
+Dùng để thử trên máy thật và cho người ngoài nhóm chơi trước khi có máy chủ. Nó không thay được đợt thử 20 người ở mốc M5, vì không có người thật nào để cướp qua cướp lại.
 
 ## 6. Máy chủ
 
@@ -656,6 +670,7 @@ Nhân vật, công trình và ma đầu là **mid-poly**, bo mượt ở mặt, 
 | Giao thức | Tin sai định dạng, lệnh trùng `id`, lệnh lên đồ của người khác đều bị từ chối |
 | Tải | 100 bot, 500 đạo, 50 trận trong 1 giờ; sau đó tăng gấp ba để tìm giới hạn |
 | Luồng chính | Playwright: tạo nhân vật, xây, luyện, xuất quân, cướp, nhận mảnh, tham ngộ |
+| Bản một mình | Playwright: chạy trong khung chặn kết nối ra ngoài, tua giờ, tải lại vẫn còn sơn môn |
 | Model 3D | Kết hợp đo bằng OpenCV và xem bằng mắt, ghi kết quả vào [Kiem_Tra_Model.md](Kiem_Tra_Model.md) |
 | Máy thật | Ít nhất một Android tầm trung và một iPhone ở mỗi mốc |
 

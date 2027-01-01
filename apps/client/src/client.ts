@@ -5,8 +5,8 @@ import * as session from "./net/session.ts";
 import { apply, phase, status } from "./state/game.ts";
 import { keepRecoveryCode, showRecovery } from "./ui/prefs.ts";
 
-const socketUrl = new URL("/ws", location.href);
-socketUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+const socketUrl = new URL("/ws", document.baseURI);
+socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
 
 const connection = new Connection(socketUrl.href, {
   onStatus: (next) => {

@@ -6,6 +6,8 @@
     "dev": "vite",
     "dev:mock": "vite --open '/?mock'",
     "build": "vite build",
+    "dev:solo": "vite -c vite.solo.config.ts",
+    "build:solo": "vite build -c vite.solo.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

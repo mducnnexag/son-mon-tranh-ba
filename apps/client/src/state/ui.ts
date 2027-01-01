@@ -50,5 +50,7 @@ export const settings = signal({
   calm: false,
 });
 export const webglFailed = signal(false);
-/** Chỉ số đo đạc, hiện khi mở trang với `?debug`. */
+/** Có hiện chỉ số đo đạc không. Bật bằng `?debug`, hoặc trong phần Cài đặt của bản chơi một mình. */
+export const showStats = signal(typeof location !== "undefined" && new URLSearchParams(location.search).has("debug"));
+/** Dòng chỉ số đo đạc. */
 export const debugLine = signal("");
