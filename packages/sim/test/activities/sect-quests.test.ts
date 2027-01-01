@@ -1,5 +1,5 @@
 /** Việc riêng của từng phái ở hồi 2, và toán sơn tặc tới gõ cổng cho việc giữ nhà. */
-import { CHAPTERS, questsOf, SECTS, type SectId, structures, visitors } from "@smtb/config";
+import { CHAPTERS, map, questsOf, SECTS, type SectId, structures, visitors } from "@smtb/config";
 import { expect, test } from "vitest";
 import { Game, type Player } from "../../src/index.ts";
 import { Ground } from "../../src/terrain.ts";
@@ -195,4 +195,19 @@ test("phái khác không có ai tới gõ cổng", () => {
   game.advance(game.now + 10 * MINUTE);
   expect(callers(game)).toEqual([]);
   expect(player.act.visitAt).toBeUndefined();
+});
+
+test("mở hồi 2 thì quanh nhà lại đủ trại sơn tặc cấp 2, dù trước đó đã bị dẹp sạch", () => {
+  const game = world();
+  const near = (player: Player) => [...game.state.objects.values()].filter((o) => o.kind === "bandit" && o.level === 2 && Math.hypot(o.x - player.x, o.y - player.y) <= map.starterRadius).length;
+  const first = join(game, "p0", {}, "hoa_son");
+  for (const object of [...game.state.objects.values()]) if (object.kind === "bandit") game.removeObject(object.id);
+  expect(near(first)).toBe(0);
+  const player = openSecond(game, "thieu_lam");
+  for (const object of [...game.state.objects.values()]) if (object.kind === "bandit") game.removeObject(object.id);
+  for (const q of first.act.main) q.progress = q.goal;
+  for (const q of [...first.act.main]) run(game, first, "quest.claim", { quest: q.id });
+  run(game, first, "chapter.claim", {});
+  expect(near(first)).toBeGreaterThanOrEqual(map.starterBandits[2]!);
+  expect(player.act.chapter).toBe(SECOND);
 });

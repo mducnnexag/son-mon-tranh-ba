@@ -18,7 +18,7 @@ import { FX_COLOR, FxKit } from "./kit.ts";
 import { Claims, type Loss, mergeLosses, tallyEvery } from "./merge.ts";
 import { NUMBER_STYLE, NumberLayer, plainNumber } from "./numbers.ts";
 import { branchesIn, canCast, Roster } from "./roster.ts";
-import { ambush, battleStart, bossDown, duel, routed, structureDown, trap, victory } from "./scenes.ts";
+import { aid, ambush, battleStart, bossDown, duel, routed, structureDown, trap, victory } from "./scenes.ts";
 import { branchFor, CONTACT, strike } from "./strikes.ts";
 import { ease, pulse, Timeline } from "./timeline.ts";
 
@@ -315,6 +315,8 @@ export class BattleFx {
         return trap(ctx, effect, find);
       case "structure_down":
         return structureDown(ctx, effect);
+      case "aid":
+        return aid(ctx, effect);
       case "battle_start":
         return battleStart(ctx, effect);
       case "boss_down":

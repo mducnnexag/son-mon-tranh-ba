@@ -32,7 +32,7 @@ test("nhà quá mạnh đứng sau mọi nhà vừa sức, kể cả khi gần h
 
 const host = (main_hall: number) => ({
   buildings: { main_hall, training: 3, clinic: 2, library: 2, wall: 2, vault: 2, farm: 2, lumber: 2, mine: 2, market: 2 } as never,
-  builds: [], tracking: null, sect: "duong_mon" as const, fragments: {}, learned: [], guildId: null, encounters: [], healing: null, wounded: {}, aidReadyAt: 0, incoming: [], campaign: { stars: [], sweeps: 0 },
+  builds: [], tracking: null, sect: "duong_mon" as const, fragments: {}, items: {}, learned: [], guildId: null, encounters: [], healing: null, wounded: {}, aidReadyAt: 0, incoming: [], campaign: { stars: [], sweeps: 0 },
 });
 test("việc mới đều có nơi để tới: mời người, tỷ võ, mai phục, đặt bẫy", () => {
   const go = (what: "recruit" | "duel" | "ambush" | "trap", hall = 5) => destination({ kind: "count", what, count: 1 }, host(hall));

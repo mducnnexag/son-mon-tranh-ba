@@ -88,6 +88,7 @@ Mọi con số trong mục này là giá trị khởi điểm. Chúng nằm tron
 - Sơn môn chiếm 3 × 3 ô. Khoảng cách trung bình giữa hai sơn môn là 25 ô.
 - Tốc độ gốc 0,25 ô/giây: sang hàng xóm mất khoảng 1 phút 40 giây, từ biên vào tâm khoảng 8 phút 30 giây.
 - Mỏ và sơn tặc mọc lại theo giờ, cấp cao dần khi vào tâm.
+- **Quanh nhà người mới** luôn có ít nhất 1 trại sơn tặc cấp 1 và 3 trại cấp 2. Máy chủ bù cho đủ lúc tạo nhân vật và lúc mở hồi 2, phòng khi hàng xóm đã dẹp sạch.
 - Mỗi người được dời sơn môn miễn phí 2 lần, để về gần bang.
 
 ### 4.2 Môn phái
@@ -303,6 +304,8 @@ Hai mươi bốn võ công của bản thử (tên tạm, cần tra trùng trư�
 ### 4.7 Cướp đoạt, ác danh và bảo vệ người yếu
 
 - **Cướp sơn môn:** lấy tối đa 30% tài nguyên ngoài phần được bảo vệ, không vượt quá sức mang.
+- **Quân về nhà giữa lúc bị đánh** thì nhập trận luôn, và được tính vào quân số trên chiến báo của cả hai bên. Áp dụng cho đạo vừa về, đệ tử vừa luyện xong, vừa chữa xong và viện binh.
+- **Do thám** báo quân giữ nhà, viện binh, và số quân của chủ nhà đang ở ngoài (không nói ở đâu). Giao diện ước lượng thắng thua theo trường hợp xấu nhất: cả số đang ở ngoài cũng về kịp. Tin quá 5 phút thì ghi là tin cũ.
 - **Hệ số chênh lệch** = lực chiến người thủ ÷ lực chiến người công, tính theo cả tài khoản:
 
 | Hệ số | Lợi phẩm | Tàn quyển | Ác danh |

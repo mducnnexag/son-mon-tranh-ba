@@ -71,7 +71,7 @@ import { armySizeOf, basePower, exactInfamy, fail, HOUR, infamyAt, isWanted, nex
 import { flattenTraps, homeReach, structureCommands } from "./structures.ts";
 import { techniqueCommands } from "./techniques.ts";
 import { Timers } from "./timers.ts";
-import { addTroops, countTroops, hasTroops, scoreTroops, splitTroops } from "./troops.ts";
+import { countTroops, hasTroops, scoreTroops, shareOf } from "./troops.ts";
 import * as views from "./views.ts";
 import { canSee } from "./watch.ts";
 import { respawn, scheduleRespawn } from "./world.ts";
@@ -295,7 +295,7 @@ export class Game implements GameCore {
     this.land.addStronghold(player);
     flattenTraps(this, player, homeReach, player);
     player.act = this.activities.createPlayerState(this, player);
-    if (!player.npc) this.land.ensureStarterObjects(this, player);
+    if (!player.npc) this.ensureStarterObjects(player.id);
     this.touchAll(player.id);
     return player;
   }
@@ -740,6 +740,10 @@ export class Game implements GameCore {
     return this.land.freeCellNear(this, x, y, radius);
   }
 
+  ensureStarterObjects(player: string): void {
+    this.land.ensureStarterObjects(this, this.player(player));
+  }
+
   // ───────────── Phần trình duyệt nhìn thấy ─────────────
 
   canSee(viewer: string, id: string): boolean {
@@ -773,13 +777,6 @@ export class Game implements GameCore {
 }
 
 const isStructure = (object: WorldObject): object is Structure => object.kind === "trap" || object.kind === "tower";
-
-/** Phần quân của một người trong đạo, kể cả khi đạo gồm quân của nhiều người. */
-export function shareOf(army: Army, player: string): Troops {
-  if (!army.parts) return army.troops;
-  const shares = splitTroops(army.troops, army.parts.map((part) => part.troops));
-  return army.parts.reduce<Troops>((sum, part, i) => (part.player === player ? addTroops(sum, shares[i]!) : sum), {});
-}
 
 type Output = Omit<GameOutput, "fights"> & { fights: Map<string, GameOutput["fights"][number]> };
 function emptyOutput(): Output {

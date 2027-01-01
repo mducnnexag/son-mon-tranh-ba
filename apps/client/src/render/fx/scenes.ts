@@ -7,7 +7,7 @@ import { between, colorOf, type Ctx, many, overBar, raised, type Unit } from "./
 import type { GlyphId } from "./glyphs.ts";
 import { fall } from "./impacts.ts";
 import { numberSize, weightOf } from "./intensity.ts";
-import { FX_COLOR } from "./kit.ts";
+import { FX_COLOR, SECT_FX } from "./kit.ts";
 import { plainNumber } from "./numbers.ts";
 
 type Of<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
@@ -170,6 +170,28 @@ export function structureDown(ctx: Ctx, e: Of<"structure_down">): void {
     kit.particles.puff({ x: x + Math.cos(a) * 0.4, y: y + h * 0.5, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * v * 0.8, vy: between(0.5, 1.5), vz: Math.sin(a) * v * 0.8, size: between(0.1, 0.19) * g, grow: 2, drag: 1.6, life: 1.4, tint: FX_COLOR.dust, delay: late });
   }
   kit.glyph({ shape: "flag", x, y: y + 1.4 * tall * g, z, vx: 0.9, vy: 1.6, gravity: -3.4, floor: y + 0.2, spin: 1.7, size: 0.36 * g, tint: SON, light: HOE, delay: 0.05, life: 1.7, out: 0.5 });
+}
+
+/** Nga Mi chữa giúp một sơn môn: đài sen nở quanh chân núi, hương thuốc và cánh hoa bốc lên, số người khỏi bệnh hiện trên mái. */
+export function aid(ctx: Ctx, e: Of<"aid">): void {
+  const x = e.x + 0.5;
+  const z = e.y + 0.5;
+  const y = ctx.ground(x, z);
+  const { main, light, accent } = SECT_FX.nga_mi;
+  ctx.sound("skill_renew", x, z, 0);
+  if (ctx.zoom === "far") return speck(ctx, "lotus", x, z, main);
+  const { kit, grow: g } = ctx;
+  kit.glyph({ shape: "mandala", face: "ground", x, y: y + 0.06, z, size: 2.9 * g, tint: main, light, appear: "spread", spin: ctx.calm ? 0 : 0.4, life: 2.8, in: 0.35, out: 1 });
+  kit.shell({ shape: "lotus", x, y: y + 0.03, z, radius: 2.5 * g, height: 1.1 * g, tint: main, light, delay: 0.12, life: 2.4, in: 0.4, out: 0.8, spin: ctx.calm ? 0 : 0.35 });
+  for (const delay of [0.3, 0.75]) kit.shell({ shape: "wave", x, y, z, radius: 2.7 * g, height: 0.5 * g, tint: accent, light, alpha: 0.8, delay, life: 0.9 });
+  for (let i = 0; i < many(ctx, 30); i++) {
+    const a = between(0, TAU);
+    const r = between(1.1, 2.2) * g;
+    kit.glyph({ shape: i % 4 ? "petal" : "lotus", face: "tumble", x: x + Math.cos(a) * r, y: y + between(0.1, 0.6) * g, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 0.7, vy: between(1, 2.1), vz: Math.cos(a) * 0.7, drag: 0.6, spin: between(2, 5), size: between(0.12, 0.2) * g, tint: i % 3 ? main : accent, light, delay: 0.3 + between(0, 0.9), life: between(1.4, 2) });
+    if (i % 3 === 0) kit.particles.puff({ x: x + Math.cos(a) * r, y: y + 0.1, z: z + Math.sin(a) * r, vx: 0, vy: between(0.5, 1), vz: 0, size: between(0.12, 0.2) * g, grow: 2, drag: 0.8, life: 1.6, tint: light, delay: 0.2 + between(0, 0.8) });
+  }
+  const size = numberSize(0.7, true);
+  ctx.numbers.show("+" + plainNumber(e.count), x, y + 3 * g, z, size, BIG.heal, 0.55, 0, 0.3, 1.8);
 }
 
 /** Mở trận: hai binh khí bắt chéo đóng dấu xuống giữa trận, bụi dạt ra. */

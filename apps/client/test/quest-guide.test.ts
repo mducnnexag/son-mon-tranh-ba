@@ -22,6 +22,7 @@ const base = {
   tracking: null,
   sect: "thieu_lam" as const,
   fragments: {},
+  items: {},
   learned: [],
   guildId: null,
   encounters: [],

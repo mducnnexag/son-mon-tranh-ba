@@ -114,7 +114,7 @@ describe("đánh úp", () => {
     const output = game.takeOutput();
     expect(output.effects.map(({ effect }) => effect)).toContainEqual(expect.objectContaining({ kind: "ambush", unit: id, target: prey }));
     expect(output.notices).toContainEqual({ player: "v", notice: { code: "ambushed", params: { by: "Môn phái d" } } });
-    expect(output.notices).toContainEqual({ player: "d", notice: { code: "ambush_sprung", params: { victim: "Môn phái v" } } });
+    expect(output.notices).toContainEqual({ player: "d", notice: { code: "ambush_sprung", params: { victim: "Môn phái v", x: me.path[0]![0], y: me.path[0]![1] } } });
     expect(output.notices.map(({ notice }) => notice.code)).not.toContain("army_attacked");
     expect(world.events).toContainEqual({ type: "ambush", player: "d" });
     until(game, () => army(id).state === "return");

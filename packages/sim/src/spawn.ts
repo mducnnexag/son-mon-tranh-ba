@@ -157,7 +157,7 @@ export function starterSpawns(
   bandits: readonly Leveled[],
   occupied: Occupied,
 ): { nodes: NodeSpawn[]; bandits: BanditSpawn[] } {
-  const easy = (objects: readonly Leveled[]) => objects.filter((o) => o.level <= 2 && distance(o, home) <= map.starterRadius).length;
+  const near = (o: Leveled) => distance(o, home) <= map.starterRadius;
   const taken = new Set(occupied);
   for (const key of footprint(terrain, home, true)) taken.add(key);
   const cells = surroundings(terrain, taken, home);
@@ -172,14 +172,16 @@ export function starterSpawns(
   };
 
   const out: { nodes: NodeSpawn[]; bandits: BanditSpawn[] } = { nodes: [], bandits: [] };
-  for (let i = easy(nodes); i < map.starterNodes; i++) {
+  for (let i = nodes.filter((o) => o.level <= 2 && near(o)).length; i < map.starterNodes; i++) {
     const cell = place();
     // Đủ loại trước: lương thực, gỗ, huyền thiết, ngân lượng.
     if (cell) out.nodes.push(nodeSpawn(cell, RESOURCES[i % RESOURCES.length]!, rng() < 0.6 ? 1 : 2));
   }
-  for (let i = easy(bandits); i < map.starterBandits; i++) {
-    const cell = place();
-    if (cell) out.bandits.push({ ...cell, level: i === 0 || rng() < 0.6 ? 1 : 2 });
+  for (const [level, count] of Object.entries(map.starterBandits).map(([key, n]) => [Number(key), n] as const)) {
+    for (let i = bandits.filter((o) => o.level === level && near(o)).length; i < count; i++) {
+      const cell = place();
+      if (cell) out.bandits.push({ ...cell, level });
+    }
   }
   return out;
 }

@@ -1,11 +1,11 @@
 import { useState } from "preact/hooks";
 import { fragment, heroes as heroSpecs, raid, SECTS, technique as rules, TECHNIQUES, techniques as specs, type SectId, type TechniqueId } from "@smtb/config";
-import { heroes as heroText, sects, slotNames, techniques as techniqueText } from "@smtb/text";
+import { heroes as heroText, items as itemText, sects, slotNames, techniques as techniqueText } from "@smtb/text";
 import { text } from "../../i18n.ts";
 import { me, resources } from "../../state/game.ts";
 import { panel, scene } from "../../state/ui.ts";
 import { Button, Crest, Empty, full, HeroPortrait, Icon, percent, run, Seal, Sheet } from "../kit/index.tsx";
-import { artsOf, gathering } from "../logic/library.ts";
+import { artsOf, completes, fromBag, gathering } from "../logic/library.ts";
 import { slotIcons, slotTones } from "./HeroesPanel.tsx";
 
 const words = {
@@ -26,6 +26,8 @@ const words = {
   track: "Truy tầm",
   untrack: "Thôi truy tầm",
   learn: "Tham ngộ",
+  fromBag: (n: number) => `Dùng ${n} ${itemText.fragment_any.name} trong túi`,
+  bagEnough: "đủ nếu dùng mảnh trong túi",
   known: "Đã học",
   ready: "Đủ mảnh",
   noSilver: (n: string) => `Còn thiếu ${n} ngân lượng. Tìm ở mỏ bạc, sơn tặc và nhà người khác.`,
@@ -54,6 +56,24 @@ function Pieces({ have, need = rules.fragmentsNeeded }: { have: number; need?: n
       ))}
       {have > need && <small>+{have - need}</small>}
     </span>
+  );
+}
+
+/** Ghép mảnh vô danh vào võ công này. Máy chủ chỉ ghép vào thứ đang truy tầm, nên đổi sang rồi trả lại như cũ. */
+function UseBag({ id }: { id: TechniqueId }) {
+  const player = me.value!;
+  const count = fromBag(player, id);
+  if (!count) return null;
+  const { tracking } = player;
+  const use = async () => {
+    if (tracking !== id && (await run("technique.track", { technique: id })) === undefined) return;
+    await run("item.use", { item: "fragment_any", count });
+    if (tracking !== id) await run("technique.track", { technique: tracking });
+  };
+  return (
+    <Button kind="gold" icon="fragment" onClick={use} testid={`bag-${id}`}>
+      {words.fromBag(count)}
+    </Button>
   );
 }
 
@@ -112,7 +132,8 @@ function Art({ id, open, onToggle }: { id: TechniqueId; open: boolean; onToggle:
             </ul>
           ) : (
             <>
-              <Button kind={tracked ? "quiet" : enough ? "plain" : "gold"} onClick={() => run("technique.track", { technique: tracked ? null : id })} testid={`track-${id}`}>
+              <UseBag id={id} />
+              <Button kind={tracked ? "quiet" : enough || fromBag(player, id) ? "plain" : "gold"} onClick={() => run("technique.track", { technique: tracked ? null : id })} testid={`track-${id}`}>
                 {tracked ? words.untrack : words.track}
               </Button>
               {enough && (
@@ -139,7 +160,7 @@ export function LibraryPanel() {
   const { tracking } = player;
   const near = gathering(player);
   // Có thứ tham ngộ được ngay thì mở thẳng vào đó: chấm đỏ ở nút Võ công cũng vì nó.
-  const [view, setView] = useState<View>(near[0]?.missing === 0 ? "near" : "sect");
+  const [view, setView] = useState<View>(near[0]?.arts.some((t) => completes(player, t)) ? "near" : "sect");
   const [sect, setSect] = useState<SectId>(player.sect);
   const [open, setOpen] = useState<TechniqueId | null>(null);
   const [how, setHow] = useState(false);
@@ -193,6 +214,7 @@ export function LibraryPanel() {
           </span>
         </section>
       )}
+      {tracking && <UseBag id={tracking} />}
       <div>
         <button type="button" class="link" aria-expanded={how} onClick={() => setHow(!how)} data-testid="fragment-help">
           {words.where}
@@ -242,7 +264,7 @@ export function LibraryPanel() {
         (near.length ? (
           near.map((g) => (
             <section key={g.missing} class="shelf">
-              <h3 class="rule">{words.missingGroup(g.missing)}</h3>
+              <h3 class="rule">{g.missing > 0 && g.arts.some((t) => completes(player, t)) ? `${words.missingGroup(g.missing)}, ${words.bagEnough}` : words.missingGroup(g.missing)}</h3>
               {list(g.arts)}
             </section>
           ))

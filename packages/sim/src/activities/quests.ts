@@ -53,6 +53,9 @@ function progressOf(game: GameCore, player: Player, quest: Progress): number {
   return objective ? Math.min(quest.goal, liveProgress(game, player, objective, quest.progress)) : quest.progress;
 }
 
+/** Hồi hai đòi dẹp ba trại từ cấp 2. */
+const CAMPS_CHAPTER = 1;
+
 /** Chương mới cần lên đài, áp tiêu hay vào hang mà lượt hôm nay đã hết thì cho thêm vừa đủ, để không ai phải chờ sang ngày. */
 function lendAttempts(game: GameCore, player: Player, index: number): void {
   const { arena, escort, dungeon } = player.act;
@@ -214,6 +217,8 @@ export const questCommands: Handlers = {
     act.chapter++;
     act.main = openChapter(game, player, act.chapter);
     lendAttempts(game, player, act.chapter);
+    // Trại quanh nhà có thể đã bị chính họ hay hàng xóm dẹp mất lúc còn ở hồi một.
+    if (act.chapter === CAMPS_CHAPTER) game.ensureStarterObjects(player.id);
     game.touch(player.id, "quests");
     game.track(player.id, "chapter_claim", { chapter: chapter.id });
     return { reward: game.give(player.id, chapter.reward) };

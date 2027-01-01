@@ -11,6 +11,7 @@ import {
   type Troops,
   troops as specs,
 } from "@smtb/config";
+import type { Army } from "./contract.ts";
 
 /** Tổng số quân. */
 export function countTroops(troops: Troops): number {
@@ -125,4 +126,11 @@ export function carryCapacity(troops: Troops, modifiers: Modifiers = {}, raiding
   let load = 0;
   for (const id of TROOPS) load += (troops[id] ?? 0) * specs[id].load;
   return Math.floor(load * (1 + bonus));
+}
+
+/** Phần quân của một người trong đạo, kể cả khi đạo gồm quân của nhiều người. */
+export function shareOf(army: Army, player: string): Troops {
+  if (!army.parts) return army.troops;
+  const shares = splitTroops(army.troops, army.parts.map((part) => part.troops));
+  return army.parts.reduce<Troops>((sum, part, i) => (part.player === player ? addTroops(sum, shares[i]!) : sum), {});
 }

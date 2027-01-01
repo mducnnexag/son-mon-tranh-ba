@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { SECTS, SLOTS, TECHNIQUES, technique, techniques } from "@smtb/config";
-import { artsOf, gathering } from "../src/ui/logic/library.ts";
+import { artsOf, completes, fromBag, gathering } from "../src/ui/logic/library.ts";
 
 test("tám kệ sách gom đủ 24 võ công, mỗi kệ theo đúng thứ tự loại", () => {
   expect(SECTS.flatMap(artsOf).toSorted()).toEqual([...TECHNIQUES].toSorted());
@@ -17,3 +17,14 @@ test("sắp đủ mảnh: thiếu ít đứng trước, bỏ thứ đã học v�
 });
 
 test("chưa có mảnh nào thì không có nhóm nào", () => expect(gathering({ learned: [], fragments: {} })).toEqual([]));
+
+const need = technique.fragmentsNeeded;
+test("mảnh vô danh trong túi: chỉ mời dùng khi bù đủ, hoặc cho đúng thứ đang truy tầm", () => {
+  const me = (spare: number, more: object = {}) => ({ learned: ["moc_con_phap" as const], fragments: { lien_phong_kiem: 1 }, items: { fragment_any: spare }, tracking: null, ...more });
+  expect(fromBag(me(need - 1), "lien_phong_kiem")).toBe(need - 1);
+  expect(fromBag(me(need + 5), "lien_phong_kiem")).toBe(need - 1);
+  expect(fromBag(me(need - 2), "lien_phong_kiem")).toBe(0);
+  expect(fromBag(me(need - 2, { tracking: "lien_phong_kiem" }), "lien_phong_kiem")).toBe(need - 2);
+  expect(fromBag(me(9), "moc_con_phap")).toBe(0);
+  expect([completes(me(need - 1), "lien_phong_kiem"), completes(me(0), "lien_phong_kiem"), completes(me(9), "moc_con_phap")]).toEqual([true, false, false]);
+});

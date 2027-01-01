@@ -23,7 +23,7 @@ import { isHeld, standUp } from "./combat.ts";
 import type { Army, Player, WorldObject } from "./contract.ts";
 import { planConvoy } from "./convoys.ts";
 import { stanceOr } from "./duels.ts";
-import { admitWounded } from "./economy.ts";
+import { admitTroops, admitWounded } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
 import { bestOf } from "./household.ts";
 import { heroModifiers, type EquippedHero } from "./modifiers.ts";
@@ -32,7 +32,7 @@ import { fail, HOUR, noResources, resourcesAt, sumResources } from "./rules.ts";
 import { pathLength, positionAt } from "./shared.ts";
 import { finishDemolish, startDemolish } from "./structures.ts";
 import { Ground } from "./terrain.ts";
-import { addTroops, carryCapacity, countTroops, splitTroops, subtractTroops } from "./troops.ts";
+import { addTroops, carryCapacity, countTroops, shareOf, splitTroops, subtractTroops } from "./troops.ts";
 import { updateSight, watchTick } from "./watch.ts";
 import { queueRespawn } from "./world.ts";
 
@@ -357,6 +357,14 @@ export function armiesOut(game: Game, player: string): number {
   return total;
 }
 
+/** Số đệ tử lành lặn của người này đang ở ngoài, kể cả phần góp vào tập kết chưa lên đường. */
+function troopsOut(game: Game, player: string): number {
+  let total = 0;
+  for (const army of game.armiesOf(player)) total += countTroops(shareOf(army, player));
+  for (const rally of game.state.rallies.values()) for (const part of rally.parts) if (part.player === player) total += countTroops(part.troops);
+  return total;
+}
+
 /** Điều kiện chung để đưa quân ra khỏi sơn môn. */
 export function checkDeparture(game: Game, player: Player, heroes: HeroId[], troops: Troops): void {
   if (game.state.world.sieges[player.id]) fail("busy");
@@ -586,7 +594,7 @@ function disband(game: Game, army: Army): void {
     const share = total > 0 ? countTroops(part.troops) / total : 1 / parts.length;
     const cargo = noResources();
     for (const key of RESOURCES) cargo[key] = Math.floor(army.cargo[key] * share);
-    player.troops = addTroops(player.troops, troops[i]!);
+    admitTroops(game, player, troops[i]!);
     admitWounded(game, player, wounded[i]!);
     if (sumResources(cargo) > 0) {
       game.addResources(player, cargo);
@@ -921,6 +929,7 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
       wall: null,
       stance: foe.stance,
       reinforcements: 0,
+      away: 0,
       learned: [],
     });
   } else {
@@ -935,6 +944,7 @@ function arriveScout(game: Game, bird: Army, target: Target): void {
       wall: victim.buildings.wall,
       stance: victim.garrisonHero === null ? null : victim.garrisonStance,
       reinforcements: guests.reduce((sum, army) => sum + countTroops(army.troops), 0),
+      away: troopsOut(game, victim.id),
       learned: [...victim.learned],
     });
   }

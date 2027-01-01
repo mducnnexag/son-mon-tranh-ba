@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { odds, raidMood, raidOutlook } from "../src/ui/logic/raid.ts";
+import { raidMood, raidOutlook } from "../src/ui/logic/raid.ts";
 
 const mine = { level: 6, power: 1_000, sect: "thieu_lam" } as const;
 const theirs = { npc: false, level: 6, power: 1_000, wanted: false };
@@ -34,10 +34,6 @@ test("Minh Giáo cướp nhiều hơn nhưng ác danh tăng gấp rưỡi", () =
 
 test("mình chưa có lực chiến thì không chia cho 0", () => {
   expect(raidOutlook({ ...mine, power: 0 }, { ...theirs, power: 10 }).tier).toBe("fair");
-});
-
-test("so sức", () => {
-  expect([odds(1_300, 1_000), odds(1_000, 1_000), odds(800, 1_000)]).toEqual(["easy", "even", "hard"]);
 });
 
 test("môn phái máy thấp cấp mà mạnh hơn mình thì phải báo mạnh hơn", () => {

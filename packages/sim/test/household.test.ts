@@ -273,6 +273,8 @@ describe("Nga Mi chữa giúp", () => {
     expect(silver - game.player("n").res.silver).toBeCloseTo(LIMIT * sectRules.nga_mi.aidSilverPerTroop, 0);
     const output = game.takeOutput();
     expect(output.notices).toContainEqual({ player: "t", notice: { code: "aided", params: { by: "Môn phái n", count: LIMIT } } });
+    const { x, y } = game.player("t");
+    expect(output.effects.map(({ effect }) => effect)).toContainEqual({ kind: "aid", x, y, stronghold: "t", count: LIMIT });
     expect(output.guilds.size).toBe(1);
     expect(game.guildView(patient.guildId!, "n", new Set()).roster.find(({ id }) => id === "t")).toMatchObject({ sect: "thieu_lam", wounded: 340 - LIMIT });
     expect(game.playerView("n").aidReadyAt).toBe(game.now + sectRules.nga_mi.aidCooldownMs);

@@ -14,6 +14,7 @@ import {
   trainCost,
   trainSeconds,
   TROOPS,
+  type Troops,
   troops as troopSpecs,
   unlocks,
 } from "@smtb/config";
@@ -240,7 +241,7 @@ export function finishTraining(game: Game, player: Player): void {
   }
   const { troop, count } = training;
   player.training = null;
-  player.troops = addTroops(player.troops, { [troop]: count });
+  admitTroops(game, player, { [troop]: count });
   game.schedulePlayer(player);
   game.touch(player.id, "training", "troops");
   game.notify(player.id, { code: "train_done", params: { troop, count } });
@@ -256,11 +257,26 @@ export function finishHealing(game: Game, player: Player): void {
   }
   const count = countTroops(healing.troops);
   player.healing = null;
-  player.troops = addTroops(player.troops, healing.troops);
+  admitTroops(game, player, healing.troops);
   game.schedulePlayer(player);
   game.touch(player.id, "healing", "troops");
   game.notify(player.id, { code: "heal_done", params: { count } });
   game.emit({ type: "heal", player: player.id, count });
+}
+
+/**
+ * Quân lành nhập vào hàng ngũ ở nhà. Nhà đang bị đánh thì họ cầm vũ khí vào trận luôn, nên tính cả họ vào quân số lúc vào
+ * trận: thiếu họ thì sức đánh, phần quân còn lại và chiến báo đều sai.
+ */
+export function admitTroops(game: Game, player: Player, troops: Troops): void {
+  player.troops = addTroops(player.troops, troops);
+  const siege = game.state.world.sieges[player.id];
+  if (siege) {
+    siege.initial = addTroops(siege.initial, troops);
+    siege.fight.initial += countTroops(troops);
+    if (siege.fight.entered) siege.fight.entered.troops = addTroops(siege.fight.entered.troops, troops);
+  }
+  game.touch(player.id, "troops");
 }
 
 /** Đưa người bị thương từ xa về Dược Lư. Quá chỗ chứa thì phần dư bị mất. */

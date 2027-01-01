@@ -441,7 +441,7 @@ function ScoutReport({ report: r }: { report: Extract<ReportBody, { kind: "scout
         <Crest sect={r.sect} size={56} />
         <span class="grow">
           <h3>{placeName(r.target)}</h3>
-          <span class="muted">{[r.target.level && common.level(r.target.level), r.wall !== null && text.wall(r.wall), r.reinforcements > 0 && text.reinforcements(r.reinforcements)].filter(Boolean).join(" · ")}</span>
+          <span class="muted">{[r.target.level && common.level(r.target.level), r.wall !== null && text.wall(r.wall), r.reinforcements > 0 && text.reinforcements(r.reinforcements), !!r.away && text.away(r.away)].filter(Boolean).join(" · ")}</span>
         </span>
       </div>
       <h3 class="rule">

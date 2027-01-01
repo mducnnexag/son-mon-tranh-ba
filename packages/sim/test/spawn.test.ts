@@ -23,7 +23,7 @@ function build(seed: number, size: number, people: number) {
   const { posts, nodes, bandits } = populate(terrain, rng, occupied);
   for (const object of [...posts, ...nodes, ...bandits]) occupied.add(cellKey(terrain, object.x, object.y));
   const homes: Cell[] = [];
-  const starters: { home: Cell; nodes: number; bandits: number }[] = [];
+  const starters: { home: Cell; nodes: number; camps: Record<number, number> }[] = [];
   for (let i = 0; i < people; i++) {
     const home = findStrongholdSite(terrain, rng, homes, occupied);
     if (!home) break;
@@ -33,8 +33,8 @@ function build(seed: number, size: number, people: number) {
     nodes.push(...extra.nodes);
     bandits.push(...extra.bandits);
     for (const object of [...extra.nodes, ...extra.bandits]) occupied.add(cellKey(terrain, object.x, object.y));
-    const near = (list: (Cell & { level: number })[]) => list.filter((o) => o.level <= 2 && gap(o, home) <= map.starterRadius).length;
-    starters.push({ home, nodes: near(nodes), bandits: near(bandits) });
+    const near = (list: (Cell & { level: number })[], ...levels: number[]) => list.filter((o) => levels.includes(o.level) && gap(o, home) <= map.starterRadius).length;
+    starters.push({ home, nodes: near(nodes, 1, 2), camps: { 1: near(bandits, 1), 2: near(bandits, 2) } });
   }
   return { terrain, occupied, posts, nodes, bandits, homes, starters };
 }
@@ -50,7 +50,7 @@ test("người mới nào cũng có chỗ hợp lệ với đủ mỏ và sơn t
       });
       for (const starter of starters) {
         expect(starter.nodes).toBeGreaterThanOrEqual(map.starterNodes);
-        expect(starter.bandits).toBeGreaterThanOrEqual(map.starterBandits);
+        for (const [level, count] of Object.entries(map.starterBandits)) expect(starter.camps[Number(level)]).toBeGreaterThanOrEqual(count);
       }
       const keys = [...[...posts, ...nodes, ...bandits].map((o) => cellKey(terrain, o.x, o.y)), ...homes.flatMap((home) => footprint(terrain, home, true))];
       expect(new Set(keys).size).toBe(keys.length);

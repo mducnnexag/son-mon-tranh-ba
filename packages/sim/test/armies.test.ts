@@ -266,12 +266,25 @@ describe("do thám và cảnh báo", () => {
       heroes: [{ id: "quy_tieu_that", level: 1 }],
       wall: 1,
       reinforcements: 0,
+      away: 0,
       learned: ["doat_menh_trao"],
     });
     expect(reports.find((report) => report.player === "b")!.body).toEqual({ kind: "scouted", byName: "Môn phái a" });
     expect(world.events).toContainEqual({ type: "scout", player: "a" });
     wait(game, 20_000);
     expect(game.state.armies.size).toBe(0);
+  });
+
+  test("báo cả số quân của chủ nhà đang ở ngoài, không nói họ ở đâu", () => {
+    join(game, "a", "thieu_lam", 20, 20);
+    join(game, "b", "minh_giao", 50, 20);
+    run(game, "b", "army.send", { heroes: ["quy_tieu_that"], troops: { guard1: 50 }, target: { kind: "node", id: addNode(game, 54, 20) }, mode: "gather" });
+    const [out] = [...game.state.armies.values()];
+    run(game, "a", "scout.send", { target: { kind: "stronghold", id: "b" } });
+    wait(game, 20_000);
+    const seen = reportsOf(game, "a").find((body) => body.kind === "scout")!;
+    expect(seen).toMatchObject({ kind: "scout", away: count(out!.troops) });
+    expect(count((seen as { troops: object }).troops as never) + count(out!.troops)).toBe(180);
   });
 
   test("tối đa ba chim cùng lúc, không tính vào số đạo", () => {

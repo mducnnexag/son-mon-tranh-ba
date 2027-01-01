@@ -276,3 +276,24 @@ describe("Ma Đầu chỉ đánh ngã", () => {
     expect(count(only().troops) + count(only().wounded)).toBe(1_000);
   });
 });
+
+describe("quân về nhà giữa lúc bị đánh", () => {
+  test("nhập trận luôn, và chiến báo của hai bên đều tính cả họ", () => {
+    join(game, "a", "thieu_lam", 20, 20, { level: 5, troops: { guard1: 400 } });
+    const host = join(game, "b", "minh_giao", 30, 20, { level: 3, troops: { guard1: 200 } });
+    const mine = addNode(game, 32, 23);
+    const { army: outside } = run(game, "b", "army.send", { heroes: ["quy_tieu_that"], troops: { guard1: 70 }, target: { kind: "node", id: mine }, mode: "gather" });
+    until(game, () => army(outside).state === "gather");
+    run(game, "a", "army.send", { heroes: ["nhat_dau"], troops: { guard1: 400 }, target: { kind: "stronghold", id: "b" }, mode: "attack" });
+    until(game, () => game.state.world.sieges.b !== undefined);
+    expect(game.state.world.sieges.b!.fight.initial).toBe(130);
+    run(game, "b", "army.recall", { army: outside });
+    until(game, () => !game.state.armies.has(outside));
+    expect(game.state.world.sieges.b!.fight.initial).toBe(200);
+    until(game, () => game.state.world.sieges.b === undefined);
+    const [raid] = battles(reportsOf(game, "a"));
+    for (const side of [raid!.me, raid!.foe]) expect(side.left + side.wounded + side.dead).toBe(side.initial);
+    expect(raid!.foe).toMatchObject({ initial: 200, troops: { guard1: 200 } });
+    expect(count(host.troops)).toBe(raid!.foe.left);
+  });
+});

@@ -4,7 +4,7 @@ import type { Target } from "@smtb/protocol";
 import { abandonTarget, aim, checkDeparture, dispatch, dropShield, prepareArmy, takeForce, touchListeners } from "./armies.ts";
 import { type Army, GameError, type Guild, type Player, type Rally } from "./contract.ts";
 import { stanceOr } from "./duels.ts";
-import { takeUpTo } from "./economy.ts";
+import { admitTroops, takeUpTo } from "./economy.ts";
 import type { Commands, Game } from "./game.ts";
 import { fail } from "./rules.ts";
 import { addTroops, countTroops, subtractTroops } from "./troops.ts";
@@ -35,6 +35,7 @@ function aidHermit(game: Game, player: Player, hermit: Player): { healed: number
   const { infamy = 0, ...gift } = reward;
   const eased = Math.max(infamy, -game.infamyOf(player.id));
   const given = game.give(player.id, eased < 0 ? { ...gift, infamy: eased } : gift);
+  game.effect({ kind: "aid", x: hermit.x, y: hermit.y, stronghold: hermit.id, count: healed }, hermit.x, hermit.y);
   game.emit({ type: "aid", player: player.id });
   game.track(player.id, "aid", { count: healed, npc: true });
   return { healed, reward: given };
@@ -136,7 +137,7 @@ export const guildCommands: Commands = {
     if (patient === player) fail("bad_target");
     if (player.aidReadyAt > game.now) fail("on_cooldown");
     if (countTroops(patient.wounded) === 0) fail("nothing_to_do");
-    // Đang bị đánh thì Dược Lư không mở cửa: quân khỏe lại giữa trận sẽ làm sai số quân đã vào trận.
+    // Đang bị đánh thì Dược Lư không mở cửa: một chạm mà thêm cả trăm quân giữa trận thì người đánh không kịp trở tay.
     if (game.state.world.sieges[patient.id]) fail("busy");
     const healed = takeUpTo(patient.wounded, sectRules.nga_mi.aidPerClinic * player.buildings.clinic);
     const count = countTroops(healed);
@@ -147,6 +148,7 @@ export const guildCommands: Commands = {
     game.touch(player.id, "aidReadyAt");
     game.touch(patient.id, "wounded", "troops");
     game.notify(patient.id, { code: "aided", params: { by: player.name, count } });
+    game.effect({ kind: "aid", x: patient.x, y: patient.y, stronghold: patient.id, count }, patient.x, patient.y);
     game.emit({ type: "help", player: player.id, count: 1 });
     game.emit({ type: "aid", player: player.id });
     game.track(player.id, "aid", { count, npc: false });
@@ -270,7 +272,7 @@ function withdraw(game: Game, rally: Rally, player: string): void {
   rally.parts = rally.parts.filter((part) => !leaving.includes(part));
   for (const part of leaving) {
     const owner = game.player(part.player);
-    owner.troops = addTroops(owner.troops, part.troops);
+    admitTroops(game, owner, part.troops);
     game.touch(owner.id, "troops", "heroes");
     if (part.player !== player) game.notify(part.player, { code: "rally_cancelled" });
   }

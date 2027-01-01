@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { BUILDINGS, buildCost, heroes, MAX_BUILDING_LEVEL, unlocks, type BuildingId, type HeroId } from "@smtb/config";
+import { BUILDINGS, buildCost, heroes, heroXpToNext, MAX_BUILDING_LEVEL, unlocks, type BuildingId, type HeroId } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { buildingStats, hallUnlocks, helperOf, suggestBuilding, trainLevel, upgradeBlock } from "../src/ui/logic/buildings.ts";
 import { lastScout, stanceHolds } from "../src/ui/logic/foes.ts";
-import { learnable } from "../src/ui/logic/tasks.ts";
+import { heroTasks, learnable, levelUp } from "../src/ui/logic/tasks.ts";
 
 const rich = { food: 1e9, wood: 1e9, iron: 1e9, silver: 1e9 };
 const at = (level: number, over: Partial<Record<BuildingId, number>> = {}) => ({ ...(Object.fromEntries(BUILDINGS.map((b) => [b, level])) as Record<BuildingId, number>), ...over });
@@ -60,7 +60,7 @@ test("thế tỷ võ do thám được: môn phái ẩn cư đánh xong một tr
 });
 
 test("tham ngộ: cần đủ mảnh, đủ bạc và chưa học", () => {
-  const player = { fragments: { tinh_tam_cong: 3, moc_con_phap: 5, thach_giai_bo: 2 }, learned: ["moc_con_phap"], learnCost: 2_000 } as unknown as Parameters<typeof learnable>[0];
+  const player = { fragments: { tinh_tam_cong: 3, moc_con_phap: 5, thach_giai_bo: 2 }, learned: ["moc_con_phap"], learnCost: 2_000, items: {}, tracking: null } as unknown as Parameters<typeof learnable>[0];
   expect(learnable(player, 2_000)).toEqual(["tinh_tam_cong"]);
   expect(learnable(player, 1_999)).toEqual([]);
 });
@@ -74,4 +74,18 @@ test("chỉ người đang rảnh mới giúp việc nhà", () => {
   expect(helperOf({ heroes: [hero("nhat_dau"), hero("a_linh")] }, "healSpeed")).toEqual({ hero: "a_linh", share: heroes.a_linh.passive!.healSpeed });
   expect(helperOf({ heroes: [hero("a_linh", "a1")] }, "healSpeed")).toBeNull();
   expect(helperOf({ heroes: [hero("a_linh")] }, "buildSpeed")).toBeNull();
+});
+
+test("mảnh vô danh bù đủ thì cũng nhắc tham ngộ, nhưng chỉ một thứ đang dở", () => {
+  const player = { fragments: { tinh_tam_cong: 2, thach_giai_bo: 1 }, learned: [], learnCost: 2_000, items: { fragment_any: 2 }, tracking: null } as unknown as Parameters<typeof learnable>[0];
+  expect(learnable(player, 2_000)).toHaveLength(1);
+  expect(learnable({ ...player, items: {} }, 2_000)).toEqual([]);
+});
+
+test("Ngộ Đan đủ cho ai lên cấp thì nhắc, và tính sẵn số viên", () => {
+  const need = Math.ceil(heroXpToNext(3) / 100);
+  const hero = { id: "nhat_dau" as const, level: 3, xp: 0, slots: {}, armyId: null };
+  expect(levelUp(hero, { xp_small: need })).toEqual({ item: "xp_small", count: need });
+  expect(levelUp(hero, { xp_small: need - 1 })).toBeNull();
+  expect([heroTasks({ heroes: [hero], items: { xp_small: need } }), heroTasks({ heroes: [hero], items: {} })]).toEqual([1, 0]);
 });

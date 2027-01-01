@@ -117,6 +117,8 @@ export type Effect =
   | { kind: "duel"; x: number; y: number; a: { unit: string; hero: HeroId; stance: StanceId }; b: { unit: string; hero: HeroId; stance: StanceId }; winner: string | null }
   | { kind: "ambush"; x: number; y: number; unit: string; target: string }
   | { kind: "trap"; x: number; y: number; unit: string; lost: number }
+  /** Nga Mi vừa chữa giúp một sơn môn. */
+  | { kind: "aid"; x: number; y: number; stronghold: string; count: number }
   | { kind: "structure_down"; x: number; y: number; structure: StructureId }
   | { kind: "battle_start"; x: number; y: number }
   | { kind: "battle_end"; x: number; y: number; winner: string | null }
@@ -300,6 +302,8 @@ export type ReportBody =
       /** Thế tỷ võ của người trấn giữ. */
       stance: StanceId | null;
       reinforcements: number;
+      /** Quân của chính họ đang ở ngoài, có thể về kịp lúc mình tới. Chiến báo cũ không có số này. */
+      away?: number;
       learned: TechniqueId[];
     }
   | { kind: "scouted"; byName: string }

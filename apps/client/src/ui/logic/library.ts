@@ -18,3 +18,17 @@ export function gathering({ learned, fragments }: Owned): { missing: number; art
   }
   return [...groups].map(([missing, arts]) => ({ missing, arts })).sort((a, b) => a.missing - b.missing);
 }
+
+/**
+ * Số Tàn Quyển Vô Danh nên lấy trong túi ra dùng cho võ công này, 0 là thôi. Chỉ dùng khi bù đủ phần thiếu, hoặc khi đang
+ * truy tầm đúng thứ này: mảnh vô danh hiếm, đừng mời người ta rải mỗi nơi một mảnh.
+ */
+export function fromBag({ learned, fragments, items, tracking }: Owned & Pick<PlayerView, "items" | "tracking">, id: TechniqueId): number {
+  const spare = items.fragment_any ?? 0;
+  const missing = rules.fragmentsNeeded - (fragments[id] ?? 0);
+  if (spare <= 0 || missing <= 0 || learned.includes(id)) return 0;
+  return spare >= missing ? missing : tracking === id ? spare : 0;
+}
+/** Dùng mảnh trong túi là đủ để tham ngộ ngay. */
+export const completes = (me: Owned & Pick<PlayerView, "items" | "tracking">, id: TechniqueId): boolean =>
+  !me.learned.includes(id) && (me.fragments[id] ?? 0) + fromBag(me, id) >= rules.fragmentsNeeded;

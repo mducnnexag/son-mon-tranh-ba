@@ -102,3 +102,10 @@ test("được chữa giúp thì biết cảm ơn ai, và câu đủ lâu để 
   expect(showFor(told!, true)).toBeGreaterThanOrEqual(5_000);
   expect(queueOf({ code: "guild_helped", params: { name: "Lạc Nhạn Môn" } })[0]!.thank).toBeUndefined();
 });
+
+test("chuyện xảy ra ở đâu đó trên bản đồ thì nhớ chỗ để bay tới xem", () => {
+  const [near] = enqueue([], { code: "ambush_sprung", params: { victim: "Sơn tặc", x: 12, y: 30 } });
+  expect(near!.at).toEqual({ x: 12, y: 30 });
+  expect(showFor(near!, false)).toBe(6_000);
+  expect(enqueue([], { code: "train_done", params: { troop: "swift1", count: 30 } })[0]!.at).toBeUndefined();
+});

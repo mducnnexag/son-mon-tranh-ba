@@ -4,7 +4,7 @@ import { text } from "../../i18n.ts";
 import { guild, me, reports, resources } from "../../state/game.ts";
 import { panel, pickingCell, placing, scene, selection, type Panel } from "../../state/ui.ts";
 import { Icon, type IconName } from "../kit/index.tsx";
-import { activityTasks, guildTasks, learnable, questTasks, unreadReports } from "../logic/tasks.ts";
+import { activityTasks, guildTasks, heroTasks, learnable, questTasks, unreadReports } from "../logic/tasks.ts";
 import { recovery } from "../prefs.ts";
 import { playSound } from "../sound.ts";
 
@@ -72,7 +72,7 @@ export function Nav() {
   const counts: Record<Kind, number> = {
     quests: questTasks(player),
     activities: activityTasks(player),
-    heroes: 0,
+    heroes: heroTasks(player),
     guild: guildTasks(guild.value, player.id),
     bag: 0,
     library: learnable(player, silver).length,

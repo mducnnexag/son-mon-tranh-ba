@@ -1,5 +1,6 @@
 /** Chọn quân cho một đạo. Chỉ tính toán, không đọc trạng thái. */
-import { army, COUNTERS, type BranchId, type Modifiers, type TroopId, type Troops } from "@smtb/config";
+import { army, COUNTERS, unlocks, type BranchId, type Modifiers, type TroopId, type Troops } from "@smtb/config";
+import type { PlayerView } from "@smtb/protocol";
 import { branchShares, carryCapacity, countTroops, takeTroops } from "@smtb/sim/shared";
 
 /** Ba nhánh trong vòng khắc chế. Cơ Quan đứng ngoài: không khắc ai, không ai khắc, và yếu khi giao chiến. */
@@ -121,4 +122,10 @@ export function habitTroops(saved: { troops: Troops; all?: boolean } | null, ava
   if (!saved || saved.all) return null;
   const troops = restoreTroops(saved.troops, available, cap);
   return countTroops(troops) > 0 ? troops : null;
+}
+
+/** Quân ảo của Hành Tẩu và Bí Cảnh: nhánh nào cũng có đủ một đạo, bậc theo Diễn Võ Trường. */
+export function virtualTroops({ buildings, armySize }: Pick<PlayerView, "buildings" | "armySize">): Troops {
+  const tier = buildings.training >= unlocks.secondTier ? 2 : 1;
+  return Object.fromEntries((["guard", "swift", "ranged"] as const).map((branch) => [`${branch}${tier}`, armySize]));
 }

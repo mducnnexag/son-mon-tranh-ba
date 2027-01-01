@@ -1,26 +1,21 @@
 /** Chọn chủ tướng, phó tướng và số đệ tử. Dùng cho vượt ải, bí cảnh, áp tiêu và tập kết. */
 import { useState } from "preact/hooks";
-import { heroes as heroSpecs, TROOPS, troops as troopSpecs, unlocks, type HeroId, type Modifiers, type TroopId, type Troops } from "@smtb/config";
+import { heroes as heroSpecs, TROOPS, troops as troopSpecs, type HeroId, type Modifiers, type Troops } from "@smtb/config";
 import { countTroops } from "@smtb/sim/shared";
 import { branches, heroes as heroText, tierNames } from "@smtb/text";
 import { me } from "../../state/game.ts";
 import { Button, full, HeroPortrait, Icon, NumberSlider, TroopIcon } from "../kit/index.tsx";
 import { common, force } from "../text-b.ts";
-import { balancedTroops, counterTroops, mainBranch, mostTroops } from "../logic/force.ts";
+import { balancedTroops, counterTroops, mainBranch, mostTroops, virtualTroops } from "../logic/force.ts";
 import { oddsOf, ratio, type Side } from "./odds.ts";
 
 export type Force = { heroes: HeroId[]; troops: Troops };
-
-const VIRTUAL_1: TroopId[] = ["guard1", "swift1", "ranged1"];
-const VIRTUAL_2: TroopId[] = ["guard2", "swift2", "ranged2"];
 
 /** `virtual`: quân ảo của Bí Cảnh, chọn nhánh nào cũng được miễn không vượt cỡ đạo. `tier`: bậc của quân ảo. */
 export function useForce(options: { virtual?: boolean; foe?: Side | null; extra?: Modifiers } = {}) {
   const player = me.value!;
   const max = player.armySize;
-  const available: Troops = options.virtual
-    ? Object.fromEntries((player.buildings.training >= unlocks.secondTier ? VIRTUAL_2 : VIRTUAL_1).map((t) => [t, max]))
-    : player.troops;
+  const available: Troops = options.virtual ? virtualTroops(player) : player.troops;
   // Quân ảo thì hiệp khách đang ở ngoài vẫn góp mặt được.
   const free = player.heroes.filter((h) => options.virtual || !h.armyId).sort((a, b) => b.level - a.level);
   // Người giữ nhà không tự bị kéo đi, trừ khi không còn ai khác.

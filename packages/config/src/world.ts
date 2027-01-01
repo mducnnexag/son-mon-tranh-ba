@@ -21,9 +21,10 @@ export const map = {
   /** Số mỏ và sơn tặc trên mỗi 1.000 ô đi được. */
   nodesPer1000: 9,
   banditsPer1000: 6,
-  /** Ít nhất chừng này mỏ và sơn tặc cấp 1–2 nằm trong bán kính `starterRadius` quanh người mới. */
+  /** Ít nhất chừng này mỏ cấp 1–2 và trại sơn tặc mỗi cấp nằm trong bán kính `starterRadius` quanh người mới. */
   starterNodes: 4,
-  starterBandits: 3,
+  /** Chính tuyến đòi đánh một trại bất kỳ, rồi ba trại từ cấp 2. Thiếu một trại là phải đi xa hơn năm phút. */
+  starterBandits: { 1: 1, 2: 3 } as Record<number, number>,
   starterRadius: 14,
   nodeMaxLevel: 6,
   banditMaxLevel: 10,

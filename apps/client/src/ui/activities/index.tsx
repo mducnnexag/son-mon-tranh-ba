@@ -5,6 +5,7 @@ import type { Notice } from "@smtb/protocol";
 import { me, notices } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { run, toast } from "../kit/index.tsx";
+import { goTo, inSight } from "../land.ts";
 import { notice as text } from "../text-b.ts";
 import "./activities.css";
 import { heroJoined, RewardFlash, StageHost, techniqueLearned } from "./celebrate.tsx";
@@ -46,6 +47,16 @@ function Thank({ name }: { name: string }) {
   );
 }
 
+/** Chuyện xảy ra ngoài màn hình thì mời chạm để bay tới xem. Đang nhìn thấy rồi thì thôi. */
+function Look({ at }: { at: { x: number; y: number } }) {
+  if (inSight(at)) return null;
+  return (
+    <button type="button" class="b-thank" onClick={() => goTo(at)} data-testid="notice-look">
+      {text.look}
+    </button>
+  );
+}
+
 let queue: readonly Waiting[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,7 +66,7 @@ function showNext(): void {
   timer = undefined;
   if (!next) return;
   const ms = showFor(next, rest.length > 0);
-  toast(next.view.text, { icon: next.view.icon, tone: next.view.tone, ms, ...(next.thank && { body: <Thank name={next.thank} /> }) });
+  toast(next.view.text, { icon: next.view.icon, tone: next.view.tone, ms, ...(next.thank ? { body: <Thank name={next.thank} /> } : next.at && { body: <Look at={next.at} /> }) });
   timer = setTimeout(showNext, ms);
 }
 

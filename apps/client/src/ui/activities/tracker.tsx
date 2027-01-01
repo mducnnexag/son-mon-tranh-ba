@@ -4,10 +4,11 @@ import { daily as dailyRules, economy } from "@smtb/config";
 import { countTroops } from "@smtb/sim/shared";
 import { buildings, describeObjective } from "@smtb/text";
 import { armies as allArmies, armiesRev, me, resources, worldNow, worldSeconds } from "../../state/game.ts";
-import { cameraAt, panel, scene, selection, type Panel } from "../../state/ui.ts";
+import { panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, run, toast, type IconName } from "../kit/index.tsx";
-import { goTo, myStronghold, objectOf, placeOf } from "../land.ts";
+import { goTo, inSight, myStronghold, objectOf, placeOf } from "../land.ts";
 import { tracker as text } from "../text-b.ts";
+import { openStage } from "../logic/stage.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
@@ -36,11 +37,7 @@ function battleground({ army, target }: Watch): { x: number; y: number } {
   return placeOf(target) ?? { x, y };
 }
 /** Đang nhìn đúng chỗ sắp đánh, không có bảng nào che. */
-function watching(focus: Watch): boolean {
-  const at = battleground(focus);
-  const { x, y, width, height } = cameraAt.value;
-  return scene.value === "map" && !panel.value && Math.abs(at.x - x) < width * 0.4 && Math.abs(at.y - y) < height * 0.4;
-}
+const watching = (focus: Watch): boolean => inSight(battleground(focus));
 
 export function QuestTracker() {
   const player = myself();
@@ -138,7 +135,9 @@ export function QuestTracker() {
   const to = info.objective && destination(info.objective, player);
   const atClinic = to?.go === "panel" && to.panel.kind === "building" && to.panel.building === "clinic";
   const heal = !atClinic && shouldHeal(player, have, armies);
-  const aside = waiting && !free && !heal ? meanwhile(player, have) : null;
+  const idle = waiting && !free && !heal;
+  const aside = idle ? meanwhile(player, have) : null;
+  const stage = idle && !aside ? openStage(player) : null;
   const hint = info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : info.objective && healFirst(info.objective, player) ? ` · ${text.healFirst(countTroops(player.wounded))}` : "";
 
   return (
@@ -166,6 +165,13 @@ export function QuestTracker() {
         <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "building", building: aside, ...(aside !== "training" && { tab: "upgrade" }) })} data-testid="quest-meanwhile">
           <small>{text.meanwhile}</small>
           <b>{aside === "training" ? text.meanwhileTrain : text.meanwhileBuild(buildings[aside].name, player.buildings[aside] + 1)}</b>
+          <Icon name="arrow" />
+        </button>
+      )}
+      {stage !== null && (
+        <button type="button" class="b-tracker-aside" onClick={() => openPanel({ kind: "activities", tab: "campaign" })} data-testid="quest-meanwhile">
+          <small>{text.meanwhile}</small>
+          <b>{text.meanwhileStage(stage + 1)}</b>
           <Icon name="arrow" />
         </button>
       )}
@@ -271,8 +277,8 @@ function find(): HTMLElement | null {
     if (waiting && !freeNow(waiting, worldNow())) {
       // Việc đang tự chạy thì chỉ sang việc làm được trong lúc chờ, không có thì để người chơi yên.
       const aside = meanwhile(player, resources.value ?? player.res);
-      if (!aside) return null;
-      to = { go: "panel", panel: { kind: "building", building: aside }, ...(aside === "training" && { job: true }) };
+      if (!aside && openStage(player) === null) return null;
+      to = aside ? { go: "panel", panel: { kind: "building", building: aside }, ...(aside === "training" && { job: true }) } : { go: "panel", panel: { kind: "activities", tab: "campaign" } };
       start = ["quest-meanwhile"];
     } else to = destination(objective, player);
   }

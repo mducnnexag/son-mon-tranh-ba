@@ -240,6 +240,7 @@ export function moreReports(player: PlayerView, others: StrongholdView[], now: n
       wall: 5,
       stance: sects[foe.sect].stance,
       reinforcements: 240,
+      away: 120,
       learned: ["doat_menh_trao"],
     },
     { id: "re1", at: now - 4_000_000, read: true, kind: "escort", outcome: "robbed", silver: 260, byName: "Xích Diễm Đường" },

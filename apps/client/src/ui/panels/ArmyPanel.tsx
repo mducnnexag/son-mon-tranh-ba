@@ -8,14 +8,16 @@ import { text } from "../../i18n.ts";
 import { armies, me, reports, strongholds, worldNow } from "../../state/game.ts";
 import { panel, selection } from "../../state/ui.ts";
 import { duelErrand, gatherErrand } from "../activities/objective.ts";
-import { forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
+import { oddsOf, ratio, type Odds, type Side } from "../activities/odds.ts";
+import { equipped, forcePower, freeHeroes, leadModifiers } from "../commanders.ts";
 import { ago, Button, compact, Crest, duration, Empty, full, HeroPortrait, Icon, NumberSlider, percent, run, Seal, Sheet, toast, TroopIcon } from "../kit/index.tsx";
 import { armyRelation, myArmies, objectOf, placeOf, relationOf, routeFrom, structureOf } from "../land.ts";
 import { balancedTroops, counterOf, counterTroops, habitTroops, haulTroops, loadTroops, mainBranch, mostTroops, raidTroops, restoreTroops, tookAll, wallIgnored } from "../logic/force.ts";
-import { banditPower, headcount, lastScout, stanceHolds } from "../logic/foes.ts";
+import { answerTo } from "../logic/duel.ts";
+import { camp as campSide, garrison, headcount, isStale, lastScout, sidePower, stanceHolds, type Scouted } from "../logic/foes.ts";
 import { bondEffect } from "../logic/inn.ts";
 import { alreadyOn, demolishSeconds, gatherPlan, marchSeconds } from "../logic/march.ts";
-import { odds, raidOutlook } from "../logic/raid.ts";
+import { raidOutlook } from "../logic/raid.ts";
 import { savedFormation, saveFormation } from "../prefs.ts";
 import { StancePicker, type FoeStance } from "./StancePicker.tsx";
 
@@ -58,7 +60,9 @@ const words = {
   ambush: `Nấp tối đa ${sectRules.duong_mon.ambushMaxMs / 3_600_000} giờ rồi tự về. Địch đi ngang trong ${`${sectRules.duong_mon.ambushRadius}`.replace(".", ",")} ô là đánh úp, ${combat.backstabSec} giây đầu mạnh hơn ${percent(sectRules.duong_mon.ambushBonus)}.`,
   wreck: "Phá trong",
   foeUnknown: "Chưa do thám nên chưa rõ trong nhà có bao nhiêu quân. Đi bây giờ là đánh liều.",
-  foeSeen: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân.`,
+  foeSeen: ({ troops, reinforcements, away = 0 }: Scouted, when: string) =>
+    `Do thám ${when}: ${[`${full(headcount(troops))} quân giữ nhà`, reinforcements > 0 && `${full(reinforcements)} viện binh`].filter(Boolean).join(", ")}.${away > 0 ? ` Còn ${full(away)} quân đang ở ngoài, có thể về kịp để đỡ đòn.` : ""}`,
+  stale: "Tin đã cũ, quân số có thể đã khác. Nên do thám lại.",
   noHeroes: "Hiệp khách của bạn đều đang ở ngoài. Chờ một đạo trở về rồi hãy xuất quân.",
   noTroops: "Sơn môn đang trống quân. Hãy luyện đệ tử ở Diễn Võ Trường.",
   toTraining: "Tới Diễn Võ Trường",
@@ -78,7 +82,8 @@ const words = {
     under: (n: number) => `Chừng này người mới gánh được ${full(n)}.`,
     over: (time: string) => `Mang đông thì gánh lâu đầy, ${time} mới về.`,
     duel: (name: string) => `“${name}” chỉ cần thắng tỷ võ.`,
-    duelHint: "Mang hai chục người là đủ. Nhớ chọn thế khắc lại chủ nhà.",
+    duelHint: "Mang hai chục người là đủ. Thắng chiêu đầu là xong việc, trận sau đó thua cũng không sao.",
+    duelOnly: "Chỉ đi tỷ võ",
     fill: "Lấy đầy",
     trim: "Vừa đủ",
   },
@@ -87,7 +92,8 @@ const words = {
   shield: "Bạn đang có khiên. Đánh người khác thì khiên mất ngay.",
   raid: (loot: number, fragment: boolean, infamy: number) =>
     [loot > 0 ? `Lấy ${percent(loot)} phần kho không giấu` : "Quá yếu so với bạn nên không có lợi phẩm", fragment ? "có thể được tàn quyển" : "không có tàn quyển", infamy ? `ác danh +${infamy}` : "không tăng ác danh"].join(", ") + ".",
-  odds: { easy: "Dễ thắng", even: "Ngang sức", hard: "Dễ thua" },
+  odds: { easy: "Dễ thắng", even: "Ngang sức", hard: "Dễ thua", deadly: "Chắc thua" } satisfies Record<Odds, string>,
+  oddsStale: "Tin đã cũ",
   wait: "Chờ anh em trong",
   minutes: (s: number) => `${s / 60} phút`,
   tier: ["Tiêu thường", "Tiêu quý", "Tiêu trọng"],
@@ -96,14 +102,15 @@ const words = {
   leaving: (name: string) => `${name} đi rồi thì cổng không còn ai chỉ huy.`,
 };
 
-type Foe = { title: string; sub: string; lead: ComponentChildren; power: number | null; troops: Troops | null; intel: string | null; victim: StrongholdView | null; human: boolean; stance: FoeStance };
+/** `side`: bên kia khi vào trận, tính cho trường hợp xấu nhất. `pierced` là phần tường mình phá được. */
+type Foe = { title: string; sub: string; lead: ComponentChildren; side: ((pierced: number) => Side) | null; stale: boolean; troops: Troops | null; intel: string | null; victim: StrongholdView | null; human: boolean; stance: FoeStance };
 
 /** Mục tiêu là ai, mạnh cỡ nào, và đã biết gì về quân của họ. */
 function study(target: Target): Foe | null {
   const place = placeOf(target);
   if (!place) return null;
   const at = `Ô ${place.x}, ${place.y}`;
-  const base = { troops: null, intel: null, victim: null, human: false, power: null, stance: null };
+  const base = { troops: null, intel: null, victim: null, human: false, side: null, stale: false, stance: null };
   const habit = (sect: StrongholdView["sect"] | null): FoeStance => sect && { habit: sectSpecs[sect].stance, sect };
   if (target.kind === "stronghold") {
     const s = strongholds.get(target.id)!;
@@ -114,9 +121,10 @@ function study(target: Target): Foe | null {
       title: s.name,
       sub: `${text.level(s.level)} · ${at}`,
       lead: <Crest sect={s.sect} size={46} />,
-      power: seen ? forcePower(me.value!, [], seen.troops) : null,
+      side: seen && ((pierced) => garrison(seen, pierced)),
+      stale: !!seen && isStale(seen, worldNow()),
       troops: seen?.troops ?? null,
-      intel: seen && words.foeSeen(headcount(seen.troops), ago((worldNow() - seen.at) / 1000)),
+      intel: seen && words.foeSeen(seen, ago((worldNow() - seen.at) / 1000)),
       victim: friendly ? null : s,
       human: !s.npc && !friendly,
       stance: friendly ? null : seen && stanceHolds(reports.value, s, seen) ? { known: seen.stance } : habit(s.sect),
@@ -167,7 +175,7 @@ function study(target: Target): Foe | null {
     };
   }
   const camp = objectOf(target, "bandit");
-  if (camp) return { ...base, title: `Sơn tặc ${text.level(camp.level).toLowerCase()}`, sub: `${full(bandit(camp.level).troops)} quân · ${at}`, lead: <Crest sect={null} size={46} />, power: banditPower(camp.level) };
+  if (camp) return { ...base, title: `Sơn tặc ${text.level(camp.level).toLowerCase()}`, sub: `${full(bandit(camp.level).troops)} quân · ${at}`, lead: <Crest sect={null} size={46} />, side: () => campSide(camp.level) };
   const boss = objectOf(target, "boss");
   if (boss) return { ...base, title: `Ma Đầu ${text.level(boss.level).toLowerCase()}`, sub: `Sinh lực ${compact(boss.hp)} · ${at}`, lead: <Crest sect={null} size={44} /> };
   return {
@@ -182,6 +190,15 @@ function study(target: Target): Foe | null {
   };
 }
 
+/**
+ * Thế nên ra: khắc lại thế đã biết, hoặc thế quen tay của phái họ. Lời khuyên này nằm khuất dưới mép bảng trên điện thoại,
+ * nên phải chọn sẵn chứ không chỉ nói. `undefined` nếu không có gì để dựa vào.
+ */
+function wiseStance(foe: FoeStance): StanceId | undefined {
+  const theirs = foe && ("known" in foe ? foe.known : foe.habit);
+  return theirs ? answerTo(theirs) : undefined;
+}
+
 const DUEL_PARTY = 20;
 const sameTroops = (a: Troops, b: Troops): boolean => TROOPS.every((t) => (a[t] ?? 0) === (b[t] ?? 0));
 
@@ -191,6 +208,7 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   const free = freeHeroes(player);
   const node = objectOf(target, "node");
   const out = myArmies();
+  const foe = study(target);
   const errand = mode === "gather" && node ? gatherErrand(player, node.resource, out) : null;
   const duel = mode === "attack" && target.kind === "stronghold" ? duelErrand(player) : null;
   /** Vừa đủ người cho nhiệm vụ: gánh phần còn thiếu, hoặc vài người đi theo xin một chiêu. */
@@ -203,7 +221,6 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
     // Người giữ nhà để lại sau cùng, trừ khi không còn ai khác.
     return [...free].sort((a, b) => Number(a === player.garrisonHero) - Number(b === player.garrisonHero)).slice(0, 1);
   });
-  const foe = study(target);
   const branch = foe?.troops ? mainBranch(foe.troops) : null;
   const storming = (mode === "attack" || mode === "rally") && !!foe?.victim;
   const [troops, setTroops] = useState<Troops>(() => {
@@ -216,7 +233,9 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   });
   const [stance, setStance] = useState<StanceId | null>(() => {
     const saved = savedFormation(mode)?.stance;
-    return saved === undefined || (duel && !saved) ? sectSpecs[player.sect].stance : saved;
+    // Người đã từ chối tỷ võ thì lần sau vẫn từ chối, trừ khi nhiệm vụ đòi tỷ võ.
+    if (saved === null && !duel) return null;
+    return (foe && wiseStance(foe.stance)) ?? saved ?? sectSpecs[player.sect].stance;
   });
   const [tier, setTier] = useState(0);
   const [wait, setWait] = useState<120 | 300>(120);
@@ -279,18 +298,23 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
   };
 
   const outlook = hostile && foe.victim ? raidOutlook({ level: player.buildings.main_hall, power: player.power, sect: player.sect }, foe.victim) : null;
-  const verdict = hostile && foe.power !== null && count > 0 ? odds(mine, foe.power) : null;
+  const theirs = hostile && foe.side ? foe.side(wallIgnored(force, modifiers.wallBreak)) : null;
+  const verdict = theirs && count > 0 ? oddsOf(ratio({ troops: force, heroes: equipped(player, lead), sect: player.sect }, theirs)) : null;
+  // Mang đúng số người nhiệm vụ tỷ võ cần thì thua trận cũng xong việc, đừng dọa.
+  const dueling = !!duel && sameTroops(force, light(lead));
+  const tone = dueling || !verdict ? undefined : verdict === "deadly" ? "hard" : foe.stale && verdict !== "hard" ? "even" : verdict;
+  const label = dueling ? words.errand.duelOnly : !verdict ? words.power : foe.stale && tone === "even" ? words.oddsStale : words.odds[verdict];
   /** Ba con số quyết định, luôn nằm ở chân bảng để thấy ngay khi kéo thanh trượt. */
   const stats: [string, ComponentChildren, ("easy" | "even" | "hard")?][] = [
     plan
       ? [words.takes, <span data-testid="army-carry">{full(plan.amount)}</span>]
       : [
-          verdict ? words.odds[verdict] : words.power,
+          label,
           <>
             <span data-testid="army-power">{compact(mine)}</span>
-            {foe.power !== null && hostile && <small> / {compact(foe.power)}</small>}
+            {theirs && <small> / {compact(sidePower(theirs))}</small>}
           </>,
-          verdict ?? undefined,
+          tone,
         ],
     plan
       ? [words.gathering, count > 0 ? duration(plan.seconds) : "–"]
@@ -499,7 +523,7 @@ export function ArmyPanel({ target, mode }: { target: Target; mode: Mode }) {
                   <p class="intel" data-testid="army-intel">
                     <Icon name="scout" />
                     <span>
-                      {foe.intel} {branch ? words.foeKnown(branches[branch].name, branches[counterOf(branch)].name) : words.foeMixed}
+                      {foe.intel} {foe.stale && words.stale} {branch ? words.foeKnown(branches[branch].name, branches[counterOf(branch)].name) : words.foeMixed}
                     </span>
                   </p>
                 )}

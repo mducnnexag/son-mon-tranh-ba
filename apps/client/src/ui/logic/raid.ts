@@ -40,8 +40,3 @@ export function raidMood(tier: RaidOutlook["tier"], mine: { power: number }, the
   return tier === "weak" ? "lower" : "lowest";
 }
 
-/** So sức một đạo với đối thủ. Chỉ để tham khảo, khắc chế và tuyệt kỹ còn làm đổi kết quả. */
-export function odds(mine: number, theirs: number): "easy" | "even" | "hard" {
-  const ratio = mine / Math.max(1, theirs);
-  return ratio >= 1.3 ? "easy" : ratio >= 0.9 ? "even" : "hard";
-}

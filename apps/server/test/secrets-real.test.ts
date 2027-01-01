@@ -162,8 +162,9 @@ test("đặt bẫy, dựng tháp, dời nhà đè lên bẫy ẩn: trả lời n
   for (const cell of cellsNear(owner.player, 22)) if (distance(cell, owner.player) > 18 && (await stranger.command("relocate", cell)).t === "ok") break;
   const middle = { x: Math.round((owner.player.x + stranger.player.x) / 2), y: Math.round((owner.player.y + stranger.player.y) / 2) };
   const secrets: string[] = [];
-  const fresh = async () => {
-    for (const cell of cellsNear(middle, 4)) {
+  const fresh = async (fits: (cell: { x: number; y: number }) => boolean = () => true) => {
+    for (const cell of cellsNear(middle, 7)) {
+      if (!fits(cell)) continue;
       const id = await trapOn(cell);
       if (!id) continue;
       secrets.push(id);
@@ -189,7 +190,8 @@ test("đặt bẫy, dựng tháp, dời nhà đè lên bẫy ẩn: trả lời n
   expect(game.structures.has(shared.id)).toBe(false);
   expect(await told()).toEqual([1, 0]);
 
-  const under = await fresh();
+  // Chỗ này phải đặt vừa cả sơn môn, để lời từ chối (nếu có) chỉ có thể là do cái bẫy.
+  const under = await fresh(({ x, y }) => game.land.canPlaceStronghold(game, x, y, stranger.id));
   expect(await stranger.command("relocate", under.cell)).toMatchObject({ t: "ok" });
   expect(game.structures.has(under.id)).toBe(false);
   expect(await told()).toEqual([2, 0]);

@@ -9,6 +9,7 @@ import { me } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { TokenGuide } from "../activities/index.tsx";
 import { Bar, Button, Crest, full, HeroPortrait, Icon, itemIcons, percent, run, Seal, Sheet, Tabs, type IconName } from "../kit/index.tsx";
+import { levelUp } from "../logic/tasks.ts";
 import { bondEffect, bondsOf, byCalling, CALLINGS, dutyOf, hireState, isWanted, type CallingId, type Duty, type Hire } from "../logic/inn.ts";
 
 const words = {
@@ -36,6 +37,8 @@ const words = {
   xp: (have: string, need: string) => `${have} / ${need} kinh nghiệm`,
   top: "Đã tới cảnh giới cao nhất",
   each: `Mỗi cấp: thêm ${percent(rules.damagePerLevel)} sức đánh, bớt ${percent(rules.toughnessPerLevel)} sát thương phải chịu. Phó tướng góp một nửa.`,
+  rise: (level: number) => `Lên cấp ${level} ngay`,
+  riseCost: (n: number, name: string) => `dùng ${n} ${name}`,
   noPills: "Chưa có đan dược. Kinh nghiệm cũng đến từ mỗi trận thắng.",
   out: "Đang ở ngoài",
   guarding: "Đang giữ nhà",
@@ -190,6 +193,7 @@ function Detail({ hero, open }: { hero: HeroView; open: Open }) {
   const top = hero.level >= rules.maxLevel;
   const need = heroXpToNext(hero.level);
   const pills = (["xp_small", "xp_big"] as const).filter((id) => player.items[id]);
+  const rise = levelUp(hero, player.items);
   return (
     <>
       <Scroll hero={hero.id} state={hero.armyId ? words.out : player.garrisonHero === hero.id ? words.guarding : words.home}>
@@ -204,6 +208,14 @@ function Detail({ hero, open }: { hero: HeroView; open: Open }) {
         {!top &&
           (pills.length ? (
             <div class="speed">
+              {rise && rise.count > 1 && (
+                <Button kind="gold" icon={itemIcons[rise.item]} onClick={() => run("item.use", { item: rise.item, count: rise.count, on: { kind: "hero", hero: hero.id } })} testid="feed-level">
+                  <span>
+                    {words.rise(hero.level + 1)}
+                    <small>{words.riseCost(rise.count, itemText[rise.item].name)}</small>
+                  </span>
+                </Button>
+              )}
               {pills.map((id) => (
                 <Button key={id} icon={itemIcons[id]} onClick={() => run("item.use", { item: id, count: 1, on: { kind: "hero", hero: hero.id } })} testid={`feed-${id}`}>
                   <span>

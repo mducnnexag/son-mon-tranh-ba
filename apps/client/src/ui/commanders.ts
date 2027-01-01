@@ -2,6 +2,7 @@
 import type { HeroId, Modifiers, Troops } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
 import { armyPower, heroModifiers, type EquippedHero } from "@smtb/sim/shared";
+import type { Side } from "./activities/odds.ts";
 import { mostTroops } from "./logic/force.ts";
 
 type Roster = Pick<PlayerView, "heroes">;
@@ -17,7 +18,7 @@ export const forcePower = (player: Roster, ids: readonly HeroId[], troops: Troop
 /** Hiệp khách đang ở nhà, cấp cao đứng trước. */
 export const freeHeroes = (player: PlayerView): HeroId[] => player.heroes.filter((h) => !h.armyId).sort((a, b) => b.level - a.level).map((h) => h.id);
 
-/** Sức của đạo mạnh nhất gom được lúc này. */
-export function bestPower(player: PlayerView): number {
-  return forcePower(player, freeHeroes(player).slice(0, 2), mostTroops(player.troops, player.armySize));
+/** Đạo mạnh nhất gom được lúc này. */
+export function bestSide(player: PlayerView): Side {
+  return { troops: mostTroops(player.troops, player.armySize), heroes: equipped(player, freeHeroes(player).slice(0, 2)), sect: player.sect };
 }

@@ -23,7 +23,7 @@ import { MapView } from "../map/map-view.ts";
 import { BattleFx } from "./battle-fx.ts";
 import { drawGlyphs, GLYPHS, rectOf } from "./glyphs.ts";
 
-const PLAYS = ["signature", "hits", "branch", "status", "rage", "duel", "ambush", "trap", "tower", "battle_start", "victory", "rout", "boss", "boss_down", "siege"] as const;
+const PLAYS = ["signature", "hits", "branch", "status", "rage", "duel", "ambush", "trap", "tower", "aid", "battle_start", "victory", "rout", "boss", "boss_down", "siege"] as const;
 export type Play = (typeof PLAYS)[number];
 export type Shot = {
   play: Play;
@@ -218,6 +218,7 @@ function setup(shot: Shot): void {
     ambush: () => emit({ kind: "ambush", ...at, unit: a, target: b }),
     trap: () => emit({ kind: "trap", ...at, unit: a, lost: Math.round(TOTAL * 0.08) }),
     tower: () => emit({ kind: "structure_down", x: cx, y: cy + 2, structure: "tower" }),
+    aid: () => emit({ kind: "aid", x: cx, y: cy, stronghold: "h", count: 60 }),
     battle_start: () => emit({ kind: "battle_start", ...at }),
     victory: () => emit({ kind: "battle_end", ...at, winner: a }),
     rout: () => {

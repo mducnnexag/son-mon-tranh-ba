@@ -9,12 +9,13 @@ import { armiesRev, guild, me, objectsRev, reports, resources, strongholds, stro
 import { armies } from "../state/game.ts";
 import { panel, pickingCell, placing, scene, selection } from "../state/ui.ts";
 import { wants } from "./activities/objective.ts";
-import { bestPower } from "./commanders.ts";
+import { oddsOf, ratio, type Odds } from "./activities/odds.ts";
+import { bestSide } from "./commanders.ts";
 import { ago, Bar, Button, compact, confirm, Countdown, Cost, Crest, duration, full, HeroPortrait, Icon, layerOpen, percent, ResourceIcon, run, Seal, toast, TroopIcon, type IconName } from "./kit/index.tsx";
 import { armyRelation, getTerrain, objectOf, placeOf, relationOf, routeFrom, structureOf, type Relation } from "./land.ts";
-import { banditPower, headcount, lastScout, stanceHolds } from "./logic/foes.ts";
+import { banditPower, camp, garrison, headcount, isStale, lastScout, stanceHolds, type Scouted } from "./logic/foes.ts";
 import { marchSeconds, nodeCapacity, scoutSeconds, total } from "./logic/march.ts";
-import { odds, raidMood, raidOutlook } from "./logic/raid.ts";
+import { raidMood, raidOutlook } from "./logic/raid.ts";
 import { place, placeable, placingBlock, problemAt } from "./Placing.tsx";
 import { playSound } from "./sound.ts";
 import "./selection.css";
@@ -38,8 +39,9 @@ const words = {
   nodeMine: "Quân của bạn đang khai thác ở đây.",
   nodeAlly: "Đồng minh đang khai thác ở đây.",
   nodeTaken: "Có người đang khai thác. Muốn lấy thì phải đánh đuổi.",
-  odds: { easy: "Dễ thắng", even: "Ngang sức", hard: "Nguy hiểm" },
+  odds: { easy: "Dễ thắng", even: "Ngang sức", hard: "Nguy hiểm", deadly: "Chắc thua" },
   oddsNote: "so với đạo mạnh nhất bạn gom được lúc này",
+  alone: (verdict: string) => `${verdict} nếu đi một mình`,
   reward: "Chiến lợi phẩm",
   shielded: "Đang có khiên",
   wanted: "Bị truy nã",
@@ -56,6 +58,7 @@ const words = {
   fragment: (yes: boolean) => (yes ? "có thể rơi tàn quyển" : "không có tàn quyển"),
   infamy: (n: number) => (n > 0 ? `ác danh +${n}` : "không tăng ác danh"),
   scouted: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân giữ nhà`,
+  away: (n: number) => `Còn ${full(n)} quân đang ở ngoài, có thể về kịp.`,
   unscouted: "Chưa rõ trong nhà có bao nhiêu quân. Do thám trước cho chắc.",
   foeStance: { some: (name: string) => `Họ sẽ ra thế ${name} khi tỷ võ.`, none: "Họ không nhận tỷ võ.", stale: "Sau trận vừa rồi họ có thể đã đổi thế." },
   aid: "Chữa giúp",
@@ -215,10 +218,23 @@ function HermitAid({ level }: { level: number }) {
   );
 }
 
-function Verdict({ foe }: { foe: number }) {
-  const verdict = odds(bestPower(me.value!), foe);
+/**
+ * Đã do thám thì nói thẳng đánh được hay không, thay cho câu so lực chiến cả môn phái: "Xứng tay" mà trong nhà đông gấp rưỡi
+ * thì vẫn thua sạch. `null` khi tin đã cũ mà lại là tin tốt, hoặc ở nhà không còn quân để so.
+ */
+function siegeOdds(scouted: Scouted): Odds | null {
+  const mine = bestSide(me.value!);
+  if (headcount(mine.troops) === 0) return null;
+  const verdict = oddsOf(ratio(mine, garrison(scouted)));
+  return isStale(scouted, worldNow()) && tones[verdict] !== "hard" ? null : verdict;
+}
+/** Đạo mạnh nhất gom được lúc này so với trại sơn tặc. */
+const campOdds = (level: number): Odds => oddsOf(ratio(bestSide(me.value!), camp(level)));
+const tones = { easy: "easy", even: "even", hard: "hard", deadly: "hard" } as const satisfies Record<Odds, string>;
+function Verdict({ level }: { level: number }) {
+  const verdict = campOdds(level);
   return (
-    <p class="verdict" data-odds={verdict}>
+    <p class="verdict" data-odds={tones[verdict]}>
       <b>{words.odds[verdict]}</b> <span>{words.oddsNote}.</span>
     </p>
   );
@@ -256,6 +272,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
   const outlook = raidOutlook({ level: player.buildings.main_hall, power: player.power, sect: player.sect }, s);
   const mood = raidMood(outlook.tier, player, s);
   const scouted = lastScout(reports.value, s);
+  const seen = scouted && mood !== "bully" && mood !== "lowest" ? siegeOdds(scouted) : null;
   view.body = (
     <>
       {(shielded || s.wanted || s.underAttack) && (
@@ -277,8 +294,8 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
           )}
         </p>
       )}
-      <p class="verdict" data-odds={mood === "fair" ? "easy" : mood === "bully" || mood === "lowest" ? "hard" : "even"} data-testid="raid-outlook">
-        <b>{words.outlook[mood]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
+      <p class="verdict" data-odds={seen ? tones[seen] : mood === "fair" ? "easy" : mood === "bully" || mood === "lowest" ? "hard" : "even"} data-testid="raid-outlook">
+        <b>{seen ? (tones[seen] === "hard" ? words.alone(words.odds[seen]) : words.odds[seen]) : words.outlook[mood]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
       {player.sect === "nga_mi" && s.npc && <HermitAid level={s.level} />}
       {!scouted && !shielded && (
@@ -298,6 +315,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
               </span>
             ) : null;
           })}
+          {!!scouted.away && <small data-testid="scout-away">{words.away(scouted.away)}</small>}
           <small>{!stanceHolds(reports.value, s, scouted) ? words.foeStance.stale : scouted.stance ? words.foeStance.some(stances[scouted.stance].name) : words.foeStance.none}</small>
         </p>
       )}
@@ -352,7 +370,8 @@ function armyCard(target: Target & { kind: "army" }, army: ArmyView): View {
       id: "recall",
       label: words.recall,
       icon: "back",
-      main: true,
+      // Đạo đang nấp thì việc đúng là để yên. Nút đỏ lớn ở đây chỉ dụ người ta bấm nhầm, mất cả công đi.
+      main: army.state !== "ambush",
       onClick: async () => {
         if ((await run("army.recall", { army: army.id })) !== undefined) toast(words.recalled, { icon: "back", tone: "good" });
       },
@@ -391,16 +410,16 @@ function nodeCard(target: Target, node: MapObject & { kind: "node" }): View {
   return view;
 }
 
-function banditCard(target: Target, camp: MapObject & { kind: "bandit" }): View {
-  const { troops, loot, xp } = bandit(camp.level);
+function banditCard(target: Target, { level, fighting }: MapObject & { kind: "bandit" }): View {
+  const { troops, loot, xp } = bandit(level);
   return {
     lead: <Crest sect={null} size={48} />,
     title: words.bandit,
-    sub: [camp.fighting && words.burning, `${full(troops)} quân`].filter(Boolean).join(" · "),
-    facts: [[words.level, camp.level], [words.power, compact(banditPower(camp.level))], road(target)],
+    sub: [fighting && words.burning, `${full(troops)} quân`].filter(Boolean).join(" · "),
+    facts: [[words.level, level], [words.power, compact(banditPower(level))], road(target)],
     body: (
       <>
-        <Verdict foe={banditPower(camp.level)} />
+        <Verdict level={level} />
         <p class="row wrap">
           <Cost cost={loot} check={false} />
           <span class="cost">
@@ -412,7 +431,7 @@ function banditCard(target: Target, camp: MapObject & { kind: "bandit" }): View 
     actions: [
       { id: "attack", label: words.attack, icon: "attack", main: true, onClick: send(target, "attack") },
       // Một mình lo được thì khỏi gọi cả bang.
-      ...(odds(bestPower(me.value!), banditPower(camp.level)) === "easy" ? [] : rallyAction(target)),
+      ...(campOdds(level) === "easy" ? [] : rallyAction(target)),
     ],
   };
 }
@@ -520,7 +539,6 @@ function structureCard(target: Target, built: MapObject & { kind: "trap" | "towe
       id: "remove",
       label: w.remove,
       icon: "close",
-      main: true,
       onClick: async () => {
         const { title, body, yes } = w.removeAsk(name);
         if (!(await confirm(title, body, yes)) || (await run("structure.remove", { structure: built.id })) === undefined) return;
@@ -550,8 +568,8 @@ function describe(target: Target): View | null {
   if (built) return structureCard(target, built);
   const node = objectOf(target, "node");
   if (node) return nodeCard(target, node);
-  const camp = objectOf(target, "bandit");
-  if (camp) return banditCard(target, camp);
+  const lair = objectOf(target, "bandit");
+  if (lair) return banditCard(target, lair);
   const boss = objectOf(target, "boss");
   if (boss) return bossCard(target, boss);
   return objectOf(target, "post") ? postCard(target) : null;

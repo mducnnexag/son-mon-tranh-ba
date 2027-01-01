@@ -11,8 +11,8 @@ export function counterFactor(a: Troops, b: Troops): number {
   return factor || 1;
 }
 
-/** `sect` để biết ai có đệ tử đặc biệt của phái. */
-export type Side = { troops: Troops; heroes: readonly EquippedHero[]; sect?: SectId | null; extra?: Modifiers };
+/** `sect` để biết ai có đệ tử đặc biệt của phái. `tough` là sức chịu thêm nhờ tường thành, 1 là không có gì. */
+export type Side = { troops: Troops; heroes: readonly EquippedHero[]; sect?: SectId | null; extra?: Modifiers; tough?: number };
 
 /** Công nhân thủ trung bình. Cơ Quan yếu khi giao chiến nên mang nhiều thì số này tụt xuống. */
 function quality({ troops, sect }: Side): number {
@@ -27,7 +27,7 @@ function strength(side: Side, foe: Side): number {
   const add = (key: keyof Modifiers) => (own[key] ?? 0) + (side.extra?.[key] ?? 0);
   const shares = branchShares(foe.troops);
   const damage = 1 + add("damage") + shares.guard * add("damageVsGuard") + shares.swift * add("damageVsSwift") + shares.ranged * add("damageVsRanged");
-  return (quality(side) * counterFactor(side.troops, foe.troops) * damage) / Math.max(combat.minDamageTaken, 1 + add("damageTaken"));
+  return ((side.tough ?? 1) * quality(side) * counterFactor(side.troops, foe.troops) * damage) / Math.max(combat.minDamageTaken, 1 + add("damageTaken"));
 }
 
 /**

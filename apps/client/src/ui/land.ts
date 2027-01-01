@@ -5,7 +5,7 @@
 import type { ArmyView, MapObject, OwnArmy, StrongholdView, Target } from "@smtb/protocol";
 import { generateTerrain, positionAt, type Terrain } from "@smtb/sim/shared";
 import { armies, armiesRev, guild, me, objects, objectsRev, strongholds, strongholdsRev, world, worldNow } from "../state/game.ts";
-import { cameraTo, panel, scene, selection } from "../state/ui.ts";
+import { cameraAt, cameraTo, panel, scene, selection } from "../state/ui.ts";
 import { routeTo, type Route } from "./logic/march.ts";
 
 let cached: { key: string; terrain: Terrain } | null = null;
@@ -91,6 +91,12 @@ export function routeFrom(to: Place, from: Place | null = me.value): Route | nul
     routes.set(key, routeTo(terrain, from, to));
   }
   return routes.get(key)!;
+}
+
+/** Đang ở bản đồ, không bảng nào che, và ô này nằm trong màn hình. */
+export function inSight(at: { x: number; y: number }): boolean {
+  const { x, y, width, height } = cameraAt.value;
+  return scene.value === "map" && !panel.value && Math.abs(at.x - x) < width * 0.4 && Math.abs(at.y - y) < height * 0.4;
 }
 
 /** Đưa người chơi tới một chỗ trên bản đồ và chọn luôn thứ ở đó. */

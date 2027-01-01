@@ -420,6 +420,8 @@ export interface GameCore extends GameApi {
   launchEscort(input: { player: string; tier: number; silver: number; post: string; heroes: HeroId[]; troops: Troops; speed: number }): string;
   /** Ô đi được, trống, gần vị trí cho trước. */
   freeCellNear(x: number, y: number, radius: number): { x: number; y: number } | null;
+  /** Thêm mỏ và trại sơn tặc dễ quanh nhà cho đủ phần của người mới. Đang đủ thì thôi. */
+  ensureStarterObjects(player: string): void;
 }
 
 /** `activities/` cung cấp cái này, lõi gọi vào. */

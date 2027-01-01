@@ -111,7 +111,7 @@ function ambush(game: Game, army: Army, victim: Army): void {
   game.effect({ kind: "ambush", x, y, unit: army.id, target: victim.id }, x, y);
   for (const id of participants(victim)) game.notify(id, { code: "ambushed", params: { by: owner.name } });
   const name = victim.owner === null ? BANDIT_NAME : game.player(victim.owner).name;
-  game.notify(owner.id, { code: "ambush_sprung", params: { victim: name } });
+  game.notify(owner.id, { code: "ambush_sprung", params: { victim: name, x, y } });
   if (victim.convoy) meetConvoy(game, owner);
   engage(game, army, true);
   game.emit({ type: "ambush", player: owner.id });

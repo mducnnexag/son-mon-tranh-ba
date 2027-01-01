@@ -11,7 +11,6 @@ import {
   STAGES,
   recruit,
   structures,
-  technique,
   TECHNIQUES,
   techniques,
   trainCost,
@@ -30,6 +29,7 @@ import type { ArmyView, MapObject, PlayerView, QuestView, StrongholdView, Target
 import type { Panel } from "../../state/ui.ts";
 import { leadModifiers } from "../commanders.ts";
 import { upgradeBlock } from "../logic/buildings.ts";
+import { completes } from "../logic/library.ts";
 import { gatherRate } from "../logic/march.ts";
 import { STRONG } from "../logic/raid.ts";
 import { questInfo } from "./content.ts";
@@ -54,7 +54,7 @@ export type Search =
 /** `job`: tới công trình để luyện quân hay chữa thương, không phải để nâng cấp. */
 export type Destination = { go: "panel"; panel: Panel; job?: true } | { go: "map"; search: Search };
 
-type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "learned" | "guildId" | "encounters" | "healing" | "wounded" | "aidReadyAt" | "incoming" | "campaign"> & {
+type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "items" | "learned" | "guildId" | "encounters" | "healing" | "wounded" | "aidReadyAt" | "incoming" | "campaign"> & {
   /** Nhà đang bị đánh: giặc đã tới cổng nên không còn trong `incoming`. */
   besieged?: boolean;
 };
@@ -335,9 +335,8 @@ export function duelErrand(me: Pick<PlayerView, "quests">): string | null {
   return me.quests.main.some((q) => q.id === DUEL_ONLY && undone(q)) ? questInfo(DUEL_ONLY).name : null;
 }
 
-/** Đã gom đủ mảnh của một võ công chưa học. */
-const canLearn = (me: Pick<Me, "fragments" | "learned" | "sect">, foreign: boolean): boolean =>
-  TECHNIQUES.some((t) => (me.fragments[t] ?? 0) >= technique.fragmentsNeeded && !me.learned.includes(t) && (!foreign || techniques[t].sect !== me.sect));
+/** Đã gom đủ mảnh của một võ công chưa học, tính cả mảnh vô danh trong túi. */
+const canLearn = (me: Pick<Me, "fragments" | "learned" | "sect" | "items" | "tracking">, foreign: boolean): boolean => TECHNIQUES.some((t) => completes(me, t) && (!foreign || techniques[t].sect !== me.sect));
 
 /** Việc đang tự chạy thì trả về lúc xong, làm được ngay thì 0. Sắp hoàn tất miễn phí được cũng tính là làm được ngay. */
 function readyAt(quest: QuestView, me: Busy, now: number, armies: readonly Sent[]): number {
