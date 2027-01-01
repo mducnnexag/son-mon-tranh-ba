@@ -13,6 +13,7 @@ import {
   startGathering,
   stationAt,
   stopGathering,
+  touchTarget,
 } from "./armies.ts";
 import { isBehind, newFight, recoverWounded, stepCombat, unitTick } from "./combat.ts";
 import type { Army, Combatant, FightState, Player, WorldObject } from "./contract.ts";
@@ -66,6 +67,7 @@ function startArmyFight(game: Game, army: Army): FightState {
   army.fight = openFight(game, army.troops, owner, { wounded: countTroops(army.wounded), dead: countTroops(army.dead) });
   game.timers.set(`army:${army.id}`, null);
   game.touchArmy(army);
+  touchTarget(game, army.target);
   for (const id of participants(army)) game.touch(id, "heroes");
   return army.fight;
 }
@@ -86,13 +88,11 @@ export function engage(game: Game, army: Army): void {
       for (const id of participants(foe)) game.notify(id, { code: "army_attacked", params: { by: nameOf(game, army) } });
     }
     startArmyFight(game, foe);
-    if (foe.owner !== null) game.touch(foe.owner, "incoming");
   } else if (target.kind === "stronghold") {
     const host = game.player(target.id);
     // Quân tập kết tính theo người mạnh nhất.
     fight.ratio = Math.min(...participants(army).map((id) => raidRatio(standing(game, host), standing(game, game.player(id)))), 1);
     openSiege(game, host);
-    game.touch(host.id, "incoming");
   } else if (target.kind === "bandit" || target.kind === "boss") {
     const object = game.state.objects.get(target.id) as Foe;
     if (!object.fight) {
@@ -588,6 +588,8 @@ export function leaveFight(game: Game, army: Army): void {
     const rivals = rivalsOf(front, unit).filter(alive);
     const place = placeOf(game, front);
     reportBattle(game, unit, rivals, "loss", attacking ? "attack" : "defend", place, noGains(), 0);
+    // Viện binh bỏ đi thì bên công vẫn đang đánh sơn môn, trận của họ chưa xong.
+    if (!attacking && front.target.kind !== "army") continue;
     for (const rival of rivals) {
       // Bên thủ giữ được chỗ thì thắng; bên đang đuổi đánh thì chưa xong việc.
       if (rival.army || rival.host) reportBattle(game, rival, [unit], attacking ? "win" : "draw", attacking ? "defend" : "attack", place, noGains(), 0);

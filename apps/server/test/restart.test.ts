@@ -105,7 +105,7 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
       await sleep(120);
     }
     expect(army).not.toBe("");
-    expect(await client.command("build.start", { building: "farm" })).toMatchObject({ t: "ok" });
+    expect(await client.command("build.start", { building: "main_hall" })).toMatchObject({ t: "ok" });
     await client.command("chat.send", { channel: "world", text: "Ta đi đây 😀" });
     await sleep(1_300);
     await crash();
@@ -120,7 +120,7 @@ describe.skipIf(!adminUrl)("khởi động lại với PostgreSQL", () => {
 
     await boot();
     const again = await enter(a.cookie);
-    expect(again.welcome.me).toMatchObject({ id: a.id, troops: player.troops, builds: [{ building: "farm" }] });
+    expect(again.welcome.me).toMatchObject({ id: a.id, troops: player.troops, builds: [{ building: "main_hall" }] });
     expect(again.welcome.strongholds.map((s) => s.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     expect(again.welcome.chat.map((m) => m.text)).toEqual(["Ta đi đây 😀"]);
     const seen = (await again.client.next("see", (m) => !!m.d.armies)).d.armies![0]!;

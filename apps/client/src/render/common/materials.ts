@@ -11,6 +11,7 @@ import {
   ShaderMaterial,
   SrcAlphaFactor,
   Vector2,
+  Vector3,
 } from "three";
 
 /** Giá trị dùng chung cho mọi shader tự viết. Cập nhật một lần mỗi khung hình. */
@@ -20,6 +21,9 @@ export const shared = {
   uNight: { value: 0 },
   /** Ánh sáng trên mặt phẳng nằm ngang. */
   uLight: { value: new Color(1, 1, 1) },
+  /** Màu sương và hướng nắng lúc này. */
+  uHaze: { value: new Color(1, 1, 1) },
+  uSun: { value: new Vector3(0, 1, 0) },
   /** Một điểm ảnh CSS trong tọa độ khung nhìn. */
   uPixel: { value: new Vector2(0.002, 0.002) },
 };
@@ -64,6 +68,15 @@ const MOVES: Record<Exclude<Motion, "still">, string> = {
     transformed.z += slam * 0.22 * transformed.y;`,
 };
 
+/** Các màu tự sáng (viết với dấu `!`) mà `models/` dùng cho cửa sổ, đèn, lửa và dung nham. Ban đêm chúng rực lên. */
+const SELF_LIT = ["#cf3d1d", "#d8452a", "#e0442a", "#e8662a", "#ef7a24", "#f0743a", "#f5a53c", "#ffc24d", "#ffc862", "#ffd060"];
+const GLOW = `
+  vGlow = 0.0;
+  ${SELF_LIT.map((hex) => {
+    const { r, g, b } = new Color(hex);
+    return `if (distance(color, vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})) < 0.003) vGlow = 1.0;`;
+  }).join("\n  ")}`;
+
 const cache = new Map<Motion, MeshLambertMaterial>();
 
 /** Vật liệu giấy gấp dùng chung cho mọi model: màu đặc theo đỉnh, mỗi kiểu chuyển động một bản. */
@@ -71,17 +84,18 @@ export function paper(motion: Motion): MeshLambertMaterial {
   let material = cache.get(motion);
   if (material) return material;
   material = new MeshLambertMaterial({ vertexColors: true });
-  if (motion !== "still") {
-    const move = MOVES[motion];
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = shared.uTime;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform float uTime;")
-        .replace("#include <color_vertex>", "vColor = vec4(1.0);\nvColor.rgb *= color;")
-        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${move}`);
-    };
-    material.customProgramCacheKey = () => motion;
-  }
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uTime: shared.uTime, uNight: shared.uNight });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime;\nvarying float vGlow;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${GLOW}\n${motion === "still" ? "" : MOVES[motion]}`);
+    // `instanceColor` đang chở tham số chuyển động nên không được nhân vào màu.
+    if (motion !== "still") shader.vertexShader = shader.vertexShader.replace("#include <color_vertex>", "vColor = vec4(1.0);\nvColor.rgb *= color;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uNight;\nvarying float vGlow;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vGlow * (0.12 + 0.75 * uNight);");
+  };
+  material.customProgramCacheKey = () => `paper-${motion}`;
   cache.set(motion, material);
   return material;
 }
@@ -133,4 +147,30 @@ export function inkMaterial(options: {
     material.blending = AdditiveBlending;
   }
   return material;
+}
+
+let cloud: ShaderMaterial | null = null;
+/** Mây giấy: mặt trên sáng, chân mây tan vào sương nên nhiều cụm chồng lên nhau vẫn mềm. */
+export function cloudMaterial(): ShaderMaterial {
+  return (cloud ??= inkMaterial({
+    vertex: `
+      varying float vHigh; varying float vShade; uniform vec3 uSun;
+      void main() {
+        vec4 at = instanceMatrix * vec4(position, 1.0);
+        vec3 n = normalize(mat3(instanceMatrix) * normal);
+        vHigh = position.y; vShade = dot(n, uSun) * 0.5 + 0.5;
+        vec4 mvPosition = viewMatrix * at;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragment: `
+      varying float vHigh; varying float vShade; uniform vec3 uHaze;
+      void main() {
+        // Nắng vàng nhuộm mây rất nhẹ, nếu không mây ngả sang màu đất.
+        vec3 light = mix(uLight, vec3(dot(uLight, vec3(0.3, 0.5, 0.2))), 0.65 - 0.5 * uNight);
+        vec3 top = vec3(1.0, 0.97, 0.91) * light * mix(0.66, 0.98, vShade);
+        vec4 ink = vec4(mix(uHaze, top, smoothstep(0.02, 0.42, vHigh)), 1.0);
+        // @out
+      }`,
+  }));
 }

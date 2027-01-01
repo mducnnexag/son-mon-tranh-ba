@@ -154,6 +154,15 @@ test("giờ thế giới dừng thì báo cho mọi người, lệnh trả `paus
   expect(await c.command("train.cancel", {}, "x")).toMatchObject({ t: "ok" });
 });
 
+test("lỗi khi phục vụ một người không kéo theo người khác", async () => {
+  const [a, b] = [await server.join("Lâm Phong"), await server.join("Bạch Vân")];
+  // Trạng thái hỏng: thuộc một bang không tồn tại.
+  server.game.state.players.get(a.id)!.guildId = "ma";
+  server.game.touch(a.id, "guildId");
+  expect(await a.closed).toBe(1011);
+  expect(await b.command("train.cancel", {})).toMatchObject({ t: "ok" });
+});
+
 test("chuỗi mà cơ sở dữ liệu không lưu được thì bị chặn ở cửa", async () => {
   for (const text of ["\\u0000", "\\ud800"]) {
     const c = await server.join(text === "\\u0000" ? "Một" : "Hai");

@@ -1,5 +1,6 @@
 /** Ma Đầu: còn bao lâu, đang ở đâu, ai đánh mạnh nhất. */
 import { boss as rules, BOSS_RANKS } from "@smtb/config";
+import { bossAbout, bossText } from "@smtb/text";
 import { activity, objects, objectsRev } from "../../state/game.ts";
 import { Bar, Button, Countdown, full } from "../kit/index.tsx";
 import { activities, common } from "../text-b.ts";
@@ -19,13 +20,15 @@ export function Boss() {
   const body = seen?.kind === "boss" ? seen : null;
   return (
     <>
-      <Banner kind="boss" title={boss ? `${text.name} ${common.level(boss.level).toLowerCase()}` : text.name}>
+      <Banner kind="boss" title={boss ? bossText(boss.level).name : text.name}>
         <small>
+          {boss && `${common.level(boss.level)} · `}
           {boss ? text.leaves : text.next} <Countdown until={boss ? boss.endsAt : state.nextBossAt} />
         </small>
       </Banner>
       {boss ? (
         <>
+          <p class="b-taunt">{bossText(boss.level).line}</p>
           {body ? (
             <div class="b-boss-hp">
               <b>{text.hp}</b>
@@ -39,9 +42,12 @@ export function Boss() {
           </Button>
         </>
       ) : (
+        <>
+        <p>{bossAbout}</p>
         <p class="card">
           {text.hours} {rules.hours.map((h) => `${h}:00`).join(", ")} (giờ giang hồ).
         </p>
+        </>
       )}
       <p>{text.hint}</p>
       <h3 class="rule">{text.damage}</h3>

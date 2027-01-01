@@ -27,7 +27,7 @@ export type Winner = { unit: Unit; share: number };
 export const noGains = (): Gains => ({ loot: noResources(), infamy: new Map(), fragments: new Map() });
 
 /** Đạo bị đánh nhỏ hơn phần này của bên thắng thì không tính là chiến công, để không ai nuôi quân mồi. */
-const WORTHY_SHARE = 0.2;
+const WORTHY_SHARE = 0.1;
 
 /** Xếp hàng lên đạo, không quá sức mang. Trả về phần mang được. */
 function load(game: Game, unit: Unit, offered: Resources): Resources {

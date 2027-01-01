@@ -1,4 +1,4 @@
-import { type Objective, type Reward, scaledReward, techniques, type Troops, TROOPS, troops as troopSpecs, unlocks } from "@smtb/config";
+import { type Objective, type Reward, scaledReward, techniques, type Troops, TROOPS, troops as troopSpecs } from "@smtb/config";
 import type { CommandArgs, CommandErrorCode, CommandName, CommandResults, RankingRow } from "@smtb/protocol";
 import { type GameCore, GameError, type GameEvent, type Player } from "../contract.ts";
 
@@ -15,12 +15,6 @@ export function fail(code: CommandErrorCode): never {
 
 export function requireHall(player: Player, level: number): void {
   if (player.buildings.main_hall < level) fail("requires_main_hall");
-}
-
-/** Quân ảo cũng chỉ gồm loại mà Diễn Võ Trường đã luyện được. */
-export function requireTiers(player: Player, troops: Troops): void {
-  if (player.buildings.training >= unlocks.secondTier) return;
-  if (TROOPS.some((id) => (troops[id] ?? 0) > 0 && troopSpecs[id].tier === 2)) fail("requires_building");
 }
 
 export function countTroops(troops: Troops): number {

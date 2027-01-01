@@ -30,7 +30,7 @@ export const DAILIES: (DailyDef & { id: DailyId })[] = Object.entries<Omit<Daily
 
 /** Ba rương ngày, theo thứ tự của `daily.chests`. */
 export const DAILY_CHESTS: Reward[] = [
-  { res: { food: 250, wood: 250, iron: 250 }, items: { speed_5m: 2, xp_small: 1 } },
+  { res: { food: 250, wood: 250, iron: 250 }, items: { speed_5m: 1, xp_small: 1 } },
   { res: { food: 400, wood: 400, iron: 400, silver: 200 }, items: { speed_1h: 1, xp_small: 2 } },
   { res: { food: 600, wood: 600, iron: 600, silver: 300 }, items: { fragment_any: 1, speed_1h: 1, res_pack: 1 } },
 ];
@@ -56,7 +56,7 @@ const bountySource = {
   b_three_doors: { rarity: 3, objective: { kind: "count", what: "raid", count: 3 }, scale: 0, hours: 8, minMainHall: 4, reward: { res: { silver: 600 }, items: { fragment_any: 1, speed_1h: 1 } } },
   b_pages: { rarity: 3, objective: { kind: "count", what: "fragment", count: 2 }, scale: 0, hours: 10, minMainHall: 4, reward: { res: { silver: 700 }, items: { fragment_any: 1 } } },
   b_whispering: { rarity: 3, objective: { kind: "count", what: "boss", count: 1 }, scale: 0, hours: 12, minMainHall: 4, reward: { xp: 800, items: { speed_1h: 1, fragment_any: 1 } } },
-  b_chiefs: { rarity: 3, objective: { kind: "count", what: "bandit", count: 3, minLevel: 6 }, scale: 0, hours: 8, minMainHall: 6, reward: { items: { xp_big: 1, speed_1h: 2 }, res: { silver: 400 } } },
+  b_chiefs: { rarity: 3, objective: { kind: "count", what: "bandit", count: 3, minLevel: 6 }, scale: 0, hours: 8, minMainHall: 6, reward: { items: { xp_big: 1, speed_1h: 1 }, res: { silver: 400 } } },
 } satisfies Record<string, Omit<BountyDef, "id">>;
 
 export type BountyId = keyof typeof bountySource;

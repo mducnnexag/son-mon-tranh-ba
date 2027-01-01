@@ -3,7 +3,11 @@
  *
  *   RELAX_LIMITS=1 node apps/server/src/main.ts
  *   node tools/bots.ts --url http://127.0.0.1:3000 --count 100 --minutes 1
+ *
+ * Muốn thử với thế giới đã phát triển thì thêm `--accounts bots.json`: lần đầu lưu phiên đăng nhập của các bot
+ * vào đó, lần sau dùng lại đúng các bot ấy.
  */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { army, buildCost, BUILDINGS, economy, RESOURCES, SECTS, troops as troopSpecs, world, type BuildingId, type Resources, type Troops } from "@smtb/config";
 import {
@@ -26,6 +30,7 @@ const { values } = parseArgs({
     count: { type: "string", default: "100" },
     minutes: { type: "string", default: "1" },
     invite: { type: "string", default: "" },
+    accounts: { type: "string", default: "" },
     /** Nghỉ trung bình giữa hai lệnh, mili giây. */
     pace: { type: "string", default: "2000" },
   },
@@ -84,7 +89,7 @@ class Bot {
     return (this.#socket as unknown as { _socket?: { bytesRead: number } })._socket?.bytesRead ?? this.#bytesAtStart;
   }
 
-  async join(index: number): Promise<void> {
+  async register(index: number): Promise<string> {
     const name = `Bot ${index} ${Math.random().toString(36).slice(2, 6)}`;
     const response = await fetch(new URL("/api/register", base), {
       method: "POST",
@@ -92,7 +97,10 @@ class Bot {
       body: JSON.stringify({ invite: values.invite, name, sect: SECTS[index % SECTS.length] }),
     });
     if (!response.ok) throw new Error(`đăng ký ${name}: ${response.status} ${await response.text()}`);
-    const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
+    return response.headers.get("set-cookie")!.split(";")[0]!;
+  }
+
+  async join(cookie: string): Promise<void> {
     const url = new URL("/ws", base);
     url.protocol = base.protocol === "https:" ? "wss:" : "ws:";
     this.#socket = new WebSocket(url, { headers: { cookie } });
@@ -211,7 +219,10 @@ class Bot {
     if (!this.me.training && this.#affords(scale(troopSpecs.guard1.cost, 20))) {
       return this.#command("train.start", { troop: pick(["guard1", "swift1", "ranged1"] as const)!, count: 20 });
     }
-    if (!this.me.healing && Object.values(this.me.wounded).some((n) => n > 0)) return this.#command("heal.start", { troops: this.me.wounded });
+    const wounded = Object.values(this.me.wounded).reduce((sum, n) => sum + n, 0);
+    if (!this.me.healing && wounded > 0 && this.#affords(scale(troopSpecs.guard2.cost, wounded * army.healShare))) {
+      return this.#command("heal.start", { troops: this.me.wounded });
+    }
     return this.#pan();
   }
 
@@ -275,13 +286,15 @@ const health = async () => (await (await fetch(new URL("/healthz", base))).json(
 
 console.log(`${COUNT} bot vào ${base.origin}, chơi ${values.minutes} phút, quân đi ${army.baseSpeed} ô/giây, nhịp ${world.tickMs} ms`);
 const bots: Bot[] = [];
+const cookies: string[] = values.accounts && existsSync(values.accounts) ? (JSON.parse(readFileSync(values.accounts, "utf8")) as string[]) : [];
 const joinStartedAt = performance.now();
 // Mỗi đợt 10 bot, như người chơi vào dồn dập lúc mở máy chủ.
 for (let i = 0; i < COUNT; i += 10) {
   const group = Array.from({ length: Math.min(10, COUNT - i) }, () => new Bot());
-  await Promise.all(group.map((bot, j) => bot.join(i + j)));
+  await Promise.all(group.map(async (bot, j) => bot.join((cookies[i + j] ??= await bot.register(i + j)))));
   bots.push(...group);
 }
+if (values.accounts) writeFileSync(values.accounts, JSON.stringify(cookies));
 console.log(`đã vào đủ sau ${((performance.now() - joinStartedAt) / 1000).toFixed(1)} giây`);
 await sleep(1_500);
 

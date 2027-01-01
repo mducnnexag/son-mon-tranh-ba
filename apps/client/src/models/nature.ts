@@ -21,18 +21,22 @@ export function pine(b: Sculpt, green: Paint = C.leafDark, light: Paint = C.leaf
   pad(0, 0.77, 0.18, 0.3, light);
 }
 
-/** Bụi trúc: thân mảnh ngả nhiều phía, lá chụm ở ngọn. Cao khoảng 1,1. */
-export function bamboo(b: Sculpt, stalks = 4): void {
+/** Bụi trúc: thân mảnh ngả nhiều phía, mỗi thân hai chùm lá rủ. Cao khoảng 1,2. */
+export function bamboo(b: Sculpt, stalks = 3): void {
+  const spin = b.range(0, 2);
   for (let i = 0; i < stalks; i++) {
-    const a = (i / stalks) * Math.PI * 2 + b.range(-0.3, 0.3);
-    const h = b.range(0.78, 1.1);
-    const [sx, sz] = [Math.sin(a) * 0.07, Math.cos(a) * 0.07];
-    const lean = b.range(0.1, 0.24);
-    const tip: P = [sx + Math.sin(a) * lean, h, sz + Math.cos(a) * lean];
-    b.tube([[sx, 0, sz], tip], [0.022, 0.014], 3, i % 2 ? C.bamboo : C.bambooDark, false);
-    b.at({ x: tip[0], y: h * 0.62, z: tip[2], rz: -Math.sin(a) * 0.35, rx: Math.cos(a) * 0.35 }, () =>
-      b.lathe([[0, 0], [b.range(0.11, 0.15), h * 0.24], [0, h * 0.52]], 4, [C.leaf, i % 2 ? C.bamboo : "#a3b257"]),
-    );
+    const a = spin + (i / stalks) * Math.PI * 2 + b.range(-0.3, 0.3);
+    const h = b.range(0.86, 1.12);
+    const [ux, uz] = [Math.sin(a), Math.cos(a)];
+    const lean = b.range(0.12, 0.24);
+    const at = (t: number): P => [ux * (0.06 + lean * t * t), h * t, uz * (0.06 + lean * t * t)];
+    b.tube([at(0), at(0.92)], [0.024, 0.014], 3, i % 2 ? C.bamboo : "#7b9440", false);
+    const plume = (t: number, turn: number, r: number, length: number, tilt: number, paint: Paint) => {
+      const [x, y, z] = at(t);
+      b.at({ x, y, z, ry: a + turn }, () => b.lathe([[0, -length * 0.42], [r, 0], [0, length * 0.58]], 3, ["#527c3a", paint], { rx: tilt }));
+    };
+    plume(0.97, 0, 0.15, h * 0.62, 0.55, i % 2 ? "#8fb04a" : "#a6c25e");
+    plume(0.62, 2.4, 0.13, h * 0.46, 0.85, i % 2 ? "#7da044" : "#8fb04a");
   }
 }
 
@@ -62,7 +66,7 @@ export function rock(b: Sculpt, kind: 1 | 2 | 3): void {
   else if (kind === 2) b.rock(0.34, 0.42, C.stoneDark, {}, { sides: 7, top: C.stone });
   else {
     b.rock(0.3, 0.62, C.stoneDark, { x: -0.08 }, { sides: 5, top: C.stone });
-    b.rock(0.2, 0.28, C.stone, { x: 0.24, z: 0.12 }, { sides: 4, top: C.stoneLight });
+    b.lathe([[0.2, 0], [0.15, 0.2], [0, 0.27]], 4, [C.stone, C.stoneLight], { x: 0.24, z: 0.12, ry: 0.5, rz: -0.08 });
   }
 }
 
@@ -96,13 +100,15 @@ export function crag(b: Sculpt, r: number, h: number, folds: number, tone: PeakT
 export function peak(b: Sculpt, kind: 1 | 2 | 3): void {
   const tone: PeakTone = { low: C.grassDark, high: "#9a9382", cap: C.paper2 };
   if (kind === 1) {
-    crag(b, 1, 1.5, 5, { low: C.grassDark, high: "#948a74", cap: C.stoneLight });
+    crag(b, 1, 1.5, 6, { low: C.grassDark, high: "#948a74", cap: C.stoneLight });
   } else if (kind === 2) {
-    crag(b, 1.15, 2.8, 5, tone, { x: -0.25, z: -0.1 });
-    crag(b, 0.75, 1.5, 3, tone, { x: 0.8, z: 0.35 });
+    crag(b, 1.15, 2.8, 6, tone, { x: -0.25, z: -0.15 });
+    crag(b, 0.75, 1.5, 4, tone, { x: 0.8, z: 0.35 });
+    crag(b, 0.5, 0.85, 3, tone, { x: -0.55, z: 0.75 });
   } else {
-    crag(b, 1.5, 4.4, 5, { low: "#6f7f58", high: "#8b8b86", cap: C.paper }, { x: 0.1, z: -0.2 });
-    crag(b, 0.95, 2.4, 3, tone, { x: -1.1, z: 0.5 });
+    crag(b, 0.7, 1.5, 3, tone, { x: 0.95, z: 0.85 });
+    crag(b, 1.5, 4.4, 7, { low: "#6f7f58", high: "#8b8b86", cap: C.paper }, { x: 0.1, z: -0.2 });
+    crag(b, 0.95, 2.4, 4, tone, { x: -1.1, z: 0.5 });
   }
 }
 

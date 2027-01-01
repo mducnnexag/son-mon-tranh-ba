@@ -39,7 +39,7 @@ export function buildingStats(building: BuildingId, level: number): Stat[] {
   switch (building) {
     case "main_hall":
       return [
-        stat("Cỡ mỗi đạo quân", (l) => `${full(armySizePerLevel * l)} người`),
+        stat("Số người mỗi đạo", (l) => full(armySizePerLevel * l)),
         stat("Số đạo cùng lúc", (l) => String(maxArmies(l))),
         stat("Bạc được giấu", (l) => full(economy.protectedSilverPerLevel * l)),
       ];

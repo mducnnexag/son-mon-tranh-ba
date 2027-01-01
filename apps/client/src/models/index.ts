@@ -57,7 +57,11 @@ export type ModelId =
   | `building:${BuildingId}:${SectId}:${1 | 2 | 3}`
   | `mountain:${SectId}`;
 
-type Recipe = { draw: (b: Sculpt) => void; /** Tầm cao còn bị tối ở chân vật. */ contact?: number };
+type Recipe = {
+  draw: (b: Sculpt) => void;
+  /** Tầm cao còn bị tối ở chân vật. */
+  contact: number;
+};
 
 const SIZES = [1, 2, 3] as const;
 const recipes = new Map<ModelId, Recipe>();

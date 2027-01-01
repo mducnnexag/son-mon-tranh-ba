@@ -14,7 +14,7 @@ const rgb = (hex: string): RGB => {
 };
 /** Màu đất pha từ giấy điệp, hoa hòe và gỉ đồng. */
 const C = {
-  straw: rgb("#d9c684"),
+  straw: rgb("#d3c67f"),
   grass: rgb("#b3b766"),
   moss: rgb("#8fa858"),
   sand: rgb("#eddcae"),
@@ -26,7 +26,6 @@ const C = {
   rock: rgb("#b79c74"),
   rockDark: rgb("#8d8178"),
   rockHigh: rgb("#8b97a2"),
-  snow: rgb("#efe9dc"),
   road: rgb("#cfae78"),
 } satisfies Record<string, RGB>;
 
@@ -42,17 +41,16 @@ function faceColor(kind: number, cx: number, cy: number, height: number, steep: 
   const fine = noise2(cx / 3.5, cy / 3.5, 6);
   const grain = hash2(Math.floor(cx * 4), Math.floor(cy * 4), 7 + salt);
   if (height < -0.02) {
-    color = mix(C.bed, C.bedDeep, smoothstep(0.05, 0.9, -height));
+    color = mix(mix(C.sand, C.bed, smoothstep(0.03, 0.3, -height)), C.bedDeep, smoothstep(0.2, 0.9, -height));
   } else if (kind === Ground.pass) {
     color = mix(C.road, C.slope, smoothstep(0.55, 0.8, fine) * 0.6);
   } else if (height > 0.98 || kind === Ground.mountain) {
-    const rock = mix(mix(C.rock, C.rockDark, fine), C.rockHigh, smoothstep(2.2, 4.4, height));
-    color = mix(C.slope, rock, clamp(smoothstep(0.35, 0.75, steep) + smoothstep(1.4, 2.8, height + fine * 0.8), 0, 1));
-    color = mix(color, C.snow, smoothstep(4.3, 4.9, height + fine * 0.9 - steep * 0.6));
+    const rock = mix(mix(C.rock, C.rockDark, fine), C.rockHigh, smoothstep(1.8, 3.4, height));
+    color = mix(C.slope, rock, clamp(smoothstep(0.2, 0.5, steep) + smoothstep(1.1, 1.9, height + fine * 0.6), 0, 1) * 0.85);
   } else if (kind === Ground.forest) {
     color = mix(C.wood, C.woodDark, fine);
   } else {
-    color = mix(mix(C.straw, C.grass, smoothstep(0.3, 0.55, wide)), C.moss, smoothstep(0.58, 0.8, wide * 0.7 + fine * 0.3));
+    color = mix(mix(C.straw, C.grass, smoothstep(0.22, 0.5, wide * 0.8 + fine * 0.2)), C.moss, smoothstep(0.58, 0.8, wide * 0.7 + fine * 0.3));
     color = mix(color, C.sand, smoothstep(0.13, 0.03, height));
   }
   const shade = 0.955 + grain * 0.09;
@@ -158,7 +156,37 @@ function groundMaterial(): MeshLambertMaterial {
   return material;
 }
 
-/** Mọi ô có nước gộp thành một lưới, mang theo độ sâu để shader vẽ bọt ven bờ. */
+/** Khoảng cách từ mỗi đỉnh lưới trong nước tới bờ gần nhất, tính bằng ô và dừng ở `limit`. */
+function shoreDistance(surface: Surface, limit: number): Float32Array {
+  const row = surface.size + 1;
+  const wet = (x: number, y: number) => {
+    const kind = surface.kind(x, y);
+    return kind === Ground.water || kind === Ground.bridge || kind === -1;
+  };
+  const distance = new Float32Array(row * row);
+  for (let y = 0; y < row; y++) {
+    for (let x = 0; x < row; x++) distance[y * row + x] = wet(x - 1, y - 1) && wet(x, y - 1) && wet(x - 1, y) && wet(x, y) ? limit : 0;
+  }
+  // Quét xuôi rồi quét ngược là đủ gần đúng khoảng cách thật.
+  const relax = (i: number, x: number, y: number, dx: number, dy: number, step: number) => {
+    if (x + dx < 0 || x + dx >= row || y + dy < 0 || y + dy >= row) return;
+    distance[i] = Math.min(distance[i]!, distance[i + dy * row + dx]! + step);
+  };
+  for (const way of [-1, 1]) {
+    for (let n = 0; n < row * row; n++) {
+      const i = way < 0 ? n : row * row - 1 - n;
+      const x = i % row;
+      const y = (i - x) / row;
+      relax(i, x, y, way, 0, 1);
+      relax(i, x, y, 0, way, 1);
+      relax(i, x, y, way, way, 1.414);
+      relax(i, x, y, -way, way, 1.414);
+    }
+  }
+  return distance;
+}
+
+/** Mọi ô có nước gộp thành một lưới, mang theo khoảng cách tới bờ để shader vẽ vành bọt. */
 function buildWater(surface: Surface): Mesh {
   const positions: number[] = [];
   const depths: number[] = [];
@@ -166,15 +194,16 @@ function buildWater(surface: Surface): Mesh {
   const index = new Map<number, number>();
   const point = [0, 0, 0];
   const row = surface.size + 1;
+  const shore = shoreDistance(surface, 8);
   const vertex = (x: number, y: number): number => {
     const key = y * row + x;
     let at = index.get(key);
     if (at === undefined) {
       surface.vertex(x, y, point, 0);
-      at = depths.length;
+      at = depths.length / 2;
       index.set(key, at);
       positions.push(point[0]!, 0, point[2]!);
-      depths.push(-point[1]!);
+      depths.push(shore[key]!, -point[1]!);
     }
     return at;
   };
@@ -190,7 +219,7 @@ function buildWater(surface: Surface): Mesh {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("aDepth", new BufferAttribute(new Float32Array(depths), 1));
+  geometry.setAttribute("aShore", new BufferAttribute(new Float32Array(depths), 2));
   geometry.setIndex(indices);
   geometry.computeBoundingSphere();
   const mesh = new Mesh(
@@ -198,29 +227,32 @@ function buildWater(surface: Surface): Mesh {
     inkMaterial({
       layer: "sheet",
       vertex: `
-        attribute float aDepth; varying float vDepth; varying vec2 vAt;
+        attribute vec2 aShore; varying vec2 vShore; varying vec2 vAt;
         void main() {
-          vDepth = aDepth; vAt = position.xz;
+          vShore = aShore; vAt = position.xz;
           vec4 mvPosition = viewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
+      // vShore.x: cách bờ mấy ô. vShore.y: độ sâu thật, dùng để mép nước ôm sát bờ đất.
       fragment: `
-        varying float vDepth; varying vec2 vAt;
+        varying vec2 vShore; varying vec2 vAt;
         float wobble(vec2 p) { return sin(p.x * 1.9 + sin(p.y * 1.3 + uTime * 0.5)) * 0.5 + sin(p.y * 2.3 - uTime * 0.35 + p.x * 0.7) * 0.5; }
         void main() {
           float w = wobble(vAt);
-          vec3 color = mix(vec3(0.33, 0.56, 0.53), vec3(0.055, 0.17, 0.25), smoothstep(0.02, 1.0, vDepth + w * 0.05));
-          // Ba vành bọt như nét khắc gỗ, trôi chậm vào bờ.
-          float ring = fract(vDepth * 4.2 + uTime * 0.10 + w * 0.10);
-          float foam = smoothstep(0.80, 0.84, ring) * (1.0 - smoothstep(0.93, 0.97, ring)) * (1.0 - smoothstep(0.42, 0.62, vDepth));
-          foam = max(foam, 1.0 - smoothstep(0.018, 0.045, vDepth + w * 0.012));
+          float far = vShore.x + w * 0.1;
+          vec3 color = mix(vec3(0.17, 0.42, 0.40), vec3(0.03, 0.125, 0.215), smoothstep(0.1, 4.5, far));
+          // Ba vành bọt như nét khắc gỗ, trôi chậm vào bờ và mờ dần ra xa.
+          float ring = fract(far * 1.05 + uTime * 0.13);
+          float soft = fwidth(far) * 1.2 + 0.01;
+          float foam = (smoothstep(0.86 - soft, 0.86 + soft, ring) - smoothstep(1.0 - soft, 1.0, ring)) * (1.0 - smoothstep(0.9, 3.1, far)) * 0.75;
+          foam = max(foam, 1.0 - smoothstep(0.02, 0.06, vShore.y + w * 0.012));
           // Nét sóng ngắn ngoài xa.
           float row = sin(vAt.y * 2.1 + sin(vAt.x * 0.9) * 0.8);
-          float dash = smoothstep(0.965, 0.985, row) * smoothstep(0.25, 0.6, sin(vAt.x * 1.15 + floor(vAt.y * 0.67) * 2.4 + uTime * 0.22));
-          foam = max(foam, dash * 0.45 * smoothstep(0.5, 0.8, vDepth));
-          color = mix(color, vec3(0.93, 0.87, 0.74), foam * 0.85);
-          vec4 ink = vec4(color * uLight, clamp(0.62 + vDepth * 0.7 + foam * 0.3, 0.0, 1.0) * smoothstep(-0.03, 0.01, vDepth));
+          float dash = smoothstep(0.985, 0.995, row) * smoothstep(0.72, 0.84, sin(vAt.x * 1.5 + floor(vAt.y * 0.334) * 2.4 + uTime * 0.22));
+          foam = max(foam, dash * 0.34 * smoothstep(1.6, 3.2, far));
+          color = mix(color, vec3(0.90, 0.83, 0.68), foam);
+          vec4 ink = vec4(color * uLight, clamp(0.72 + vShore.y * 1.6 + foam * 0.3, 0.0, 1.0) * smoothstep(-0.03, 0.01, vShore.y));
           // @out
         }`,
     }),

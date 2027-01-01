@@ -1,0 +1,771 @@
+.link {
+  min-height: var(--tap);
+  padding: 0 4px;
+  font: 600 0.9rem/1.2 var(--font);
+  color: var(--cham);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.stack.tight {
+  gap: 10px;
+}
+
+/* ── Lựa chọn dạng ô: nhánh đệ tử, hạng tiêu ── */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.choices button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  text-align: center;
+  background: var(--paper-2);
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.choices b {
+  font: 400 1.02rem/1.2 var(--display);
+}
+.choices small {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.choices button[aria-checked="true"] {
+  background: var(--paper);
+  border-color: var(--ink);
+  box-shadow: inset 0 -4px 0 var(--son), 3px 3px 0 var(--paper-3);
+}
+
+/* ── Xuất quân ── */
+.leads {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+.leads button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 2px 7px;
+  background: none;
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.leads b {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+.leads small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.leads button[aria-pressed="true"] {
+  background: var(--paper-2);
+  border-color: var(--ink);
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+.leads button:disabled {
+  cursor: default;
+}
+.leads button:disabled .portrait {
+  filter: grayscale(0.9) opacity(0.55);
+}
+.leads em {
+  position: absolute;
+  top: 56px;
+  padding: 2px 8px;
+  font: 600 0.6875rem/1.3 var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.leads em[data-chief] {
+  color: var(--paper);
+  background: var(--son);
+}
+.leads em + b {
+  margin-top: 10px;
+}
+.tally {
+  order: 2;
+  font-size: 0.95rem;
+}
+.tally[data-full] {
+  color: var(--dong-dark);
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 3px;
+}
+.presets .btn {
+  padding-inline: 10px;
+  font-size: 0.875rem;
+}
+.muster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.muster > div {
+  flex: 1;
+  min-width: 0;
+}
+.muster p {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: -4px;
+  font-size: 0.875rem;
+}
+.muster small {
+  color: var(--ink-2);
+}
+.muster[data-branch="guard"] {
+  --fill: var(--dong);
+}
+.muster[data-branch="swift"] {
+  --fill: var(--cham);
+}
+.muster[data-branch="ranged"] {
+  --fill: var(--hoe);
+}
+.send dl {
+  display: flex;
+  margin: 0 0 8px;
+}
+.send dl > div {
+  flex: 1;
+  padding-left: 12px;
+  border-left: 1px solid #2a232040;
+}
+.send dl > div:first-child {
+  flex: 1.35;
+  padding-left: 0;
+  border-left: 0;
+}
+.send dt {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.send dd {
+  margin: 0;
+  font: 400 1.3rem/1.15 var(--display);
+  white-space: nowrap;
+}
+.send dd small {
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+.send [data-odds] dt {
+  font-weight: 600;
+  color: var(--tone);
+}
+.send [data-odds] dt::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  background: var(--tone);
+  rotate: 45deg;
+}
+.send [data-odds="easy"] {
+  --tone: var(--dong-dark);
+}
+.send [data-odds="even"] {
+  --tone: var(--hoe-dark);
+}
+.send [data-odds="hard"] {
+  --tone: var(--son-dark);
+}
+
+/* ── Công trình ── */
+.about {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.about > .icon {
+  width: 52px;
+  height: 52px;
+}
+.about p + p {
+  margin-top: 4px;
+}
+.growth {
+  display: grid;
+  border-block: 1.5px solid var(--ink);
+}
+.growth > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border-top: 1px dashed #2a232040;
+}
+.growth > div:first-child {
+  border-top: 0;
+}
+.growth span {
+  flex: 1;
+  font-size: 0.9rem;
+}
+.growth b {
+  font: 400 1.1rem/1.2 var(--display);
+}
+.growth .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.growth .next {
+  color: var(--dong-dark);
+}
+.unlocks {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.unlocks small {
+  display: inline-block;
+  min-width: 48px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.unlocks[data-soon] li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 1.1rem/1.3 var(--display);
+}
+.unlocks[data-soon] li::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: var(--son);
+  rotate: 45deg;
+}
+.speed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 3px;
+}
+.speed .btn:not([data-kind="quiet"]) {
+  flex: 1 1 130px;
+  justify-content: flex-start;
+  padding-inline: 12px;
+  text-align: left;
+}
+.speed .btn[data-kind="quiet"] {
+  padding-inline: 2px;
+}
+.speed .btn small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.speed .btn .icon {
+  width: 26px;
+  height: 26px;
+}
+.ward {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.ward li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px dashed #2a232040;
+}
+.ward b {
+  margin-left: auto;
+}
+.roster {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.roster li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px dashed #2a232040;
+}
+.roster li[data-on] {
+  padding-left: 8px;
+  background: var(--paper-2);
+  border-bottom: 0;
+  box-shadow: inset 4px 0 0 var(--dong);
+}
+.roster li > div {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.roster b {
+  font: 400 1.05rem/1.25 var(--display);
+}
+.roster span:not(.portrait) {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.roster small {
+  font-weight: 600;
+  color: var(--dong-dark);
+}
+
+/* ── Hiệp khách ── */
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  border-bottom: 1.5px solid var(--ink);
+}
+.faces button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 2px 9px;
+  text-align: center;
+  background: none;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  cursor: pointer;
+}
+.faces button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.faces b {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+.faces small {
+  font-size: 0.6875rem;
+  color: var(--ink-2);
+}
+.faces button[aria-selected="true"] {
+  background: var(--paper-2);
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+/* Bức chân dung treo: nền màu phái, chữ bên cạnh, dấu cấp đóng ở góc. */
+.scroll {
+  position: relative;
+  display: flex;
+  gap: 14px;
+}
+.scroll > div {
+  flex: 1;
+  min-width: 0;
+}
+.scroll h3 {
+  padding-right: 54px;
+  font-size: 1.45rem;
+}
+.scroll p {
+  font-size: 0.875rem;
+}
+.scroll blockquote {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.scroll > .seal {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  rotate: 4deg;
+}
+.art {
+  padding: 2px 0 2px 14px;
+  border-left: 4px solid var(--son);
+}
+.art > small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.art h3 {
+  margin: 1px 0 3px;
+  font-size: 1.2rem;
+}
+.slots {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.slot {
+  border-bottom: 1px dashed #2a232059;
+}
+.slot > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 2px;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.slot > button > .icon:first-child {
+  width: 30px;
+  height: 30px;
+}
+.slot > button > .icon:last-child {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+}
+.slot > button > span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.slot small {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+.slot b {
+  font: 400 1.05rem/1.25 var(--display);
+}
+.slot i {
+  font-style: normal;
+  font-size: 0.8125rem;
+}
+.slot-list {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 12px 42px;
+}
+.slot-list > button:not(.btn) {
+  display: grid;
+  gap: 1px;
+  padding: 9px 12px;
+  text-align: left;
+  background: var(--paper-2);
+  border: 1.5px solid var(--ink-2);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.slot-list > button[aria-pressed="true"] {
+  border-color: var(--dong);
+  box-shadow: inset 4px 0 0 var(--dong);
+  cursor: default;
+}
+.slot-list span {
+  font-size: 0.8125rem;
+}
+
+/* ── Tàng Kinh Các ── */
+.quarry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: var(--paper);
+  background: var(--cham-dark);
+  border-radius: 3px;
+}
+.quarry > div {
+  flex: 1;
+  min-width: 0;
+}
+.quarry h3 {
+  font-size: 1.25rem;
+}
+.quarry small {
+  font-size: 0.75rem;
+}
+.quarry p {
+  font-size: 0.875rem;
+}
+.pieces {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Ba mảnh giấy rách ghép lại thành một trang. */
+.pieces i {
+  width: 15px;
+  height: 24px;
+  background: var(--paper-2);
+  border: 0;
+  outline: 1.5px dashed var(--ink-2);
+  outline-offset: -1.5px;
+  clip-path: polygon(0 0, 100% 6%, 84% 30%, 100% 52%, 86% 78%, 100% 100%, 0 94%, 12% 66%, 0 44%, 14% 22%);
+}
+.pieces i[data-have] {
+  background: linear-gradient(var(--ink) 0 0) 50% 32% / 50% 1.5px no-repeat, linear-gradient(var(--ink) 0 0) 50% 52% / 50% 1.5px no-repeat,
+    linear-gradient(var(--ink) 0 0) 50% 72% / 50% 1.5px no-repeat, var(--hoe);
+  outline: 1.5px solid var(--ink);
+}
+.quarry .pieces i {
+  width: 22px;
+  height: 34px;
+  background-color: #ffffff1f;
+  outline-color: var(--paper-3);
+}
+.quarry .pieces i[data-have] {
+  background-color: var(--hoe);
+}
+.how {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 4px 22px;
+  font-size: 0.9rem;
+}
+.shelf .rule {
+  font-size: 1.2rem;
+}
+.shelf > p {
+  margin-top: 4px;
+}
+.shelf ul {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.book {
+  border-bottom: 1px dashed #2a232059;
+}
+.book > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 2px;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.book > button > .icon {
+  width: 28px;
+  height: 28px;
+}
+.book > button > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.book b {
+  font: 400 1.05rem/1.25 var(--display);
+}
+.book small {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.book em {
+  font: 600 0.8125rem/1 var(--font);
+  color: var(--dong-dark);
+}
+.book-end {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.book-end small {
+  font-weight: 600;
+  color: var(--cham);
+}
+.book[data-tracked] > button {
+  box-shadow: inset 4px 0 0 var(--cham);
+  padding-left: 12px;
+}
+.book-acts .targets {
+  flex: 1;
+}
+.book-acts .targets li:last-child {
+  border-bottom: 0;
+}
+.book-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0 14px 42px;
+}
+
+/* ── Túi ── */
+.bag {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.bag button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  min-height: 92px;
+  padding: 12px 2px 8px;
+  background: var(--paper-2);
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.bag button .icon {
+  width: 38px;
+  height: 38px;
+}
+.bag button b {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 0.8125rem;
+}
+.bag button span {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+}
+.bag button[aria-pressed="true"] {
+  background: var(--paper);
+  border-color: var(--ink);
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+.use {
+  padding-top: 14px;
+  border-top: 1.5px solid var(--ink);
+}
+.targets {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.targets li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 6px 2px;
+  border-bottom: 1px dashed #2a232040;
+}
+.targets li > span:not(.portrait) {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.targets small {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+/* ── Cài đặt ── */
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #2a232040;
+}
+.setting:last-child {
+  border-bottom: 0;
+}
+.setting > .icon {
+  width: 30px;
+  height: 30px;
+}
+.setting > p {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.setting > p small {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.setting > div > .icon {
+  width: 26px;
+  height: 26px;
+  color: var(--dong-dark);
+}
+.switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 84px;
+  height: var(--tap);
+  padding: 0 12px;
+  font: 600 0.8125rem/1 var(--font);
+  background: var(--paper-2);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.switch i {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 30px;
+  height: 33px;
+  background: var(--neutral);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  transition: left 120ms;
+}
+.switch[aria-checked="true"] {
+  justify-content: flex-start;
+  color: var(--paper);
+  background: var(--dong);
+}
+.switch[aria-checked="true"] i {
+  left: 47px;
+  background: var(--paper);
+}
+.segments {
+  display: flex;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.segments button {
+  min-width: 50px;
+  min-height: 42px;
+  padding: 0 9px;
+  font: 600 0.8125rem/1 var(--font);
+  background: var(--paper-2);
+  border: 0;
+  border-left: 1.5px solid var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.segments button:first-child {
+  border-left: 0;
+}
+.segments button[aria-checked="true"] {
+  color: var(--paper);
+  background: var(--dong);
+}
+.segments button:focus-visible {
+  outline-offset: -4px;
+}

@@ -26,6 +26,11 @@ export class LightRig {
     this.#sun.castShadow = on;
   }
 
+  /** Trả lại ảnh bóng đổ trong bộ nhớ đồ họa. */
+  dispose(): void {
+    this.#sun.dispose();
+  }
+
   /** `focus` và `reach`: vùng cần có bóng đổ. */
   apply(scene: Scene, day: Daylight, focus: Vector3, reach: number, fogNear: number, fogFar: number): void {
     this.#sky.color.copy(day.sky);
@@ -38,6 +43,8 @@ export class LightRig {
     this.#fog.far = fogFar;
     (scene.background as Color).copy(day.haze);
     shared.uNight.value = day.night;
+    shared.uHaze.value.copy(day.haze);
+    shared.uSun.value.copy(day.sunDir);
     flatLight(day, shared.uLight.value);
 
     const sun = this.#sun;

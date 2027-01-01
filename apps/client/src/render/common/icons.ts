@@ -201,7 +201,9 @@ const DRAW: Record<IconId, (pen: Pen) => void> = {
   },
 };
 
+let drawn: CanvasTexture | null = null;
 function atlas(): CanvasTexture {
+  if (drawn) return drawn;
   const canvas = document.createElement("canvas");
   canvas.width = CELL * COLUMNS;
   canvas.height = CELL * ROWS;
@@ -216,7 +218,7 @@ function atlas(): CanvasTexture {
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.flipY = false;
-  return texture;
+  return (drawn = texture);
 }
 
 const BAR = -1;
@@ -294,5 +296,11 @@ export class Billboards {
 
   end(): void {
     this.#batch.end();
+  }
+
+  /** Ảnh biểu tượng dùng chung giữa các cảnh nên giữ lại. */
+  dispose(): void {
+    this.#batch.dispose();
+    this.#batch.mesh.material.dispose();
   }
 }

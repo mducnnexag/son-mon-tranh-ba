@@ -6,7 +6,7 @@ import { C, styles, type Style } from "./palette.ts";
 import type { At, P, P2, Paint, Sculpt } from "./sculpt.ts";
 
 /** Nhà dân gian: mái rạ, tường đất. */
-export const folk: Style = {
+const folk: Style = {
   ...styles.thieu_lam,
   roof: C.straw,
   roofAlt: "#c9a04c",
@@ -32,7 +32,7 @@ export function log(b: Sculpt, length: number, r: number, at: At, sides = 6): vo
   });
 }
 
-export function crate(b: Sculpt, size: number, x: number, y: number, z: number, ry = 0, paint: Paint = C.woodLight): void {
+function crate(b: Sculpt, size: number, x: number, y: number, z: number, ry = 0, paint: Paint = C.woodLight): void {
   b.at({ x, y, z, ry }, () => {
     b.box(size, size, size, paint);
     for (const k of [0, 0.86]) b.box(size * 1.06, size * 0.14, size * 1.06, C.woodDark, { y: k * size }, { topPaint: k ? paint : C.woodDark });
@@ -40,27 +40,32 @@ export function crate(b: Sculpt, size: number, x: number, y: number, z: number, 
 }
 
 /** Bánh xe đứng, trục theo x. */
-export function wheel(b: Sculpt, r: number, x: number, y: number, z: number, t = 0.05): void {
+function wheel(b: Sculpt, r: number, x: number, y: number, z: number, t = 0.05): void {
   b.at({ x, y, z, rz: Math.PI / 2 }, () => {
     b.lathe([[0, -t / 2], [r, -t / 2], [r, t / 2], [0, t / 2]], 8, [C.woodLight, C.woodDark, C.woodLight]);
     b.lathe([[r * 0.28, -t], [r * 0.28, t]], 5, C.ironDark, {}, "both");
   });
 }
 
-/** Bó lúa chín. */
-export function sheaf(b: Sculpt, x: number, y: number, z: number, h: number): void {
-  b.lathe([[h * 0.3, 0], [h * 0.14, h * 0.5], [h * 0.34, h * 0.86], [0, h]], 5, [C.straw, C.hoe, C.hoe], { x, y, z, ry: b.range(0, 2) });
+/** Bó lúa chín, bông xòe ở ngọn. */
+function sheaf(b: Sculpt, x: number, y: number, z: number, h: number): void {
+  b.lathe([[h * 0.26, 0], [h * 0.11, h * 0.42], [h * 0.38, h], [0, h * 0.84]], 4, [C.straw, C.hoe, C.straw], { x, y, z, ry: b.range(0, 2) });
+}
+
+/** Nền đất mỏng gắn các món trong cụm vào nhau. */
+function ground(b: Sculpt, w: number, d: number, paint: Paint, at: At = {}): void {
+  b.box(w, 0.05, d, paint, at, { bevel: Math.min(w, d) * 0.3, top: 0.95 });
 }
 
 /** Xe quặng trên bốn bánh sắt. */
-export function oreCart(b: Sculpt, at: At, ore: Paint): void {
+export function oreCart(b: Sculpt, at: At, ore: Paint, heaped = true): void {
   b.at(at, () => {
     b.box(0.3, 0.2, 0.44, C.wood, { y: 0.12 }, { top: [1.25, 1.15], topPaint: C.woodDark });
     for (const [x, z] of [[-0.17, 0.13], [0.17, 0.13], [-0.17, -0.13], [0.17, -0.13]] as const) {
       b.at({ x, y: 0.085, z, rz: Math.PI / 2 }, () => b.lathe([[0.085, -0.02], [0.085, 0.02]], 6, C.ironDark, {}, "both"));
     }
     b.rock(0.16, 0.14, ore, { y: 0.3, z: 0.06 }, { sides: 5 });
-    b.rock(0.13, 0.1, ore, { y: 0.3, z: -0.1, x: 0.04 }, { sides: 5 });
+    if (heaped) b.rock(0.13, 0.1, ore, { y: 0.3, z: -0.1, x: 0.04 }, { sides: 5 });
   });
 }
 
@@ -75,46 +80,50 @@ export function node(b: Sculpt, kind: ResourceId): void {
     for (const [x, z] of [[-0.6, 0.55], [-0.2, 0.58], [0.2, 0.55]] as const) b.lathe([[0.07, 0], [0, 0.2]], 4, C.leaf, { x, y: 0.1, z });
     b.lathe([[0.2, 0], [0.26, 0.2], [0.16, 0.44], [0, 0.66]], 7, [C.straw, C.hoe, C.straw], { x: 0.64, y: 0.08, z: 0.28 });
     b.at({ x: -0.36, y: 0.32, z: -0.28 }, () => {
-      for (const [x, z] of [[-0.15, 0.1], [0.15, 0.1], [-0.15, -0.1], [0.15, -0.1]] as const) b.box(0.03, 0.28, 0.03, C.woodDark, { x, z });
+      for (const [x, z] of [[-0.15, 0.1], [0.15, 0.1], [-0.15, -0.1], [0.15, -0.1]] as const) b.tube([[x, 0, z], [x, 0.28, z]], 0.025, 3, C.woodDark, false);
       roof(b, 0.56, 0.44, folk, { y: 0.26 }, { detail: "low" });
     });
   } else if (kind === "wood") {
     // Đống gỗ xếp, gốc cây cắm rìu và bụi trúc.
-    b.at({ x: -0.1, z: 0.2, ry: 0.18 }, () => {
-      for (const [x, y] of [[-0.24, 0.125], [0, 0.125], [0.24, 0.125], [-0.12, 0.34], [0.12, 0.34], [0, 0.55]] as const) log(b, 1, 0.125, { x, y, ry: Math.PI / 2 });
+    ground(b, 1.8, 1.5, "#8d7a4c");
+    b.at({ x: -0.16, y: 0.04, z: 0.14, ry: 0.18 }, () => {
+      for (const [x, y] of [[-0.25, 0.125], [0, 0.125], [0.25, 0.125], [-0.125, 0.34], [0.125, 0.34], [0, 0.55]] as const) log(b, 1.05, 0.135, { x, y, ry: Math.PI / 2 }, 5);
     });
-    b.at({ x: 0.66, z: 0.42 }, () => {
-      b.lathe([[0.2, 0], [0.15, 0.1], [0.14, 0.2], [0, 0.205]], 7, [C.woodDark, C.wood, C.straw]);
-      b.tube([[0.02, 0.22, 0], [-0.2, 0.62, 0.02]], 0.024, 4, C.woodDark);
-      b.plate([[-0.03, -0.06], [0.16, -0.06], [0.18, 0.13], [-0.03, 0.07]], 0.045, C.steel, { x: 0.01, y: 0.24, rz: 0.5 });
+    b.at({ x: 0.58, y: 0.04, z: 0.38 }, () => {
+      b.lathe([[0.2, 0], [0.15, 0.1], [0.14, 0.22], [0, 0.225]], 6, [C.woodDark, C.wood, C.straw]);
+      b.tube([[0.03, 0.24, 0], [-0.24, 0.6, 0.02]], 0.026, 3, C.woodDark);
+      b.plate([[-0.03, -0.08], [0.2, -0.09], [0.22, 0.13], [-0.03, 0.07]], 0.05, C.steel, { x: 0.0, y: 0.27, rz: 0.5 });
     });
-    for (const [x, z, s] of [[0.42, -0.55, 1.15], [-0.62, -0.48, 1.3], [0.02, -0.66, 1.4]] as const) b.at({ x, z, s }, () => bamboo(b, 3));
+    for (const [x, z, s] of [[0.5, -0.4, 1.25], [-0.5, -0.46, 1.4]] as const) b.at({ x, y: 0.04, z, s }, () => bamboo(b, 3));
   } else if (kind === "iron") {
-    // Khối đá than mọc tinh thể ánh thép, xe quặng đầy.
-    b.rock(0.72, 0.85, C.ironDark, { x: -0.18, z: -0.25 }, { sides: 7, top: C.iron });
-    b.rock(0.42, 0.5, C.iron, { x: 0.5, z: -0.35 }, { sides: 6, top: C.ironDark });
-    const crystal = (x: number, y: number, z: number, h: number, rz: number, rx: number) =>
-      b.lathe([[h * 0.18, 0], [h * 0.22, h * 0.66], [0, h]], 5, [C.ironLight, "#b9d0dd"], { x, y, z, rz, rx });
-    crystal(-0.2, 0.6, -0.1, 0.6, 0.15, 0.1);
-    crystal(-0.46, 0.45, 0, 0.45, 0.6, 0.2);
-    crystal(0.1, 0.42, 0.05, 0.46, -0.5, 0.45);
-    crystal(0.55, 0.32, -0.26, 0.42, -0.35, 0.2);
-    crystal(-0.66, 0.06, 0.18, 0.38, 0.5, 0.5);
-    oreCart(b, { x: 0.34, z: 0.5, ry: 0.5, s: 0.9 }, C.ironLight);
+    // Chùm trụ huyền thiết đâm lên từ nền than, đầu trụ ánh thép, xe quặng bên cạnh.
+    ground(b, 1.8, 1.6, C.ironDark);
+    const shard = (x: number, z: number, h: number, r: number, rz: number, rx: number) =>
+      b.lathe([[r * 0.8, 0], [r, h * 0.7], [0, h]], 5, [C.iron, "#a9bfcd"], { x, y: 0.06, z, rz, rx, ry: b.range(0, 1) });
+    b.rock(0.62, 0.42, C.ironDark, { x: -0.1, z: -0.2 }, { sides: 7, top: "#465564" });
+    shard(-0.12, -0.3, 1.5, 0.25, 0.04, -0.06);
+    shard(-0.42, -0.14, 1.06, 0.2, 0.34, 0.08);
+    shard(0.2, -0.2, 1.1, 0.2, -0.32, 0.02);
+    shard(0.02, 0.02, 0.8, 0.17, -0.06, 0.34);
+    shard(-0.52, 0.18, 0.6, 0.14, 0.42, 0.38);
+    shard(0.56, -0.42, 0.72, 0.16, -0.38, -0.2);
+    oreCart(b, { x: 0.44, y: 0.04, z: 0.42, ry: 0.5, s: 0.95 }, C.ironLight);
   } else {
-    // Đá trắng vân bạc, thỏi bạc xếp chồng và hòm mở.
-    b.rock(0.66, 0.95, "#a9a08c", { x: -0.25, z: -0.28 }, { sides: 6, top: C.paper });
-    b.rock(0.4, 0.55, "#bcb39d", { x: 0.45, z: -0.42 }, { sides: 5, top: C.paper });
-    for (const [x, y, z, s] of [[-0.35, 0.45, 0.16, 1], [-0.05, 0.62, 0.05, 1.1], [-0.68, 0.3, 0, 0.9], [0.5, 0.3, -0.12, 0.9]] as const) {
-      b.lathe([[0, -0.1], [0.12, 0], [0, 0.14]], 4, "#eef1f2", { x, y, z, s, ry: b.range(0, 2), rx: 0.5 });
+    // Tảng đá trắng lộ vân bạc, ba thỏi bạc lớn và hòm đầy.
+    ground(b, 1.8, 1.5, "#b3a78a");
+    b.rock(0.5, 1.2, "#9a9994", { x: -0.4, y: 0.02, z: -0.26 }, { sides: 6, top: "#e9e8e2" });
+    b.rock(0.34, 0.6, "#a9a8a2", { x: 0.3, y: 0.02, z: -0.4 }, { sides: 5, top: "#e9e8e2" });
+    for (const [x, y, z, s] of [[-0.62, 0.46, 0.08, 1.5], [-0.14, 0.72, -0.02, 1.4], [0.38, 0.36, -0.14, 1.1]] as const) {
+      b.lathe([[0, -0.1], [0.12, 0], [0, 0.14]], 4, "#dfe9f1", { x, y, z, s, ry: b.range(0, 2), rx: 0.5 });
     }
-    for (const [x, y, z, ry] of [[-0.36, 0, 0.55, 0.1], [0, 0, 0.62, -0.15], [0.34, 0, 0.56, 0.2], [-0.18, 0.08, 0.58, 0], [0.16, 0.08, 0.59, 0.1], [0, 0.16, 0.58, -0.1]] as const) {
-      b.plate([[-0.1, 0], [0.1, 0], [0.17, 0.12], [0.08, 0.08], [-0.08, 0.08], [-0.17, 0.12]], 0.13, "#dfe4e8", { x, y, z, ry }, C.silver);
+    for (const [x, y, z, ry] of [[-0.44, 0.045, 0.46, 0.25], [0.02, 0.045, 0.5, -0.12], [-0.2, 0.2, 0.47, 0.05]] as const) {
+      b.plate([[-0.14, 0], [0.14, 0], [0.24, 0.2], [0.11, 0.13], [-0.11, 0.13], [-0.24, 0.2]], 0.22, "#d3dde6", { x, y, z, ry }, "#eef3f6");
+      b.lathe([[0.1, 0.12], [0.07, 0.19], [0, 0.21]], 5, "#eef3f6", { x, y, z });
     }
-    b.at({ x: 0.66, z: 0.12, ry: -0.5 }, () => {
-      b.box(0.36, 0.2, 0.26, C.son, {}, { topPaint: C.hoe });
-      b.box(0.38, 0.05, 0.28, C.hoeDark, { y: 0.16 }, { topPaint: C.hoe });
-      b.box(0.36, 0.06, 0.26, C.sonDark, { y: 0.2, z: -0.13, rx: -1.1 }, { under: true });
+    b.at({ x: 0.58, y: 0.04, z: 0.26, ry: -0.5 }, () => {
+      b.box(0.4, 0.22, 0.28, C.son, {}, { topPaint: C.silver });
+      b.box(0.42, 0.05, 0.3, C.hoeDark, { y: 0.17 }, { topPaint: "#e6ecf0" });
+      b.box(0.4, 0.06, 0.28, C.sonDark, { y: 0.21, z: -0.14, rx: -1.1 }, { under: true });
     });
   }
 }
@@ -139,8 +148,8 @@ function tent(b: Sculpt, w: number, h: number, paint: Paint, at: { x: number; z:
 
 function campfire(b: Sculpt, at: { x: number; z: number }): void {
   b.at(at, () => {
-    for (let i = 0; i < 3; i++) b.at({ ry: i * 2.1 }, () => b.tube([[0, 0.02, 0.02], [0, 0.07, 0.17]], 0.03, 4, C.woodDark));
-    flame(b, 0.1, 0.32, { y: 0.03 }, 2);
+    for (const ry of [0.5, 2.1]) b.at({ ry }, () => b.tube([[0, 0.05, -0.18], [0, 0.05, 0.18]], 0.035, 3, C.woodDark));
+    flame(b, 0.12, 0.38, { y: 0.03 }, 2);
   });
 }
 
@@ -149,7 +158,7 @@ function palisade(b: Sculpt, r: number, from: number, to: number, count: number,
   for (let i = 0; i < count; i++) {
     const a = from + ((to - from) * i) / (count - 1);
     const t = h * b.range(0.88, 1.1);
-    b.lathe([[0.065, 0], [0.055, t * 0.8], [0, t]], 4, [i % 2 ? C.wood : C.woodDark, C.straw], { x: Math.sin(a) * r, z: Math.cos(a) * r, ry: a, rz: b.range(-0.06, 0.06) });
+    b.lathe([[0.075, 0], [0.06, t * 0.8], [0, t]], 3, [i % 2 ? C.wood : C.woodDark, C.straw], { x: Math.sin(a) * r, z: Math.cos(a) * r, ry: a, rz: b.range(-0.06, 0.06) });
   }
 }
 
@@ -163,35 +172,34 @@ function rag(b: Sculpt, h: number, at: At): void {
 
 /** Trại sơn tặc, rộng khoảng 1,2 / 1,7 / 2,3 ô. */
 export function camp(b: Sculpt, size: 1 | 2 | 3): void {
+  const dirt = "#8f7650";
   if (size === 1) {
-    tent(b, 0.74, 0.66, C.woodLight, { x: -0.12, z: -0.16, ry: 0.35 });
+    ground(b, 1.25, 1.2, dirt);
+    tent(b, 0.74, 0.66, C.woodLight, { x: -0.1, z: -0.14, ry: 0.35 });
     campfire(b, { x: 0.3, z: 0.34 });
-    crate(b, 0.17, 0.46, 0, -0.1, 0.4);
-    rag(b, 0.95, { x: -0.5, z: 0.06 });
+    crate(b, 0.17, 0.42, 0.04, -0.12, 0.4);
+    rag(b, 0.95, { x: -0.48, z: 0.08 });
   } else if (size === 2) {
-    tent(b, 0.95, 0.9, C.woodLight, { x: -0.3, z: -0.26, ry: 0.4 });
-    tent(b, 0.72, 0.64, C.earth, { x: 0.5, z: -0.22, ry: -0.45 });
-    campfire(b, { x: 0.12, z: 0.5 });
-    palisade(b, 0.86, 1.9, 4.5, 8, 0.5);
-    crate(b, 0.2, -0.62, 0, 0.42, 0.3);
+    ground(b, 1.85, 1.6, dirt);
+    tent(b, 0.95, 0.9, C.woodLight, { x: -0.3, z: -0.2, ry: 0.4 });
+    tent(b, 0.72, 0.64, C.earth, { x: 0.48, z: -0.16, ry: -0.45 });
+    campfire(b, { x: 0.12, z: 0.52 });
+    palisade(b, 0.8, 1.9, 4.5, 8, 0.56);
+    crate(b, 0.2, -0.58, 0.04, 0.44, 0.3);
     rag(b, 1.5, { x: 0.1, z: -0.5 });
   } else {
-    palisade(b, 1.16, 0.75, 5.5, 15, 0.66);
+    ground(b, 2.4, 2.2, dirt);
+    palisade(b, 1.06, 0.95, 5.4, 10, 0.72);
     // Chòi canh.
-    b.at({ x: 0.68, z: -0.42 }, () => {
-      for (const [x, z] of [[-0.2, 0.2], [0.2, 0.2], [0.2, -0.2], [-0.2, -0.2]] as const) {
-        b.tube([[x * 1.25, 0, z * 1.25], [x, 1.2, z]], 0.035, 3, C.woodDark, false);
-        b.box(0.04, 0.36, 0.04, C.woodDark, { x: x * 1.1, z: z * 1.1, y: 1.38 });
-      }
-      b.box(0.56, 0.06, 0.56, C.wood, { y: 1.18 }, { under: true });
-      b.box(0.56, 0.16, 0.56, C.woodLight, { y: 1.24 }, { topPaint: C.woodDark });
-      b.lathe([[0, 1.72], [0.5, 1.68], [0, 2.08]], 4, C.straw, { ry: Math.PI / 4 });
+    b.at({ x: 0.64, z: -0.4 }, () => {
+      for (const [x, z] of [[-0.2, 0.2], [0.2, 0.2], [0.2, -0.2], [-0.2, -0.2]] as const) b.tube([[x * 1.3, 0, z * 1.3], [x, 1.2, z], [x, 1.75, z]], 0.035, 3, C.woodDark, false);
+      b.box(0.56, 0.2, 0.56, C.woodLight, { y: 1.18 }, { under: true, topPaint: C.woodDark });
+      b.lathe([[0, 1.72], [0.52, 1.66], [0, 2.1]], 4, [C.woodDark, C.straw]);
     });
-    tent(b, 1.2, 1.15, C.sonDark, { x: -0.3, z: -0.22, ry: 0.25 });
-    campfire(b, { x: 0.28, z: 0.62 });
-    crate(b, 0.22, -0.72, 0, 0.62, 0.3);
-    crate(b, 0.17, -0.5, 0, 0.72, 0.9, C.wood);
-    rag(b, 2, { x: -0.92, z: -0.42 });
+    tent(b, 1.2, 1.15, C.sonDark, { x: -0.28, z: -0.18, ry: 0.25 });
+    campfire(b, { x: 0.3, z: 0.62 });
+    b.box(0.24, 0.22, 0.24, C.woodLight, { x: -0.66, y: 0.04, z: 0.6, ry: 0.3 });
+    rag(b, 2.05, { x: -0.84, z: -0.4 });
   }
 }
 
@@ -278,9 +286,11 @@ export function bridge(b: Sculpt): void {
     const [t0, t1] = [i / n, (i + 1) / n];
     b.face([q(t1, -0.46, 0), q(t1, 0.46, 0), q(t0, 0.46, 0), q(t0, -0.46, 0)], i % 2 ? C.woodLight : C.wood);
     b.face([q(t0, -0.46, 0.08), q(t0, 0.46, 0.08), q(t1, 0.46, 0.08), q(t1, -0.46, 0.08)], C.woodDark);
-    b.face([q(t1, 0.46, 0.08), q(t1, 0.46, 0), q(t0, 0.46, 0), q(t0, 0.46, 0.08)], C.woodDark);
-    b.face([q(t0, -0.46, 0.08), q(t0, -0.46, 0), q(t1, -0.46, 0), q(t1, -0.46, 0.08)], C.woodDark);
+    b.face([q(t0, 0.46, 0.08), q(t0, 0.46, 0), q(t1, 0.46, 0), q(t1, 0.46, 0.08)], C.woodDark);
+    b.face([q(t1, -0.46, 0.08), q(t1, -0.46, 0), q(t0, -0.46, 0), q(t0, -0.46, 0.08)], C.woodDark);
   }
+  b.face([q(1, 0.46, 0.08), q(1, 0.46, 0), q(1, -0.46, 0), q(1, -0.46, 0.08)], C.woodDark);
+  b.face([q(0, -0.46, 0.08), q(0, -0.46, 0), q(0, 0.46, 0), q(0, 0.46, 0.08)], C.woodDark);
   for (const k of [-1, 1]) {
     const rail: P[] = [];
     for (const t of [0.03, 0.27, 0.5, 0.73, 0.97]) {
@@ -323,11 +333,17 @@ export function passGate(b: Sculpt): void {
   roof(b, 2.05, 0.98, style, { y: 1.6 }, { gable: true, detail: "high" });
 }
 
-/** Đèn đá, cao 0,73. */
+/** Đèn lồng giấy đỏ treo trên cột gỗ, cao 0,95. */
 export function lantern(b: Sculpt): void {
-  b.lathe([[0.15, 0], [0.13, 0.07], [0.06, 0.1], [0.05, 0.3], [0.13, 0.36], [0.14, 0.4]], 6, [C.stoneDark, C.stone, C.stone, C.stone, C.stoneLight]);
-  b.lathe([[0.085, 0.39], [0.085, 0.53]], 6, (_, side) => (side % 2 ? C.stoneDark : C.glow), {}, "none");
-  b.lathe([[0.08, 0.52], [0.21, 0.5], [0.1, 0.61], [0.035, 0.64], [0.04, 0.68], [0, 0.73]], 6, [C.stoneDark, C.stoneLight, C.stone, C.stone]);
+  b.lathe([[0.12, 0], [0.1, 0.07], [0, 0.08]], 6, [C.stoneDark, C.stone], { x: -0.1 });
+  b.tube([[-0.1, 0.05, 0], [-0.1, 0.94, 0]], [0.036, 0.028], 5, C.woodDark);
+  b.tube([[-0.17, 0.84, 0], [0.14, 0.88, 0]], 0.022, 4, C.woodDark);
+  b.tube([[-0.1, 0.66, 0], [0.02, 0.86, 0]], 0.016, 3, C.woodDark);
+  b.at({ x: 0.1, y: 0.4 }, () => {
+    b.tube([[0, 0.36, 0], [0, 0.48, 0]], 0.01, 3, C.straw);
+    b.lathe([[0, 0.02], [0.06, 0.02], [0.06, 0.05], [0.135, 0.12], [0.145, 0.22], [0.06, 0.33], [0.06, 0.37], [0, 0.38]], 7, [C.hoeDark, C.hoe, "!#d8452a", "!#f0743a", "!#d8452a", C.hoe, C.hoeDark]);
+    b.tube([[0, 0.04, 0], [0, -0.1, 0]], [0.016, 0.03], 4, C.hoe);
+  });
 }
 
 /** Trạm tiêu cục: nhà hai tầng mái lục, hòm hàng, cờ tiêu lớn. Rộng khoảng 2,2. */

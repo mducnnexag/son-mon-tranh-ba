@@ -1,23 +1,8 @@
 /** Trang xem model khi phát triển: mở `/gallery.html`. Tham số trên URL: filter, yaw, pitch, size, ground. */
 import { Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, OrthographicCamera, Scene, Sphere, Vector3, WebGLRenderer } from "three";
 import { HEROES } from "@smtb/config";
+import { budget } from "./budget.ts";
 import { getModel, MODEL_IDS, portrait, type ModelId } from "./index.ts";
-
-/** Số tam giác tối đa của từng nhóm, cũng là thứ bài kiểm thử canh giữ. */
-export function budget(id: ModelId): number {
-  const size = Number(id.at(-1));
-  if (id.startsWith("troop")) return 200;
-  if (id.startsWith("hero")) return 700;
-  if (id.startsWith("stronghold")) return [900, 1600, 2400][size - 1]!;
-  if (id.startsWith("building")) return [500, 900, 1400][size - 1]!;
-  if (id.startsWith("tree")) return 60;
-  if (id.startsWith("rock")) return 40;
-  if (id.startsWith("peak")) return 150;
-  if (id.startsWith("mountain")) return 6000;
-  if (id === "boss") return 1500;
-  if (id === "post" || id === "cart" || id === "bridge" || id === "gate") return 500;
-  return 300;
-}
 
 const params = new URLSearchParams(location.search);
 const form = document.querySelector("form")!;

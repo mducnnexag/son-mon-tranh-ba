@@ -8,6 +8,7 @@ import {
   healCost,
   healSeconds,
   hero as heroConfig,
+  type ItemId,
   items,
   MAX_BUILDING_LEVEL,
   raid,
@@ -118,10 +119,8 @@ export const economyCommands: Commands = {
     // Quân còn ở ngoài thì không biết về đâu, nên phải về hết đã.
     if (game.armiesOf(player.id).length > 0) fail("busy");
     if (!game.land.canPlaceStronghold(game, x, y, player.id)) fail("bad_place");
-    if (useToken) {
-      player.items.relocate = player.items.relocate! - 1;
-      game.touch(player.id, "items");
-    } else player.relocations--;
+    if (useToken) takeItem(game, player, "relocate", 1);
+    else player.relocations--;
     // Ai đang đi tới, hoặc đang đồn trú ở đây, thì quay về.
     for (const army of [...game.state.armies.values()]) {
       if (army.target?.kind === "stronghold" && army.target.id === player.id) abandonTarget(game, army);
@@ -136,11 +135,7 @@ export const economyCommands: Commands = {
 
   "item.use"(game, player, { item, count, on }) {
     if ((player.items[item] ?? 0) < count) fail("not_enough_items");
-    const take = (used: number) => {
-      player.items[item] = player.items[item]! - used;
-      if (player.items[item] === 0) delete player.items[item];
-      game.touch(player.id, "items");
-    };
+    const take = (used: number) => takeItem(game, player, item, used);
     switch (item) {
       case "speed_5m":
       case "speed_1h": {
@@ -189,6 +184,12 @@ export const economyCommands: Commands = {
     }
   },
 };
+
+function takeItem(game: Game, player: Player, item: ItemId, count: number): void {
+  player.items[item] = player.items[item]! - count;
+  if (player.items[item] === 0) delete player.items[item];
+  game.touch(player.id, "items");
+}
 
 function attacksPeople(game: Game, player: Player): boolean {
   return game.armiesOf(player.id).some((army) => isHostile(game, army) && !game.player(targetPlayer(game, army.target)!).npc);

@@ -38,7 +38,9 @@ export function fightSlots(count: number): readonly Slot[] {
     return Array.from({ length: count }, (_, i) => {
       const row = Math.floor(i / files);
       const inRow = Math.min(files, count - row * files);
-      const side = ((i % files) - (inRow - 1) / 2) * 0.32 + (row % 2) * 0.1;
+      let side = ((i % files) - (inRow - 1) / 2) * 0.32 + (row % 2) * 0.1;
+      // Hàng đầu tách ra hai bên, chừa chỗ giữa cho chủ tướng.
+      if (row === 0) side += side < 0 ? -0.22 : 0.22;
       return { ahead: side * side * 0.12 - row * 0.36 - hash2(i, 3) * 0.1, side: side + (hash2(i, 4) - 0.5) * 0.08 };
     });
   });

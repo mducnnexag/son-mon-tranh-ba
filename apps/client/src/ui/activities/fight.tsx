@@ -5,9 +5,9 @@ import { BRANCHES, type BranchId, type Resources, type Reward, type SectId, type
 import type { BattleLog, SideReport } from "@smtb/protocol";
 import { branchShares } from "@smtb/sim/shared";
 import { heroes as heroText, techniques } from "@smtb/text";
-import { Button, Crest, duration, full, HeroPortrait } from "../kit/index.tsx";
+import { Button, Crest, duration, full, HeroPortrait, useLayer } from "../kit/index.tsx";
 import { fight, reportText } from "../text-b.ts";
-import { Rays, Scenery, Stamp, Stars, type SceneryKind } from "./art.tsx";
+import { Battlefield, Rays, Stamp, Stars, type SceneryKind } from "./art.tsx";
 import { celebrate, lootOf, LootGrid, type Loot } from "./celebrate.tsx";
 import { play } from "./sound.ts";
 
@@ -119,6 +119,8 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
   const [t, setT] = useState(end ? 0 : end);
   const [over, setOver] = useState(!end);
   const speed = useRef(1);
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, over ? onDone : () => setOver(true), true);
 
   useEffect(() => {
     if (over) {
@@ -155,14 +157,14 @@ export function BattleStage({ show, onDone, children }: { show: BattleShow; onDo
   const won = show.outcome === "win";
 
   return (
-    <div class="b-battle" role="dialog" aria-modal="true" aria-label={show.title ?? fight.replay} data-testid="battle" data-over={over || undefined}>
+    <div ref={root} tabIndex={-1} class="b-battle" role="dialog" aria-modal="true" aria-label={show.title ?? fight.replay} data-testid="battle" data-over={over || undefined}>
       <div class="b-battle-sky">
-        <Scenery kind={show.scene ?? "campaign"} />
+        <Battlefield kind={show.scene ?? "campaign"} />
       </div>
       {show.title && <h2 class="b-battle-title">{show.title}</h2>}
       <div class="b-battle-heads">
         <SideHead side={show.me} share={mine} mine />
-        <span class="b-battle-time num">{duration(Math.min(end, t))}</span>
+        <span class="b-battle-time num">{duration(over ? end : t)}</span>
         <SideHead side={show.foe} share={foe} mine={false} />
       </div>
       <div class="b-battle-field">

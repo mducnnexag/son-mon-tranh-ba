@@ -2,15 +2,15 @@
  * Tra nội dung (nhiệm vụ, kỳ ngộ, ải, phúc duyên) theo mã. Mã lạ thì trả về chữ thay thế chứ không làm vỡ giao diện,
  * vì máy chủ có thể mới hơn trang đang mở.
  */
-import * as config from "@smtb/config";
-import * as words from "@smtb/text";
 import {
+  BOONS,
   BOUNTIES,
-  campaign,
   CHAPTERS,
   DAILIES,
   ENCOUNTERS,
+  FLOORS,
   scaledReward,
+  STAGES,
   type BoonDef,
   type BountyDef,
   type DailyDef,
@@ -19,77 +19,62 @@ import {
   type QuestDef,
   type Reward,
   type SectId,
-  type StageDef,
 } from "@smtb/config";
+import { boons, bounties, campaignChapters, chapters, dailies, encounters, floors, quests, stages } from "@smtb/text";
 
-const c = config as unknown as Record<string, unknown>;
-const w = words as unknown as Record<string, Record<string, unknown> | undefined>;
-const list = <T>(name: string): T[] => (Array.isArray(c[name]) ? (c[name] as T[]) : []);
 const byId = <T extends { id: string }>(items: readonly T[]): ReadonlyMap<string, T> => new Map(items.map((item) => [item.id, item]));
+/** Tra bảng chữ bằng mã nhận từ máy chủ, có thể không có. */
+const look = <T>(table: Record<string, T>, id: string | undefined): T | undefined => (id !== undefined && Object.hasOwn(table, id) ? table[id] : undefined);
 
 const mainQuests = byId<QuestDef>(CHAPTERS.flatMap((ch) => ch.quests));
-const dailies = byId<DailyDef>(DAILIES);
-const bounties = byId<BountyDef>(BOUNTIES);
-const encounters = byId<EncounterDef>(ENCOUNTERS);
-export const stages = list<StageDef>("STAGES");
-const boons = byId(list<BoonDef>("BOONS"));
+const dailyDefs = byId<DailyDef>(DAILIES);
+const bountyDefs = byId<BountyDef>(BOUNTIES);
+const encounterDefs = byId<EncounterDef>(ENCOUNTERS);
+const boonDefs = byId<BoonDef>(BOONS);
 
-const word = <T>(group: string, id: string): T | undefined => w[group]?.[id] as T | undefined;
-type Titled = { title?: string; name?: string; about?: string };
-const titled = (id: string, ...groups: string[]): { name?: string; about: string } => {
-  for (const group of groups) {
-    const text = word<Titled>(group, id);
-    const name = text?.title ?? text?.name;
-    if (name) return { name, about: text?.about ?? "" };
-  }
-  return { about: "" };
-};
-
-export type QuestInfo = { name: string; about: string; objective: Objective | null; reward: Reward };
+export type QuestInfo = { name: string; about: string; /** Người nhờ, chỉ có ở việc giang hồ. */ from?: string; objective: Objective | null; reward: Reward };
 
 /** Thưởng của nhiệm vụ ngày và giang hồ tăng theo cấp Chính Điện, chính tuyến thì không. */
 export function questInfo(id: string, mainHall = 1): QuestInfo {
   const main = mainQuests.get(id);
-  const def = main ?? dailies.get(id) ?? bounties.get(id);
-  const text = titled(id, "quests", "dailies", "bounties");
+  const def = main ?? dailyDefs.get(id) ?? bountyDefs.get(id);
+  const text: { title: string; about: string; from?: string } | undefined = look(quests, id) ?? look(dailies, id) ?? look(bounties, id);
   return {
-    name: text.name ?? "Việc trong sơn môn",
-    about: text.about,
+    name: text?.title ?? "Việc trong sơn môn",
+    about: text?.about ?? "",
+    ...(text?.from && { from: text.from }),
     objective: def?.objective ?? null,
     reward: !def ? {} : main ? def.reward : scaledReward(def.reward, mainHall),
   };
 }
-export const bountyDef = (id: string): BountyDef | undefined => bounties.get(id);
-export const encounterDef = (id: string): EncounterDef | undefined => encounters.get(id);
-export const boonDef = (id: string): BoonDef | undefined => boons.get(id);
+export const bountyDef = (id: string): BountyDef | undefined => bountyDefs.get(id);
+export const encounterDef = (id: string): EncounterDef | undefined => encounterDefs.get(id);
+export const boonDef = (id: string): BoonDef | undefined => boonDefs.get(id);
 export const chapterDef = (index: number) => CHAPTERS[index];
 
 /** Lời dẫn mỗi chương có thêm một câu riêng cho từng môn phái. */
 export function chapterText(index: number, sect: SectId): { name: string; intro: string; outro: string } {
-  const text = word<{ title?: string; intro?: string; bySect?: Partial<Record<SectId, string>>; outro?: string }>("chapters", CHAPTERS[index]?.id ?? "");
-  return { name: text?.title ?? "Chuyện sơn môn", intro: [text?.intro, text?.bySect?.[sect]].filter(Boolean).join("\n"), outro: text?.outro ?? "" };
+  const text = look(chapters, CHAPTERS[index]?.id);
+  return { name: text?.title ?? "Chuyện sơn môn", intro: text ? `${text.intro}\n${text.bySect[sect]}` : "", outro: text?.outro ?? "" };
 }
 
-export type EncounterText = { title: string; story: string; choices: Record<string, string>; outcomes: Record<string, string> };
-export function encounterText(id: string): EncounterText {
-  const text = word<Partial<EncounterText>>("encounters", id);
-  return { title: text?.title ?? "Chuyện lạ dọc đường", story: text?.story ?? "", choices: text?.choices ?? {}, outcomes: text?.outcomes ?? {} };
+export function encounterText(id: string): { title: string; story: string } {
+  return look<{ title: string; story: string }>(encounters, id) ?? { title: "Chuyện lạ dọc đường", story: "" };
 }
+type Choices = Record<string, { label: string; outcomes: Record<string, string> }>;
+const choiceText = (id: string, choice: string) => look((look(encounters, id)?.choices ?? {}) as Choices, choice);
+export const choiceLabel = (id: string, choice: string): string => choiceText(id, choice)?.label ?? "Làm theo lòng mình";
+export const outcomeText = (id: string, choice: string, outcome: string): string => look(choiceText(id, choice)?.outcomes ?? {}, outcome) ?? "";
 
-export function stageText(index: number): { name: string; about: string } {
-  const text = titled(stages[index]?.id ?? "", "stages");
-  return { name: text.name ?? `Ải ${index + 1}`, about: text.about };
+export function stageText(index: number): { name: string; foe: string; line: string } {
+  return look<{ name: string; foe: string; line: string }>(stages, STAGES[index]?.id) ?? { name: `Ải ${index + 1}`, foe: "Kẻ chặn đường", line: "" };
 }
-export const campaignChapterName = (chapter: number): string => word<{ name: string }>("campaignChapters", String(chapter))?.name ?? `Chặng ${chapter + 1}`;
-export const stageCount = (): number => stages.length || campaign.chapters * campaign.stagesPerChapter;
-
+export function campaignChapter(chapter: number): { title: string; intro: string } {
+  return campaignChapters[chapter] ?? { title: `Chặng ${chapter + 1}`, intro: "" };
+}
+export function floorText(floor: number): { name: string; foe: string } {
+  return look<{ name: string; foe: string }>(floors, FLOORS[floor - 1]) ?? { name: `Tầng ${floor}`, foe: "Bóng lạ" };
+}
 export function boonText(id: string): { name: string; about: string } {
-  const text = titled(id, "boons");
-  return { name: text.name ?? "Phúc duyên lạ", about: text.about };
-}
-
-/** Lời kết của một kỳ ngộ. Cùng một mã kết cục có thể xuất hiện ở nhiều lựa chọn nên tra theo cả hai. */
-export function outcomeText(id: string, choice: string, outcome: string): string {
-  const { outcomes } = encounterText(id);
-  return outcomes[`${choice}.${outcome}`] ?? outcomes[outcome] ?? "";
+  return look<{ name: string; about: string }>(boons, id) ?? { name: "Phúc duyên lạ", about: "" };
 }

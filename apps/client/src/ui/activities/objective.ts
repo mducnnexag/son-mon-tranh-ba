@@ -1,9 +1,9 @@
 /** Từ điều kiện của nhiệm vụ suy ra câu việc cần làm và nơi cần tới. Thuần tính toán để kiểm thử được. */
 import {
   army as armyRules,
+  bandit,
   daily as dailyRules,
   MAX_BUILDING_LEVEL,
-  SECT_HEROES,
   techniques,
   troops as troopSpecs,
   unlocks,
@@ -14,71 +14,7 @@ import {
 } from "@smtb/config";
 import { countTroops, positionAt, type Moving } from "@smtb/sim/shared";
 import type { MapObject, PlayerView, QuestView, StrongholdView, Target } from "@smtb/protocol";
-import { branches, buildings, resourceNames } from "@smtb/text";
-import { full } from "../kit/format.ts";
 import type { Panel } from "../../state/ui.ts";
-
-export function objectiveText(o: Objective, goal = "count" in o ? o.count : 0): string {
-  const n = full(goal);
-  if (o.kind === "reach") {
-    switch (o.what) {
-      case "building":
-        return `Nâng ${buildings[o.building].name} lên cấp ${o.level}`;
-      case "troops":
-        return `Có đủ ${n} đệ tử`;
-      case "power":
-        return `Đạt ${n} lực chiến`;
-      case "techniques":
-        return `Tham ngộ ${n} võ công`;
-      case "foreign_techniques":
-        return `Tham ngộ ${n} võ công của phái khác`;
-      case "hero_level":
-        return `Có một hiệp khách đạt cấp ${o.level}`;
-      case "guild":
-        return "Vào một bang hội";
-      case "campaign":
-        return `Vượt ải ${o.stage} ở Hành Tẩu`;
-      case "tracking":
-        return "Chọn một võ công để truy tầm";
-    }
-  }
-  switch (o.what) {
-    case "build":
-      return `Nâng cấp công trình ${n} lần`;
-    case "train":
-      return `Luyện ${n} đệ tử${o.branch ? ` ${branches[o.branch].name}` : ""}`;
-    case "heal":
-      return `Chữa lành ${n} đệ tử`;
-    case "gather":
-      return `Mang về ${n} ${o.resource ? resourceNames[o.resource].toLowerCase() : "tài nguyên"} từ mỏ`;
-    case "bandit":
-      return `Diệt ${n} toán sơn tặc${o.minLevel && o.minLevel > 1 ? ` từ cấp ${o.minLevel}` : ""}`;
-    case "raid":
-      return `Cướp thành công ${n} sơn môn`;
-    case "field_win":
-      return `Thắng ${n} đạo quân ngoài bản đồ`;
-    case "fragment":
-      return `Thu được ${n} tàn quyển`;
-    case "scout":
-      return `Do thám ${n} lần`;
-    case "help":
-      return `Giúp đồng môn ${n} lần`;
-    case "rally":
-      return `Góp quân tập kết ${n} lần`;
-    case "reinforce":
-      return `Viện trợ đồng minh ${n} lần`;
-    case "arena":
-      return `Đấu Lôi Đài ${n} trận`;
-    case "dungeon_floor":
-      return `Vượt ${n} tầng Bí Cảnh`;
-    case "escort":
-      return `Áp tiêu tới nơi ${n} chuyến`;
-    case "encounter":
-      return `Giải quyết ${n} kỳ ngộ`;
-    case "boss":
-      return `Góp sức đánh Ma Đầu ${n} lần`;
-  }
-}
 
 /** Cần đi tìm gì trên bản đồ. */
 export type Search =
@@ -169,8 +105,8 @@ export function destination(o: Objective, me: Me): Destination {
 export type Found = { target: Target; x: number; y: number };
 type Seeker = Pick<PlayerView, "id" | "x" | "y" | "power" | "troops" | "armySize">;
 
-/** Sơn tặc cấp này cần khoảng chừng này quân mới thắng thoải mái. Cùng công thức với `bandit()` trong cấu hình. */
-const comfortable = (level: number) => 70 * 1.42 ** (level - 1) * 1.3;
+/** Đông gấp đôi toán cướp thì thắng mà không hao bao nhiêu. */
+const comfortable = (level: number) => bandit(level).troops * 2;
 
 /** Mục tiêu hợp nhất cho nhiệm vụ: gần, và vừa sức. */
 export function findTarget(
@@ -270,7 +206,5 @@ export function dailyChests(d: PlayerView["daily"]): { index: number; at: number
   return dailyRules.chests.map((at, index) => ({ index, at, state: d.chests[index] ? "opened" : d.points >= at ? "ready" : "locked" }));
 }
 
-/** Hiệp khách đầu tiên của phái, dùng làm người dẫn chuyện. */
-export const narrator = (sect: SectId) => SECT_HEROES[sect][0];
 /** Ước lượng phút đi từ nhà tới một ô. Đường thật vòng hơn đường chim bay một chút. */
 export const travelMinutes = (cells: number, speedShare = 1): number => Math.max(1, Math.round((cells * 1.15) / (armyRules.baseSpeed * speedShare) / 60));

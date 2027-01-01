@@ -79,7 +79,7 @@ export function exactInfamy(player: Player, now: number): number {
 
 /** Ác danh tại `now`, làm tròn lên. */
 export function infamyAt(player: Player, now: number): number {
-  return Math.ceil(exactInfamy(player, now) - 1e-6);
+  return Math.max(0, Math.ceil(exactInfamy(player, now) - 1e-6)) + 0;
 }
 
 export function isWanted(player: Player, now: number): boolean {

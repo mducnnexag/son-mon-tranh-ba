@@ -221,7 +221,7 @@ export class ArmyLayer {
       slots = fightSlots(count);
       if (foe) {
         const gap = Math.hypot(foe.x + 0.5 - actor.x, foe.y + 0.5 - actor.z);
-        front = foe.kind === "army" ? Math.min(gap / 2 - 0.16, 0.9) : gap - FRONT[foe.kind];
+        front = foe.kind === "army" ? Math.min(gap / 2 - 0.46, 0.75) : gap - FRONT[foe.kind];
       } else if (army.state !== "fight") {
         front = -0.35;
       }
@@ -271,14 +271,14 @@ export class ArmyLayer {
     let lead = marching ? 0 : army.state === "gather" ? 0.1 : 0.42;
     if (fighting && foe) {
       const gap = Math.hypot(foe.x + 0.5 - actor.x, foe.y + 0.5 - actor.z);
-      lead = foe.kind === "army" ? Math.min(gap / 2 - 0.02, 1.05) : gap - FRONT[foe.kind] + 0.15;
+      lead = foe.kind === "army" ? Math.min(gap / 2 - 0.26, 1) : gap - FRONT[foe.kind] + 0.15;
     }
     const hx = actor.x + Math.sin(actor.yaw) * lead;
     const hz = actor.z + Math.cos(actor.yaw) * lead;
     const hy = this.#surface.at(hx, hz);
     const hero = army.hero ? `hero:${army.hero}` : "hero:bandit";
     const walk = marching ? 1 : 0;
-    if (out > 0.05) this.#people.add(hero, hx, hy, hz, actor.yaw, grow * out * 1.12, actor.seed, walk, strike);
+    if (out > 0.05) this.#people.add(hero, hx, hy, hz, actor.yaw, grow * out * (fighting ? 1.3 : 1.15), actor.seed, walk, strike);
 
     const ring = (marching ? 0.56 : 0.66) * grow;
     decals.add(RELATION_DECAL[relation], hx, hy + 0.03, hz, ring * Math.max(0.4, out), tint, 0.95);
@@ -329,7 +329,12 @@ export class ArmyLayer {
       actor.left = lerp(actor.left, (unit?.left ?? 1000) / 1000, ease);
       actor.rage = lerp(actor.rage, (unit?.rage ?? 0) / 100, actor.rage > (unit?.rage ?? 0) / 100 + 0.3 ? 1 : ease);
     }
-    if (fighting) icons.bar(hx, hy + 0.95 * grow, hz, 46, 12, tint, actor.left, actor.rage);
+    if (fighting) {
+      // Thanh quân lùi về phía sau hàng quân, nếu không thanh của hai bên đè lên nhau.
+      const bx = hx - Math.sin(actor.yaw) * 1.05 * grow;
+      const bz = hz - Math.cos(actor.yaw) * 1.05 * grow;
+      icons.bar(bx, hy + 0.95 * grow, bz, 46, 10, tint, actor.left, actor.rage);
+    }
     if (relation === "mine" && out > 0.5) {
       const total = army.own ? Object.values(army.own.troops).reduce((sum, n) => sum + n, 0) : 0;
       if (total > 0) {

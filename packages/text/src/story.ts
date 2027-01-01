@@ -128,7 +128,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
   },
   c1_7: {
     title: "Vác về cho đầy kho",
-    about: "Mỏ ngoài bản đồ chẳng của riêng ai, tới trước thì xúc trước. Cho quân tới một mỏ gần nhà. Muốn về lúc nào cứ gọi, xúc được bao nhiêu mang về bấy nhiêu.",
+    about: "Mỏ ngoài bản đồ chẳng của riêng ai, tới trước thì xúc trước. Cho chừng bảy chục đệ tử tới một mỏ gần nhà là đủ, đi ít người thì gánh nhanh đầy, về cũng sớm.",
   },
 
   c2_1: {
@@ -162,7 +162,7 @@ export const quests: Record<QuestId, { title: string; about: string }> = {
 
   c3_1: {
     title: "Sang thăm đáp lễ",
-    about: "Chọn một sơn môn ngang sức, do thám trước rồi hãy đánh; bắt nạt kẻ quá yếu thì chỉ được tiếng xấu. Đi đánh người khác là khiên của bạn mất ngay, xong việc bạn sẽ có tấm khác.",
+    about: "Chọn một sơn môn ngang sức, do thám trước rồi hãy đánh; bắt nạt kẻ quá yếu thì chỉ được tiếng xấu. Đánh môn phái ẩn cư thì khiên của bạn vẫn còn, đánh người chơi khác thì mất ngay.",
   },
   c3_2: {
     title: "Ba hiệp trên sàn gỗ",

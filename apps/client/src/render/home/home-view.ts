@@ -1,20 +1,431 @@
 import type { Signal } from "@preact/signals";
-import type { SectId } from "@smtb/config";
-import { PerspectiveCamera, Scene } from "three";
+import { BUILDINGS, type BuildingId, TROOPS, type SectId } from "@smtb/config";
+import { buildings as buildingText } from "@smtb/text";
+import { Color, Mesh, PerspectiveCamera, Scene, Vector3 } from "three";
+import { getModel, strongholdSlots } from "../../models/index.ts";
+import { effects, me, resources, worldNow } from "../../state/game.ts";
+import { panel } from "../../state/ui.ts";
+import { duration } from "../../ui/kit/format.ts";
+import { upgradeBlock } from "../../ui/logic/buildings.ts";
+import { ModelPool } from "../common/batches.ts";
+import { createDaylight, daylightAt, hourOfDay } from "../common/daylight.ts";
+import { Decal, GroundDecals } from "../common/decals.ts";
+import { Billboards } from "../common/icons.ts";
 import type { LabelLayer } from "../common/labels.ts";
+import { LightRig } from "../common/light-rig.ts";
+import { paper, shared } from "../common/materials.ts";
+import { clamp, lerp, smoothstep } from "../common/noise.ts";
+import { PAPER, SHADOW } from "../common/palette.ts";
+import { Particles } from "../common/particles.ts";
 import type { Quality } from "../common/quality.ts";
-import type { Pace, SceneView } from "../view.ts";
+import { forcedHour, type Pace, type SceneView } from "../view.ts";
+import { Backdrop } from "./backdrop.ts";
+import { clampPose, FOV, fitDistance, focusAt, pitchAt, type Pose, type Range } from "./orbit.ts";
+import { HomePeople } from "./people.ts";
+import { pickBuilding } from "./pick-building.ts";
+import { Sites } from "./sites.ts";
 
+const FULL_AFTER_MS = 450;
+/** Không ai chạm vào lâu chừng này thì vẽ thưa lại cho đỡ tốn pin. */
+const DROWSY_AFTER_MS = 60_000;
+const NEAREST = 11;
+const FOCUS_DISTANCE = 16;
+const LANTERN = new Color("#ffc56b");
+const SKY_TINT: Record<SectId, readonly Color[]> = {
+  thieu_lam: [new Color("#d98a35"), new Color("#c9642f"), new Color("#e6b04a")],
+  hoa_son: [new Color("#eef1ea"), new Color("#9fbb8b"), new Color("#d5e0d5")],
+  minh_giao: [new Color("#e9b3a6"), new Color("#f0c6b4"), new Color("#ef7a24")],
+};
+/** Đèn đá hai bên lối đi. */
+const LAMPS: readonly (readonly [number, number, number])[] = [
+  [-0.85, 0.7, 6.3], [0.85, 0.7, 6.3], [-0.95, 0.7, 3.0], [-0.95, 3.1, -0.75], [0.95, 3.1, -0.95], [-0.95, 3.1, -2.7], [0.95, 3.1, -3.3], [-1.1, 5.8, -6.2], [0.95, 5.8, -6.25],
+];
+const TOTAL_LEVELS = Object.fromEntries(BUILDINGS.map((b) => [b, 9])) as Record<BuildingId, number>;
+
+/**
+ * Sơn môn của mình (`play`) và cảnh nền của màn hình chào (`intro`).
+ * Cùng một ngọn núi: `intro` không có nhãn, không nhận chạm, camera tự trôi chậm trong sương.
+ */
 export class HomeView implements SceneView {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(40, 1, 1, 420);
-  readonly pace: Pace = "idle";
-  constructor(_canvas: HTMLCanvasElement, _labels: LabelLayer, _mode: "play" | "intro", _preview?: Signal<SectId | null>) {}
-  enter(): void {}
-  leave(): void {}
-  resize(_w: number, _h: number): void {}
-  setQuality(_q: Quality): void {}
-  update(_now: number, _dt: number): void {}
-  tap(_x: number, _y: number): void {}
-  dispose(): void {}
+  readonly camera = new PerspectiveCamera(FOV, 1, 1, 220);
+  #canvas: HTMLCanvasElement;
+  #labels: LabelLayer;
+  #intro: boolean;
+  #preview: Signal<SectId | null> | undefined;
+  #rig = new LightRig(this.scene);
+  #day = createDaylight();
+  #backdrop = new Backdrop();
+  #mountain = new Mesh(undefined, paper("still"));
+  #sites = new Sites();
+  #people = new HomePeople();
+  #lamps = new ModelPool(paper("still"));
+  #decals = new GroundDecals(this.scene, 80, 40);
+  #icons = new Billboards(this.scene, 24);
+  #particles = new Particles(this.scene, 320);
+  #quality!: Quality;
+  #sect: SectId | null = null;
+  #active = false;
+  #width = 1;
+  #height = 1;
+  #portrait = true;
+  #range: Range = { near: NEAREST, far: 40 };
+  #touchedAt = 0;
+  #pose: Pose = { yaw: 0, climb: 0.5, distance: 40 };
+  /** Camera đang ở đâu. Mỗi khung hình nó trượt dần về chỗ `#pose` hoặc công trình đang mở. */
+  #eye = { x: 0, y: 3, z: 0, yaw: 0.3, pitch: 0.6, distance: 60, shiftX: 0, shiftY: 0 };
+  #settled = false;
+  #pointers = new Map<number, { x: number; y: number }>();
+  #pinch = 0;
+  #spin = 0;
+  #veil = 0;
+  #openable = new Set<BuildingId>();
+  #checkedAt = 0;
+  #leafAt = 0;
+  #smokeAt = 0;
+  #seen: unknown = null;
+  #cleanups: (() => void)[] = [];
+
+  constructor(canvas: HTMLCanvasElement, labels: LabelLayer, mode: "play" | "intro", preview?: Signal<SectId | null>) {
+    this.#canvas = canvas;
+    this.#labels = labels;
+    this.#intro = mode === "intro";
+    this.#preview = preview;
+    canvas.style.touchAction = "none";
+    this.#mountain.castShadow = this.#mountain.receiveShadow = true;
+    // Vẽ núi trước để hình vẽ trên mặt đất đè lên được.
+    this.#mountain.renderOrder = -4;
+    this.scene.add(this.#backdrop.group, this.#mountain, this.#sites.group, this.#people.pool.group, this.#lamps.group);
+    this.#lamps.begin();
+    for (const [x, y, z] of LAMPS) this.#lamps.add("lantern", x, y, z, 0, 0.72);
+    this.#lamps.end();
+    if (this.#intro) return;
+    const listen = <K extends keyof HTMLElementEventMap>(type: K, handler: (event: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
+      canvas.addEventListener(type, handler, options);
+      this.#cleanups.push(() => canvas.removeEventListener(type, handler, options));
+    };
+    listen("pointerdown", (e) => this.#down(e));
+    listen("pointermove", (e) => this.#move(e));
+    for (const type of ["pointerup", "pointercancel"] as const) listen(type, (e) => this.#up(e));
+    listen("wheel", (e) => this.#wheel(e), { passive: false });
+    const key = (event: KeyboardEvent) => this.#key(event);
+    window.addEventListener("keydown", key);
+    this.#cleanups.push(() => window.removeEventListener("keydown", key));
+    this.#cleanups.push(
+      effects.on((effect) => {
+        if (this.#active && effect.kind === "build_done" && effect.stronghold === me.peek()?.id) this.#sites.celebrate(effect.building, performance.now(), this.#particles);
+      }),
+    );
+  }
+
+  get pace(): Pace {
+    const quiet = performance.now() - this.#touchedAt;
+    if (!this.#intro && (quiet < FULL_AFTER_MS || !this.#settled)) return "full";
+    return this.#intro || quiet < DROWSY_AFTER_MS ? "live" : "idle";
+  }
+
+  enter(): void {
+    this.#active = true;
+    this.#touchedAt = performance.now();
+    this.#pointers.clear();
+    this.#pose = { yaw: 0, climb: 0.5, distance: this.#range.far };
+    // Mở cảnh từ xa và hơi lệch rồi lướt vào chỗ.
+    Object.assign(this.#eye, { ...focusAt(0.5), yaw: 0.32, pitch: 0.5, distance: this.#range.far * 1.35, shiftX: 0, shiftY: 0 });
+  }
+
+  leave(): void {
+    this.#active = false;
+    this.#pointers.clear();
+    this.camera.clearViewOffset();
+  }
+
+  resize(width: number, height: number): void {
+    const full = Math.abs(this.#pose.distance - this.#range.far) < 0.5;
+    this.#width = width;
+    this.#height = height;
+    this.#portrait = width / height < 0.85;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.#range = { near: NEAREST, far: fitDistance(width / height, this.#portrait, this.#portrait ? 0.13 : 0.1, this.#portrait ? 0.15 : 0.12) };
+    this.#pose = clampPose(full ? { ...this.#pose, distance: this.#range.far } : this.#pose, this.#range);
+    this.#touchedAt = performance.now();
+  }
+
+  setQuality(quality: Quality): void {
+    this.#quality = quality;
+    this.#rig.shadows = quality.shadows;
+    this.#seen = null;
+  }
+
+  // ───────────── Điều khiển ─────────────
+
+  #down(event: PointerEvent): void {
+    if (!this.#active || event.button !== 0) return;
+    this.#canvas.setPointerCapture(event.pointerId);
+    this.#pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    this.#pinch = this.#gap();
+    this.#spin = 0;
+    this.#touchedAt = performance.now();
+  }
+
+  #gap(): number {
+    const [a, b] = [...this.#pointers.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  #move(event: PointerEvent): void {
+    const last = this.#pointers.get(event.pointerId);
+    if (!this.#active || !last) return;
+    const dx = (event.clientX - last.x) / this.#pointers.size;
+    const dy = (event.clientY - last.y) / this.#pointers.size;
+    last.x = event.clientX;
+    last.y = event.clientY;
+    const reach = this.#pose.distance / this.#range.far;
+    const turned = -dx * (1.9 / Math.min(this.#width, 900)) * lerp(0.6, 1, reach);
+    this.#spin = turned;
+    this.#pose.yaw += turned;
+    this.#pose.climb += (dy / this.#height) * this.#pose.distance * 0.036;
+    if (this.#pointers.size >= 2) {
+      const gap = this.#gap();
+      if (this.#pinch > 0 && gap > 0) this.#pose.distance *= this.#pinch / gap;
+      this.#pinch = gap;
+    }
+    this.#pose = clampPose(this.#pose, this.#range);
+    this.#touchedAt = performance.now();
+  }
+
+  #up(event: PointerEvent): void {
+    if (!this.#pointers.delete(event.pointerId)) return;
+    // Thả tay khi đang quay thì núi còn trôi thêm một chút.
+    if (this.#pointers.size === 0) this.#pose = clampPose({ ...this.#pose, yaw: this.#pose.yaw + clamp(this.#spin * 7, -0.22, 0.22) }, this.#range);
+    this.#pinch = this.#gap();
+    this.#touchedAt = performance.now();
+  }
+
+  #wheel(event: WheelEvent): void {
+    if (!this.#active) return;
+    event.preventDefault();
+    this.#pose = clampPose({ ...this.#pose, distance: this.#pose.distance * Math.exp(clamp(event.deltaY, -120, 120) * 0.0012) }, this.#range);
+    this.#touchedAt = performance.now();
+  }
+
+  #key(event: KeyboardEvent): void {
+    if (!this.#active || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable], [role=tablist]")) return;
+    const move = { ArrowLeft: [0.14, 0], ArrowRight: [-0.14, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    this.#pose = clampPose({ ...this.#pose, yaw: this.#pose.yaw + move[0]!, climb: this.#pose.climb + move[1]! }, this.#range);
+    this.#touchedAt = performance.now();
+  }
+
+  tap(x: number, y: number): void {
+    if (this.#intro) return;
+    this.#touchedAt = performance.now();
+    const building = pickBuilding(this.#sites.spotted(this.#toScreen, new Vector3()), x, y);
+    if (!building) return;
+    this.#sites.pop(building, performance.now(), 0.12);
+    panel.value = { kind: "building", building };
+  }
+
+  #toScreen = (x: number, y: number, z: number, out: Vector3): Vector3 => {
+    out.set(x, y, z);
+    const depth = out.distanceTo(this.camera.position);
+    out.project(this.camera);
+    return out.set((out.x * 0.5 + 0.5) * this.#width, (0.5 - out.y * 0.5) * this.#height, depth);
+  };
+
+  // ───────────── Camera ─────────────
+
+  #moveCamera(now: number, dt: number): void {
+    const eye = this.#eye;
+    const open = this.#intro ? null : panel.peek();
+    let goal: typeof eye;
+    if (this.#intro) {
+      const wide = this.#width >= 900;
+      goal = {
+        x: 0, y: this.#portrait ? 0.5 : 4.4, z: -3, yaw: Math.sin(now * 0.00007) * 0.5, pitch: 0.2 + Math.sin(now * 0.00011) * 0.03,
+        distance: this.#portrait ? 62 : 40, shiftX: wide ? -this.#width * 0.19 : 0, shiftY: this.#portrait ? this.#height * 0.045 : 0,
+      };
+    } else if (open?.kind === "building" && this.#pointers.size === 0) {
+      // Đưa công trình đang mở vào phần màn hình mà bảng không che.
+      const slot = strongholdSlots[open.building];
+      const site = this.#sites.get(open.building);
+      const wide = this.#width >= 900;
+      goal = {
+        x: slot.x, y: slot.y + site.height * 0.45, z: slot.z, yaw: clamp(slot.rotation - slot.x * 0.05, -0.5, 0.5), pitch: 0.5,
+        distance: this.#portrait ? FOCUS_DISTANCE * 1.6 : FOCUS_DISTANCE, shiftX: wide ? 228 : 0, shiftY: wide ? 0 : this.#height * 0.11,
+      };
+    } else {
+      const { yaw, climb, distance } = this.#pose;
+      goal = { ...focusAt(climb), yaw, pitch: pitchAt(distance, this.#range, this.#portrait), distance, shiftX: 0, shiftY: this.#portrait ? -this.#height * 0.04 : 0 };
+    }
+    const ease = 1 - Math.exp(-dt * (this.#pointers.size > 0 ? 18 : this.#intro ? 1.5 : 5.5));
+    let left = 0;
+    for (const key of ["x", "y", "z", "yaw", "pitch", "distance", "shiftX", "shiftY"] as const) {
+      const gap = goal[key] - eye[key];
+      left = Math.max(left, Math.abs(gap) * (key === "yaw" || key === "pitch" ? 20 : key.startsWith("shift") ? 0.03 : 1));
+      eye[key] += gap * ease;
+    }
+    this.#settled = left < 0.03;
+    const { camera } = this;
+    const flat = Math.cos(eye.pitch) * eye.distance;
+    camera.position.set(eye.x + Math.sin(eye.yaw) * flat, eye.y + Math.sin(eye.pitch) * eye.distance, eye.z + Math.cos(eye.yaw) * flat);
+    camera.lookAt(eye.x, eye.y, eye.z);
+    camera.setViewOffset(this.#width, this.#height, eye.shiftX, eye.shiftY, this.#width, this.#height);
+    camera.updateMatrixWorld();
+  }
+
+  // ───────────── Mỗi khung hình ─────────────
+
+  #sync(dt: number): void {
+    if (this.#intro) {
+      const wanted = this.#preview?.value ?? this.#sect ?? "thieu_lam";
+      // Đổi phái: sương dâng kín, đổi núi, rồi sương tan.
+      const swap = wanted !== this.#sect;
+      if (this.#sect === null) this.#veil = 1;
+      this.#veil = clamp(this.#veil + (swap ? dt * 3.2 : -dt * 1.3), 0, 1);
+      if (!swap || this.#veil < 1) return;
+      const old = this.#sect;
+      this.#setSect(wanted);
+      this.#sites.set(wanted, TOTAL_LEVELS, []);
+      this.#people.set(wanted, undefined, 1_400, [], 3.7, this.#quality.troopsPerArmy);
+      // Ba ngọn núi cùng nằm trong bộ nhớ đồ họa thì phí: bỏ ngọn vừa rời đi.
+      if (old) getModel(`mountain:${old}`).dispose();
+      return;
+    }
+    const player = me.peek();
+    if (!player || player === this.#seen) return;
+    this.#seen = player;
+    this.#setSect(player.sect);
+    this.#sites.set(player.sect, player.buildings, player.builds);
+    const total = TROOPS.reduce((sum, troop) => sum + (player.troops[troop] ?? 0), 0);
+    const home = player.heroes.filter((h) => h.armyId === null).map((h) => h.id);
+    const yard = this.#sites.get("training");
+    const box = yard.mesh.geometry.boundingBox!;
+    this.#people.set(player.sect, player.troops, total, home, (box.max.x - box.min.x) * yard.scale * 0.95, this.#quality.troopsPerArmy);
+  }
+
+  #setSect(sect: SectId): void {
+    if (this.#sect === sect) return;
+    this.#sect = sect;
+    this.#mountain.geometry = getModel(`mountain:${sect}`);
+  }
+
+  update(now: number, dt: number): void {
+    this.#sync(dt);
+    this.#moveCamera(now, dt);
+    const time = shared.uTime.value;
+    const day = daylightAt(forcedHour ?? (this.#intro ? 7.2 : hourOfDay(worldNow())), this.#day);
+    const eye = this.#eye;
+    const near = this.#intro ? eye.distance - 6 : eye.distance + 8;
+    const far = eye.distance + 44;
+    const veil = smoothstep(0, 1, this.#veil);
+    this.#rig.apply(this.scene, day, FOCUS, 15.5, lerp(near, -8, veil), lerp(far, eye.distance * 0.55, veil));
+    this.#backdrop.update(time, this.camera, day, this.#intro ? 0.13 : -eye.pitch + (this.#portrait ? 0.19 : 0.205));
+
+    const fake = !this.#quality.shadows;
+    const { night } = day;
+    this.#decals.begin();
+    this.#icons.begin();
+    this.#sites.update(now, this.#particles);
+    const busy = this.#sites.list.filter((s) => s.busy);
+    const player = me.peek();
+    this.#people.update(
+      time, dt, night, !this.#intro && player?.training != null,
+      busy.map((s) => ({ ...strongholdSlots[s.building], yaw: strongholdSlots[s.building].rotation, reach: 1.35 * s.scale })),
+      `troop:${this.#sect ?? "thieu_lam"}:guard`, fake ? this.#decals : null,
+    );
+    if (fake) for (const s of this.#sites.list) this.#decals.add(Decal.shadow, s.mesh.position.x - 0.3, s.mesh.position.y + 0.03, s.mesh.position.z + 0.1, 2.1, SHADOW, 0.3);
+    if (night > 0.1) this.#light(time, night);
+    this.#air(now, time);
+    this.#decals.end();
+    this.#icons.end();
+    this.#particles.flush();
+    if (!this.#intro) this.#label(now);
+  }
+
+  #light(time: number, night: number): void {
+    LAMPS.forEach(([x, y, z], i) => {
+      const flicker = 0.9 + 0.1 * Math.sin(time * 7 + i * 2.4);
+      this.#decals.add(Decal.glow, x, y + 0.05, z, 1.5, LANTERN, 0.5 * night);
+      this.#icons.icon("glow", x, y + 0.36, z, clamp(700 / this.#eye.distance, 14, 48), 0, 0, 0, 0.7 * night * flicker, LANTERN);
+    });
+    for (const site of this.#sites.list) {
+      const slot = strongholdSlots[site.building];
+      this.#decals.add(Decal.glow, slot.x + Math.sin(slot.rotation) * 0.8, slot.y + 0.06, slot.z + Math.cos(slot.rotation) * 0.8, 2.3, LANTERN, 0.42 * night);
+    }
+  }
+
+  /** Lá rơi, hoa bay, khói hương. */
+  #air(now: number, time: number): void {
+    const tints = SKY_TINT[this.#sect ?? "thieu_lam"];
+    if (now > this.#leafAt && this.#quality.level < 3) {
+      this.#leafAt = now + 260 + Math.random() * 320;
+      const level = [0.7, 3.1, 5.8][Math.floor(Math.random() * 3)]!;
+      const ember = this.#sect === "minh_giao" && Math.random() < 0.3;
+      this.#particles.bit({
+        x: Math.random() * 14 - 8, y: level + (ember ? 0.5 : 2.6) + Math.random() * 1.5, z: 9 - level * 2.6 - Math.random() * 4,
+        vx: 0.45 + Math.random() * 0.4, vy: ember ? 0.5 : -0.32, vz: 0.12, size: ember ? 0.035 : 0.055 + Math.random() * 0.03,
+        spin: 1.5 + Math.random() * 2.5, drag: 0.02, life: 6.5, tint: ember ? tints[2]! : tints[Math.floor(Math.random() * tints.length)]!,
+      });
+    }
+    if (now > this.#smokeAt) {
+      this.#smokeAt = now + 620;
+      for (const [id, dx, dy, dz] of [["clinic", 0.8, 1, 0.45], ["main_hall", 0, 0.9, 1.35]] as const) {
+        const slot = strongholdSlots[id];
+        const site = this.#sites.get(id);
+        this.#particles.puff({
+          x: slot.x + dx * site.scale, y: slot.y + dy * site.scale, z: slot.z + dz * site.scale, vx: 0.12 + Math.sin(time * 0.3) * 0.08, vy: 0.42, vz: 0,
+          size: 0.055, grow: 3.4, drag: 0.15, life: 3.4, spin: 0.5, tint: PAPER,
+        });
+      }
+    }
+  }
+
+  #label(now: number): void {
+    const player = me.peek();
+    if (!player) return;
+    if (now - this.#checkedAt > 500) {
+      this.#checkedAt = now;
+      const have = resources.peek();
+      this.#openable.clear();
+      if (have) for (const building of BUILDINGS) if (upgradeBlock(player, have, building) === null) this.#openable.add(building);
+    }
+    const at = worldNow();
+    const open = panel.peek();
+    this.#labels.begin(this.camera, this.#width, this.#height);
+    for (const site of this.#sites.list) {
+      const { building } = site;
+      const slot = strongholdSlots[building];
+      const job = player.builds.find((b) => b.building === building);
+      const progress = job && { share: clamp((at - job.start) / Math.max(1, job.end - job.start), 0, 1), text: duration(Math.max(0, Math.ceil((job.end - at) / 1000))) };
+      const focused = open?.kind === "building" && open.building === building;
+      this.#labels.put(
+        {
+          id: building, kind: "building", badge: String(player.buildings[building]), text: buildingText[building].name,
+          arrow: this.#openable.has(building), priority: focused ? 9 : job ? 6 : this.#openable.has(building) ? 4 : building === "main_hall" ? 3.5 : 3, lift: 4, ...(progress && { progress }),
+        },
+        slot.x, slot.y + site.height * LABEL_AT[building], slot.z,
+      );
+    }
+    this.#labels.end(now);
+  }
+
+  dispose(): void {
+    for (const cleanup of this.#cleanups) cleanup();
+    this.#backdrop.dispose();
+    this.#sites.dispose();
+    this.#people.dispose();
+    this.#lamps.dispose();
+    this.#decals.dispose();
+    this.#icons.dispose();
+    this.#particles.dispose();
+    this.#rig.dispose();
+    this.scene.clear();
+  }
 }
+
+const FOCUS = new Vector3(0, 3, -1.2);
+/** Nhãn đặt ở chừng này chiều cao nhà: tháp cao thì để ngang thân cho khỏi bay lên trời. */
+const LABEL_AT: Record<BuildingId, number> = { main_hall: 1, farm: 1, lumber: 1, mine: 1, training: 1.02, clinic: 1.02, library: 1, wall: 1 };

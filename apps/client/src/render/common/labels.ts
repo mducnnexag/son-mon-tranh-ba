@@ -42,6 +42,7 @@ type Live = {
 };
 
 const LAYOUT_EVERY_MS = 180;
+const SHOUT_HEIGHT = 28;
 const point = new Vector3();
 
 /** Nhãn HTML nổi trên cảnh: chữ nét ở mọi tỷ lệ điểm ảnh, đủ dấu tiếng Việt, và đọc được bằng trình đọc màn hình. */
@@ -55,6 +56,7 @@ export class LabelLayer {
   #height = 1;
   #camera: PerspectiveCamera | null = null;
   #dirty = false;
+  #shouts = new Set<{ x: number; y: number; half: number }>();
   limit = 30;
 
   constructor(parent: HTMLElement) {
@@ -170,10 +172,19 @@ export class LabelLayer {
     const element = document.createElement("div");
     element.className = `w3-shout ${tone}`;
     element.textContent = text;
-    element.style.left = `${(point.x * 0.5 + 0.5) * this.#width}px`;
-    element.style.top = `${(0.5 - point.y * 0.5) * this.#height}px`;
-    element.addEventListener("animationend", () => element.remove());
+    const at = { x: (point.x * 0.5 + 0.5) * this.#width, y: (0.5 - point.y * 0.5) * this.#height, half: 0 };
+    element.addEventListener("animationend", () => {
+      element.remove();
+      this.#shouts.delete(at);
+    });
     this.root.append(element);
+    at.half = element.offsetWidth / 2;
+    at.x = Math.min(Math.max(at.x, at.half + 6), this.#width - at.half - 6);
+    // Hai chiêu tung cùng lúc ở gần nhau thì chữ sau nhích lên trên chữ trước.
+    while ([...this.#shouts].some((s) => Math.abs(s.x - at.x) < s.half + at.half && Math.abs(s.y - at.y) < SHOUT_HEIGHT)) at.y -= SHOUT_HEIGHT;
+    this.#shouts.add(at);
+    element.style.left = `${at.x}px`;
+    element.style.top = `${at.y}px`;
   }
 }
 

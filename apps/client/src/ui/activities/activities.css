@@ -1,5 +1,23 @@
 /* Nhiệm vụ, hoạt động và màn diễn trận. Lớp CSS của vai này bắt đầu bằng `b-`. */
 
+/* Thân bảng là khung cuộn dạng lưới: khối tự cắt phần tràn sẽ bị ép dẹt nếu không giữ chiều cao. */
+.sheet > .tabs,
+.sheet > .b-boards,
+.sheet:is(
+    [data-testid="quests-panel"],
+    [data-testid="activities-panel"],
+    [data-testid="reports-panel"],
+    [data-testid="report"],
+    [data-testid="guild-panel"],
+    [data-testid="rally-join"],
+    [data-testid="chat-panel"],
+    [data-testid="ranking-panel"],
+    [data-testid="profile"]
+  )
+  > :is(header, footer) {
+  flex: none;
+}
+
 /* ── Tranh ── */
 .b-scenery {
   display: block;
@@ -313,31 +331,34 @@
 
 /* ── Bảng nhiệm vụ ── */
 .b-story {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.b-story blockquote {
   position: relative;
-  flex: 1;
-  padding: 10px 12px;
-  background: var(--paper-2);
-  border-radius: 3px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  font: 400 1rem/1.55 var(--font);
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
-.b-story blockquote::before {
-  content: "";
+.b-story[data-open] {
+  display: grid;
+  gap: 8px;
+}
+.b-story span {
+  display: block;
+}
+.b-story b {
   position: absolute;
-  left: -8px;
-  top: 18px;
-  border: 6px solid transparent;
-  border-right-color: var(--paper-2);
-  border-left: 0;
-}
-.b-story figcaption {
-  margin-top: 4px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--ink-2);
+  right: 0;
+  bottom: 0;
+  padding-left: 40px;
+  color: var(--son-dark);
+  background: linear-gradient(90deg, transparent, var(--paper) 30px);
 }
 .b-quests {
   display: grid;
@@ -377,8 +398,8 @@
   font: 400 1.05rem/1.25 var(--display);
 }
 .b-quest[data-state="ready"] {
-  margin: 4px -8px;
-  padding: 12px 8px;
+  margin: 4px -6px;
+  padding: 12px 6px;
   background: color-mix(in srgb, var(--hoe) 30%, transparent);
   border-bottom: 0;
 }
@@ -741,6 +762,10 @@ button.b-board-row {
   background: color-mix(in srgb, var(--dong) 20%, transparent);
   box-shadow: inset 4px 0 0 var(--dong);
 }
+.b-board-row > .grow {
+  flex: 1;
+  min-width: 0;
+}
 .b-board-gap {
   text-align: center;
   color: var(--ink-2);
@@ -821,6 +846,10 @@ button.b-board-row {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.b-force-row > .grow {
+  flex: 1;
+  min-width: 0;
 }
 .b-force-row .number-slider {
   margin-top: -2px;
@@ -1070,6 +1099,13 @@ button.b-board-row {
   align-items: center;
   gap: 12px;
 }
+.b-enemy .grow {
+  flex: 1;
+  min-width: 0;
+}
+.b-enemy small {
+  display: block;
+}
 .b-branches {
   display: flex;
   gap: 2px;
@@ -1088,6 +1124,16 @@ button.b-board-row {
   color: var(--ink);
   background: var(--dong-light);
   border-radius: 2px;
+  container-type: inline-size;
+}
+.b-branches i {
+  font-style: normal;
+}
+/* Ô hẹp chỉ giữ hình nhánh, số đã có ở `title`. */
+@container (max-width: 50px) {
+  .b-branches i {
+    display: none;
+  }
 }
 .b-branches [data-branch="swift"] {
   background: var(--cham-light);
@@ -1220,6 +1266,7 @@ button.b-board-row {
 .b-cargo button > .grow {
   flex: 1;
   display: grid;
+  gap: 2px;
   min-width: 0;
 }
 .b-cargo small {
@@ -1231,14 +1278,12 @@ button.b-board-row {
   border-color: var(--ink);
 }
 .b-cargo-pay {
-  display: grid;
-  justify-items: end;
-  font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font-size: 0.85rem;
   font-weight: 600;
-}
-.b-cargo-pay .row {
-  justify-content: flex-end;
-  gap: 2px 8px;
 }
 .b-chips {
   display: grid;
@@ -1300,10 +1345,9 @@ button.b-board-row {
   position: fixed;
   z-index: var(--z-dialog);
   inset: 0;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  justify-items: center;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
   max-width: 760px;
   margin: 0 auto;
@@ -1313,6 +1357,12 @@ button.b-board-row {
   color: var(--ink);
   background: var(--paper-2);
   pointer-events: auto;
+}
+.b-battle:focus {
+  outline: none;
+}
+.b-battle > * {
+  flex: none;
 }
 .b-battle::before {
   content: "";
@@ -1325,13 +1375,14 @@ button.b-board-row {
   position: fixed;
   z-index: -2;
   inset: 0;
-  opacity: 0.9;
 }
+/* Trên trời là tên hai bên, nên phủ giấy cho chữ rõ. */
 .b-battle-sky::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(color-mix(in srgb, var(--paper) 76%, transparent), transparent 42%, color-mix(in srgb, var(--paper) 30%, transparent) 60%, color-mix(in srgb, var(--paper) 90%, transparent) 88%);
+  inset: 0 0 auto;
+  height: 200px;
+  background: linear-gradient(color-mix(in srgb, var(--paper) 88%, transparent) 62%, transparent);
 }
 .b-battle-title {
   padding: 4px 24px 6px;
@@ -1344,9 +1395,10 @@ button.b-board-row {
 }
 .b-battle-heads {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
 }
 .b-battle-side {
@@ -1400,7 +1452,10 @@ button.b-board-row {
   font: 400 1.3rem/1 var(--display);
 }
 .b-battle-time {
-  align-self: center;
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  translate: -50% 0;
   min-width: 52px;
   padding: 3px 6px;
   text-align: center;
@@ -1416,13 +1471,15 @@ button.b-board-row {
   align-items: center;
   gap: 18px;
   width: 100%;
-  min-height: 250px;
-  transition: opacity 300ms;
+  flex: 1 0 250px;
 }
 .b-battle[data-over] .b-battle-field {
-  min-height: 130px;
-  max-height: 170px;
+  flex: 0 1 190px;
+  min-height: 0;
   overflow: hidden;
+  align-items: start;
+  padding-top: 12px;
+  mask-image: linear-gradient(#000 72%, transparent);
 }
 .b-half {
   display: grid;
@@ -1541,6 +1598,7 @@ button.b-board-row {
 }
 .b-battle-result {
   display: grid;
+  margin-block: auto;
   justify-items: center;
   gap: 14px;
   width: 100%;
@@ -1560,6 +1618,8 @@ button.b-board-row {
   font-size: 2.2rem;
 }
 .b-losses {
+  position: relative;
+  z-index: 1;
   flex: 1;
   padding: 10px 12px;
   background: var(--paper);
@@ -1623,7 +1683,7 @@ button.b-board-row {
   align-content: center;
   gap: 10px;
   width: 100%;
-  min-height: 290px;
+  flex: 1 0 290px;
 }
 .b-duelist {
   display: grid;
@@ -1774,4 +1834,18 @@ button.b-board-row {
   .b-battle-who .portrait {
     zoom: 1.35;
   }
+}
+.b-taunt {
+  padding-left: 12px;
+  font-style: italic;
+  border-left: 3px solid var(--hoe);
+}
+.b-taunt cite {
+  display: block;
+  font-style: normal;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.b-taunt cite::before {
+  content: "— ";
 }

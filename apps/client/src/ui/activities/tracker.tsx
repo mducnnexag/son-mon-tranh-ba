@@ -1,6 +1,7 @@
 /** Dải nhiệm vụ trên HUD và vòng chỉ dẫn. Đây là phần hướng dẫn người mới: lúc nào cũng nói rõ một việc nên làm. */
 import { useEffect, useRef } from "preact/hooks";
 import { daily as dailyRules, economy } from "@smtb/config";
+import { describeObjective } from "@smtb/text";
 import { me, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, scene, selection, type Panel } from "../../state/ui.ts";
 import { duration, full, Icon, type IconName } from "../kit/index.tsx";
@@ -8,7 +9,7 @@ import { quests as questText, tracker as text } from "../text-b.ts";
 import { claimChapter, claimQuest } from "./claim.ts";
 import { chapterText, questInfo } from "./content.ts";
 import { follow, openPanel } from "./go.ts";
-import { destination, focusOf, objectiveText, waitingFor, type Destination } from "./objective.ts";
+import { destination, focusOf, waitingFor, type Destination } from "./objective.ts";
 
 const waitIcon: Record<"building" | "training" | "healing", IconName> = { building: "home", training: "troops", healing: "wounded" };
 
@@ -63,15 +64,15 @@ export function QuestTracker() {
   const go = () => (info.objective ? follow(destination(info.objective, player)) : openPanel({ kind: "quests" }));
 
   return (
-    <button type="button" class="b-tracker" onClick={go} aria-label={`${text.label}: ${info.objective ? objectiveText(info.objective, quest.goal) : info.name}`} data-testid="quest-tracker" data-state={waiting ? "waiting" : "doing"}>
+    <button type="button" class="b-tracker" onClick={go} aria-label={`${text.label}: ${info.objective ? describeObjective(info.objective, quest.goal) : info.name}`} data-testid="quest-tracker" data-state={waiting ? "waiting" : "doing"}>
       <Icon name={waiting ? waitIcon[waiting.kind] : "quest"} tone="var(--hoe)" />
       <span class="b-tracker-text">
         <small>{chapter}</small>
-        <b>{info.objective ? objectiveText(info.objective, quest.goal) : info.name}</b>
+        <b>{info.objective ? describeObjective(info.objective, quest.goal) : info.name}</b>
         <span class="b-tracker-bar">
           <i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} />
         </span>
-        <small class="num">{waiting ? (free ? text.finishFree : `${text[waiting.kind]} · ${duration(left)}`) : `${full(quest.progress)}/${full(quest.goal)}`}</small>
+        <small class="num">{waiting ? (free ? text.finishFree : `${text[waiting.kind]} · ${duration(left)}`) : `${full(quest.progress)}/${full(quest.goal)}${info.objective?.what === "bandit" ? ` · ${text.fullArmy}` : ""}`}</small>
       </span>
       <Icon name="arrow" />
     </button>
@@ -89,15 +90,16 @@ export function nextButtons(to: Destination | "claim", open: Panel | null, selec
     if (!open || open.kind !== want.kind) return start;
     if (open.kind === "building" && want.kind === "building") {
       if (open.building !== want.building) return start;
-      return want.building === "training" ? ["train-start", "finish-free", "build-start"] : want.building === "clinic" ? ["heal-start"] : ["finish-free", "build-start"];
+      return want.building === "training" ? ["train-start", "build-finish", "build-start"] : want.building === "clinic" ? ["heal-start"] : ["build-finish", "build-start"];
     }
     if (open.kind === "activities" && want.kind === "activities") return want.tab === "encounters" ? ["encounter-open"] : [];
-    if (open.kind === "library") return ["track-technique"];
+    if (open.kind === "library") return ["track-*", "technique-*"];
     return [];
   }
   if (open?.kind === "army") return ["army-send"];
   if (open) return ["close"];
-  if (selected === to.search.find) return [to.search.find === "node" ? "action-gather" : "action-attack"];
+  const wanted = to.search.find === "ally" ? "stronghold" : to.search.find;
+  if (selected === wanted) return [`act-${to.search.find === "node" ? "gather" : to.search.find === "ally" ? "reinforce" : "attack"}`];
   return start;
 }
 
@@ -120,8 +122,10 @@ export function GuideRing() {
       }
       const box = target.getBoundingClientRect();
       el.hidden = false;
-      el.style.transform = `translate(${box.left}px, ${box.top}px)`;
-      el.style.width = `${box.width}px`;
+      // Nút rộng bằng màn hình thì thu vòng vào cho khỏi bị mép cắt mất.
+      const left = Math.max(box.left, 9);
+      el.style.transform = `translate(${left}px, ${box.top}px)`;
+      el.style.width = `${Math.min(box.right, innerWidth - 9) - left}px`;
       el.style.height = `${box.height}px`;
     }, 200);
     return () => {
@@ -148,7 +152,8 @@ function find(): HTMLElement | null {
   }
   const selected = scene.value === "map" ? (selection.value?.kind ?? null) : null;
   for (const id of nextButtons(to, panel.value, selected)) {
-    for (const el of document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)) {
+    const match = id.endsWith("*") ? `[data-testid^="${id.slice(0, -1)}"]` : `[data-testid="${id}"]`;
+    for (const el of document.querySelectorAll<HTMLElement>(match)) {
       if (el.offsetWidth > 0 && !(el as HTMLButtonElement).disabled) return el;
     }
   }

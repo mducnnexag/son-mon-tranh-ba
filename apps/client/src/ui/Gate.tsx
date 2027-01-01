@@ -6,10 +6,10 @@ import { Button, Dialog } from "./kit/index.tsx";
 /** Màn hình chờ lúc mới mở trang. */
 export function Loading() {
   return (
-    <main class="loading" role="status">
+    <main class="loading">
       <h1>{text.title}</h1>
       <i />
-      <p>{status.value === "reconnecting" ? text.loadingRetry : text.loading}</p>
+      <p role="status">{status.value === "reconnecting" ? text.loadingRetry : text.loading}</p>
     </main>
   );
 }

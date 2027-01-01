@@ -1,16 +1,16 @@
 /** Hành Tẩu: bản đồ ải men theo đường núi, xem quân chặn đường, chọn quân và vượt ải. */
 import { useState } from "preact/hooks";
-import { BRANCHES, campaign as rules, campaignStars, type StageDef } from "@smtb/config";
-import { branchShares } from "@smtb/sim/shared";
+import { BRANCHES, campaign as rules, campaignStars, STAGES as stages, type StageDef } from "@smtb/config";
 import type { PlayerView } from "@smtb/protocol";
-import { branches, heroes as heroText, tierNames } from "@smtb/text";
+import { heroes as heroText, tierNames } from "@smtb/text";
 import { Button, full, HeroPortrait, Icon, percent, RewardList, run } from "../kit/index.tsx";
 import { panel } from "../../state/ui.ts";
-import { activities, common } from "../text-b.ts";
+import { activities, common, force as forceText } from "../text-b.ts";
 import { Banner, Stars } from "./art.tsx";
 import { flashReward } from "./celebrate.tsx";
-import { campaignChapterName, stages, stageText } from "./content.ts";
+import { campaignChapter, stageText } from "./content.ts";
 import { showBattle } from "./fight.tsx";
+import { BranchBar } from "./branches.tsx";
 import { enemyAsSide } from "./odds.ts";
 import { ForcePicker, useForce } from "./picker.tsx";
 
@@ -33,14 +33,15 @@ export function Campaign({ player }: { player: PlayerView }) {
       <div class="b-segments" role="tablist" aria-label="Chặng đường">
         {Array.from({ length: rules.chapters }, (_, i) => (
           <button key={i} type="button" role="tab" aria-selected={chapter === i} disabled={!reachable(stars, i * per)} onClick={() => setChapter(i)} data-testid={`campaign-chapter-${i}`}>
-            {campaignChapterName(i)}
+            {campaignChapter(i).title}
           </button>
         ))}
       </div>
+      <p>{campaignChapter(chapter).intro}</p>
       <Trail chapter={chapter} stars={stars} next={next} mainHall={player.buildings.main_hall} onPick={setOpen} />
       <p class="row muted">
         <span class="grow num">
-          {total}/{stages.length * 3} sao
+          {text.total(total, stages.length * 3)}
         </span>
         <span>{text.sweeps(player.campaign.sweeps)}</span>
       </p>
@@ -141,26 +142,18 @@ function TrailMountain({ chapter }: { chapter: number }) {
   );
 }
 
-export function EnemyCard({ enemy }: { enemy: StageDef["enemy"] }) {
+export function EnemyCard({ enemy, name }: { enemy: StageDef["enemy"]; name: string }) {
   const side = enemyAsSide(enemy);
-  const shares = branchShares(side.troops);
   const total = BRANCHES.reduce((s, b) => s + (enemy.troops[b] ?? 0), 0);
   return (
     <div class="b-enemy">
-      {enemy.hero ? <HeroPortrait hero={enemy.hero} size={60} /> : <span class="b-lane-empty" style={{ width: 60, height: 60 }}><Icon name="infamy" /></span>}
+      {enemy.hero ? <HeroPortrait hero={enemy.hero} size={60} alt={heroText[enemy.hero].name} /> : <span class="b-lane-empty" style={{ width: 60, height: 60 }}><Icon name="infamy" /></span>}
       <div class="grow">
-        <b>{enemy.hero ? `${heroText[enemy.hero].name} · ${common.level(enemy.heroLevel).toLowerCase()}` : "Lũ cướp đường"}</b>
+        <b>{name}</b>
         <small class="muted num">
-          {" "}
-          {full(total)} quân {tierNames[enemy.tier]}
+          {common.level(enemy.heroLevel)} · {full(total)} quân {tierNames[enemy.tier]}
         </small>
-        <span class="b-branches">
-          {BRANCHES.filter((b) => shares[b] > 0).map((b) => (
-            <span key={b} data-branch={b} style={{ flexGrow: shares[b] }} title={`${branches[b].name} ${percent(shares[b])}`}>
-              <Icon name={b} label={branches[b].name} /> {shares[b] >= 0.2 && percent(shares[b])}
-            </span>
-          ))}
-        </span>
+        <BranchBar troops={side.troops} />
       </div>
     </div>
   );
@@ -178,7 +171,7 @@ function Stage({ index, stage, player, onBack }: { index: number; stage: StageDe
     await showBattle({
       outcome: result.won ? "win" : "loss",
       me: result.me,
-      foe: result.foe,
+      foe: { ...result.foe, name: words.foe },
       log: result.log,
       ...(result.won && { stars: result.stars }),
       reward: result.reward,
@@ -194,9 +187,9 @@ function Stage({ index, stage, player, onBack }: { index: number; stage: StageDe
       <Banner kind="campaign" title={words.name}>
         {got > 0 && <Stars count={got} />}
       </Banner>
-      {words.about && <p>{words.about}</p>}
       <h3 class="rule">{text.enemy}</h3>
-      <EnemyCard enemy={stage.enemy} />
+      <EnemyCard enemy={stage.enemy} name={words.foe} />
+      {words.line && <p class="b-taunt">{words.line}</p>}
       <div class="row wrap">
         <b>{got === 3 ? text.sweepReward : got ? text.repeat : text.first}</b>
         <RewardList reward={got ? stage.repeatReward : stage.firstReward} />
@@ -225,7 +218,7 @@ function Stage({ index, stage, player, onBack }: { index: number; stage: StageDe
               </Button>
             </div>
           )}
-          <h3 class="rule">Đội hình</h3>
+          <h3 class="rule">{forceText.title}</h3>
           <ForcePicker state={force} />
           <p class="muted">
             {text.virtual} {text.starRule} {campaignStars.slice(1).map((s, i) => `${i + 2} sao khi còn ${percent(s)}`).join(", ")}.

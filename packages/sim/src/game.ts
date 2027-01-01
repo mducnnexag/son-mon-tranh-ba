@@ -432,6 +432,9 @@ export class Game implements GameCore {
     this.timers.set(`warn:${army.id}`, null);
     this.#output.armies.delete(army.id);
     this.#output.removed.armies.push(army.id);
+    // Kẻ đang đuổi theo nó không còn nhắm vào ai nữa.
+    const hunted = [...this.state.armies.values()].some((other) => other.target?.kind === "army" && other.target.id === army.id);
+    if (hunted && army.owner !== null) this.touch(army.owner, "incoming");
   }
 
   addObject(object: WorldObject): void {

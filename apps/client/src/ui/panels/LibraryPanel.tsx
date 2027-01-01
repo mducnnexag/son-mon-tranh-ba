@@ -1,9 +1,10 @@
 import { useState } from "preact/hooks";
-import { fragment, raid, SECTS, SLOTS, technique as rules, TECHNIQUES, techniques as specs, type SectId, type TechniqueId } from "@smtb/config";
-import { sects, slotNames, techniques as techniqueText } from "@smtb/text";
+import { fragment, heroes as heroSpecs, raid, SECTS, SLOTS, technique as rules, TECHNIQUES, techniques as specs, type SectId, type TechniqueId } from "@smtb/config";
+import { heroes as heroText, sects, slotNames, techniques as techniqueText } from "@smtb/text";
+import { text } from "../../i18n.ts";
 import { me, resources } from "../../state/game.ts";
 import { panel, scene } from "../../state/ui.ts";
-import { Button, Crest, full, Icon, percent, ResourceIcon, run, Seal, Sheet, toast } from "../kit/index.tsx";
+import { Button, Crest, full, HeroPortrait, Icon, percent, run, Seal, Sheet } from "../kit/index.tsx";
 import { slotIcons, slotTones } from "./HeroesPanel.tsx";
 
 const words = {
@@ -27,9 +28,12 @@ const words = {
   known: "Đã học",
   ready: "Đủ mảnh",
   noSilver: (n: string) => `Còn thiếu ${n} ngân lượng. Tìm ở mỏ bạc, sơn tặc và nhà người khác.`,
-  learned: (name: string) => `Đã tham ngộ ${name}! Vào Hiệp khách để mang theo.`,
-  wear: "Chọn người mang",
+  wear: "Ai mang võ công này?",
+  worn: "Đang mang",
+  wearIt: "Gắn",
+  replaces: (name: string) => `thay ${name}`,
   own: "Võ công phái mình",
+  foreignShort: `khác phái, hưởng ${percent(rules.foreignShare)}`,
   foreign: `Học ké: hiệp khách phái khác hưởng ${percent(rules.foreignShare)}`,
   pieces: (have: number, need: number) => `${have} trên ${need} mảnh`,
 };
@@ -54,9 +58,6 @@ function Art({ id, open, onToggle }: { id: TechniqueId; open: boolean; onToggle:
   const have = player.fragments[id] ?? 0;
   const enough = have >= rules.fragmentsNeeded;
   const tracked = player.tracking === id;
-  const learn = async () => {
-    if ((await run("technique.learn", { technique: id })) !== undefined) toast(words.learned(techniqueText[id].name), { icon: "book", tone: "good", ms: 6_000 });
-  };
   return (
     <li class="book" data-known={known || undefined} data-tracked={tracked || undefined} data-open={open || undefined}>
       <button type="button" aria-expanded={open} onClick={onToggle} data-testid={`technique-${id}`}>
@@ -79,16 +80,36 @@ function Art({ id, open, onToggle }: { id: TechniqueId; open: boolean; onToggle:
       {open && (
         <div class="book-acts">
           {known ? (
-            <Button onClick={() => (panel.value = { kind: "heroes" })} testid="to-heroes">
-              {words.wear}
-            </Button>
+            <ul class="targets" aria-label={words.wear}>
+              {player.heroes.map((h) => {
+                const current = h.slots[spec.slot];
+                return (
+                  <li key={h.id}>
+                    <HeroPortrait hero={h.id} size={40} />
+                    <span>
+                      {heroText[h.id].name}
+                      <small>
+                        {[heroSpecs[h.id].sect !== spec.sect && words.foreignShort, current && current !== id && words.replaces(techniqueText[current].name)].filter(Boolean).join(", ") || text.level(h.level)}
+                      </small>
+                    </span>
+                    {current === id ? (
+                      <em>{words.worn}</em>
+                    ) : (
+                      <Button onClick={() => run("technique.equip", { hero: h.id, slot: spec.slot, technique: id })} testid={`wear-${h.id}`}>
+                        {words.wearIt}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <>
               <Button kind={tracked ? "quiet" : enough ? "plain" : "gold"} onClick={() => run("technique.track", { technique: tracked ? null : id })} testid={`track-${id}`}>
                 {tracked ? words.untrack : words.track}
               </Button>
               {enough && (
-                <Button kind="primary" disabled={silver < player.learnCost} onClick={learn} testid={`learn-${id}`}>
+                <Button kind="primary" disabled={silver < player.learnCost} onClick={() => run("technique.learn", { technique: id })} testid={`learn-${id}`}>
                   {words.learn}
                   <span class="cost">
                     <Icon name="silver" /> {full(player.learnCost)}

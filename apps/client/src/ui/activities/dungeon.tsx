@@ -1,13 +1,14 @@
 /** Bí Cảnh: leo từng tầng với quân ảo, mỗi tầng chọn một phúc duyên, rút lui lúc nào cũng được. */
 import { boonMaxCopies, dungeon as rules, dungeonChest, dungeonLossShare, DUNGEON_RECORDS, floorEnemy, scaledReward, type Modifiers } from "@smtb/config";
 import { countTroops } from "@smtb/sim/shared";
+import { dungeonIntro } from "@smtb/text";
 import type { DungeonRun, PlayerView } from "@smtb/protocol";
 import { Bar, Button, confirm, full, HeroPortrait, Icon, percent, RewardList, run } from "../kit/index.tsx";
 import { activities, common } from "../text-b.ts";
 import { Banner } from "./art.tsx";
 import { grandReward } from "./celebrate.tsx";
 import { EnemyCard } from "./campaign.tsx";
-import { boonDef, boonText } from "./content.ts";
+import { boonDef, boonText, floorText } from "./content.ts";
 import { showBattle } from "./fight.tsx";
 import { ForcePicker, useForce } from "./picker.tsx";
 
@@ -25,7 +26,7 @@ function Tower({ floor, best }: { floor: number; best: number }) {
         <li key={n} data-state={n < floor ? "done" : n === floor ? "now" : "ahead"} data-best={n === best || undefined} style={{ "--w": `${100 - n * 3.6}%` }}>
           <span>
             <b class="num">{n}</b>
-            {DUNGEON_RECORDS[n] && n > best && <Icon name="chest" label={`Thưởng lần đầu qua tầng ${n}`} />}
+            {DUNGEON_RECORDS[n] && n > best && <Icon name="chest" label={text.record(n)} />}
           </span>
         </li>
       ))}
@@ -42,7 +43,7 @@ function Entrance({ player }: { player: PlayerView }) {
           {text.best(player.dungeon.best)} · {player.dungeon.runs > 0 ? common.left(player.dungeon.runs) : common.noAttempts}
         </small>
       </Banner>
-      <p>{text.virtual}</p>
+      <p>{dungeonIntro}</p>
       <ForcePicker state={force} />
       <Button kind="primary" big disabled={!force.ready || player.dungeon.runs <= 0} onClick={() => run("dungeon.start", force.value)} testid="dungeon-start">
         {player.dungeon.runs > 0 ? text.start : common.noAttempts}
@@ -60,7 +61,7 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
   const leave = async () => {
     if (!(await confirm(text.leaveTitle, text.leaveBody, text.leave, false))) return;
     const result = await run("dungeon.leave", {});
-    if (result) grandReward({ title: cleared > 0 ? `Vượt ${cleared} tầng` : text.name, seal: text.leave, reward: result.reward });
+    if (result) grandReward({ title: cleared > 0 ? text.cleared(cleared) : text.name, seal: text.leave, reward: result.reward });
   };
   const fight = async () => {
     const floor = state.floor;
@@ -69,11 +70,11 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
     await showBattle({
       outcome: result.won ? "win" : "loss",
       me: result.me,
-      foe: result.foe,
+      foe: { ...result.foe, name: floorText(floor).foe },
       log: result.log,
       reward: result.reward,
       scene: "dungeon",
-      title: text.floor(floor),
+      title: `${text.floor(floor)}: ${floorText(floor).name}`,
       ...(!result.won ? { note: cleared > 0 ? text.fell : text.fellEmpty } : floor >= rules.floors ? { note: text.topped } : {}),
     });
   };
@@ -83,7 +84,10 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
       <div class="b-climb">
         <Tower floor={state.floor} best={player.dungeon.best} />
         <div class="stack">
-          <h3>{text.floor(state.floor)}</h3>
+          <span>
+            <small class="muted">{text.floor(state.floor)}</small>
+            <h3>{floorText(state.floor).name}</h3>
+          </span>
           <div class="row">
             {state.heroes.map((h) => (
               <HeroPortrait key={h} hero={h} size={44} />
@@ -109,16 +113,16 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
               })}
             </ul>
           )}
-          <b>Rương đang giữ</b>
-          {cleared > 0 ? <RewardList reward={chest} /> : <small class="muted">Qua một tầng là có rương.</small>}
+          <b>{text.chest}</b>
+          {cleared > 0 ? <RewardList reward={chest} /> : <small class="muted">{text.noChest}</small>}
         </div>
       </div>
       {state.offers ? (
         <Offers offers={state.offers} owned={state.boons} />
       ) : (
         <>
-          <h3 class="rule">Kẻ giữ tầng</h3>
-          <EnemyCard enemy={floorEnemy(state.floor, state.initial, level)} />
+          <h3 class="rule">{text.keeper}</h3>
+          <EnemyCard name={floorText(state.floor).foe} enemy={floorEnemy(state.floor, player.armySize, level)} />
           <div class="row">
             <Button onClick={leave} testid="dungeon-leave">
               {text.leave}
@@ -127,7 +131,7 @@ function Climb({ run: state, player }: { run: DungeonRun; player: PlayerView }) 
               {text.fight(state.floor)}
             </Button>
           </div>
-          {cleared > 0 && <p class="muted">Gục ngã thì chỉ giữ được {percent(dungeonLossShare)} rương.</p>}
+          {cleared > 0 && <p class="muted">{text.lossShare(percent(dungeonLossShare))}</p>}
         </>
       )}
     </>
@@ -153,7 +157,7 @@ function Offers({ offers, owned }: { offers: readonly string[]; owned: readonly 
               <small>{words.about}</small>
               {have > 0 && (
                 <em>
-                  Đã có {have}/{boonMaxCopies}
+                  {text.have(have, boonMaxCopies)}
                 </em>
               )}
             </button>

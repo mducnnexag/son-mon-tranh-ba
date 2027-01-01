@@ -1,0 +1,429 @@
+/**
+ * Nhịp chơi ba ngày đầu: `node packages/sim/balance/pacing.ts [số ngày]`. Một người siêng năng làm theo nhiệm vụ trên
+ * `Game` thật, mỗi thao tác tốn vài giây, chơi liền hai giờ đầu rồi ghé lại nhiều lần mỗi ngày. In bảng, không ghi file.
+ */
+import {
+  arena,
+  army,
+  armySizePerLevel,
+  bandit,
+  BUILDINGS,
+  type BuildingId,
+  CHAPTERS,
+  campaign,
+  campaignStars,
+  ENCOUNTERS,
+  type HeroId,
+  maxArmies,
+  npc as npcConfig,
+  type Objective,
+  raid,
+  SECT_HEROES,
+  SECTS,
+  type SectId,
+  STAGES,
+  STANCES,
+  TECHNIQUES,
+  techniques,
+  type Troops,
+  TROOPS,
+  unlocks,
+} from "@smtb/config";
+import type { CommandArgs, CommandName } from "@smtb/protocol";
+import { Game, GameError, newWorld, type Player, type WorldObject } from "../src/index.ts";
+import { table } from "./lib.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Đọc, nghĩ rồi bấm: trong chương hướng dẫn chậm hơn. */
+const THINK_MS = { first: 9_000, later: 5_000 };
+
+const total = (troops: Troops) => TROOPS.reduce((sum, id) => sum + (troops[id] ?? 0), 0);
+
+/** Giờ trong ngày có mặt: hai giờ đầu chơi liền, sau đó thức 16 giờ, ghé 8 phút mỗi 75 phút và một giờ buổi tối. */
+function online(now: number): boolean {
+  if (now < 2 * HOUR) return true;
+  const hour = (now % DAY) / HOUR;
+  if (hour >= 16) return false;
+  return (hour >= 12 && hour < 13) || (now % (75 * MINUTE)) < 8 * MINUTE;
+}
+
+class Bot {
+  readonly game: Game;
+  readonly player: Player;
+  readonly chapters: { done: number; played: number }[] = [];
+  readonly halls: { done: number; played: number }[] = [];
+  readonly quests = new Map<string, number>();
+  /** Số thao tác trong từng phút của giờ đầu. */
+  readonly busy = Array.from({ length: 60 }, () => 0);
+  played = 0;
+  #nextAt = 0;
+  #scouted = new Map<string, number>();
+
+  constructor(sect: SectId, seed: number) {
+    this.game = new Game(newWorld({ seed, mapSize: 96, now: 0 }));
+    this.player = this.game.addPlayer({ id: "me", name: "Người siêng năng", sect });
+  }
+
+  run(until: number): void {
+    const { game, player } = this;
+    while (game.now < until) {
+      game.advance(game.now + 1_000);
+      game.takeOutput();
+      if (online(game.now)) {
+        this.played += 1_000;
+        if (game.now >= this.#nextAt && this.#act()) {
+          this.#nextAt = game.now + (player.act.chapter === 0 ? THINK_MS.first : THINK_MS.later);
+          const minute = Math.floor(game.now / MINUTE);
+          if (minute < 60) this.busy[minute]!++;
+        }
+      }
+      while (this.chapters.length < player.act.chapter) this.chapters.push({ done: game.now, played: this.played });
+      while (this.halls.length < player.buildings.main_hall) this.halls.push({ done: game.now, played: this.played });
+    }
+  }
+
+  #try<K extends CommandName>(name: K, args: CommandArgs[K]): boolean {
+    try {
+      this.game.execute(this.player.id, name, args);
+      return true;
+    } catch (error) {
+      if (error instanceof GameError) return false;
+      throw error;
+    }
+  }
+
+  /** Làm việc đáng làm nhất lúc này. Trả về `false` nếu không có gì để bấm. */
+  #act(): boolean {
+    return this.#claim() || this.#items() || this.#learn() || this.#build() || this.#train() || this.#heal() || this.#quests() || this.#routine();
+  }
+
+  #claim(): boolean {
+    const { act, builds } = this.player;
+    for (const quest of act.main) {
+      if (!quest.claimed && this.#try("quest.claim", { quest: quest.id })) {
+        this.quests.set(quest.id, this.played);
+        return true;
+      }
+    }
+    if (this.#try("chapter.claim", {})) return true;
+    if (builds.some((queue) => this.#try("build.finish", { queue: queue.id }))) return true;
+    if (act.daily.quests.some((quest) => !quest.claimed && this.#try("daily.claim", { quest: quest.id }))) return true;
+    if (act.daily.chests.some((opened, index) => !opened && this.#try("daily.chest", { index }))) return true;
+    for (const { slot, state } of act.bounties.board) {
+      if (state === "done" && this.#try("bounty.claim", { slot })) return true;
+      if (state === "open" && this.#try("bounty.accept", { slot })) return true;
+    }
+    for (const { uid, id } of act.encounters.pending) {
+      const choices = ENCOUNTERS.find((def) => def.id === id)?.choices ?? [];
+      if (choices.some((choice) => this.#try("encounter.choose", { uid, choice: choice.id }))) return true;
+    }
+    return false;
+  }
+
+  #items(): boolean {
+    const { items, tracking, builds } = this.player;
+    if (items.fragment_any && tracking && this.#try("item.use", { item: "fragment_any", count: items.fragment_any })) return true;
+    const hero = this.#leaders()[0];
+    if (hero) {
+      for (const item of ["xp_big", "xp_small"] as const) {
+        const count = items[item];
+        if (count && this.#try("item.use", { item, count: Math.min(count, 100), on: { kind: "hero", hero } })) return true;
+      }
+    }
+    if (items.res_pack && this.player.res.food < 1_000 && this.#try("item.use", { item: "res_pack", count: 1 })) return true;
+    // Chỉ dùng thẻ tăng tốc khi dùng hết được thẻ, và để dành cho Chính Điện.
+    const hall = builds.find((queue) => queue.building === "main_hall");
+    if (!hall) return false;
+    const left = hall.end - this.game.now;
+    for (const [item, ms] of [["speed_1h", HOUR], ["speed_5m", 5 * MINUTE]] as const) {
+      const count = Math.min(items[item] ?? 0, Math.floor(left / ms));
+      if (count > 0 && this.#try("item.use", { item, count, on: { kind: "build", queue: hall.id } })) return true;
+    }
+    return false;
+  }
+
+  #learn(): boolean {
+    const { player } = this;
+    for (const technique of TECHNIQUES) {
+      if ((player.fragments[technique] ?? 0) >= 3 && this.#try("technique.learn", { technique })) return true;
+    }
+    if (player.tracking === null) {
+      const own = (id: (typeof TECHNIQUES)[number]) => Number(techniques[id].sect === player.sect);
+      const foreignFirst = this.#wants("foreign_techniques") ? 1 : -1;
+      const next = TECHNIQUES.filter((id) => !player.learned.includes(id)).sort((a, b) => foreignFirst * (own(a) - own(b)))[0];
+      if (next && this.#try("technique.track", { technique: next })) return true;
+    }
+    for (const id of player.learned) {
+      const { sect, slot } = techniques[id];
+      const hero = this.#leaders().find((entry) => player.heroes[entry]!.slots[slot] === undefined);
+      if (hero && sect === player.sect && this.#try("technique.equip", { hero, slot, technique: id })) return true;
+    }
+    return false;
+  }
+
+  #build(): boolean {
+    const { buildings } = this.player;
+    const wanted = this.#open().flatMap(({ objective }) => (objective.kind === "reach" && objective.what === "building" ? [objective.building] : []));
+    const rest = BUILDINGS.filter((id) => id !== "main_hall").sort((a, b) => buildings[a] - buildings[b]);
+    const order: BuildingId[] = [...wanted, "main_hall", ...rest];
+    return order.some((building) => this.#try("build.start", { building }));
+  }
+
+  #train(): boolean {
+    const { player } = this;
+    if (player.training) return false;
+    const size = armySizePerLevel * player.buildings.main_hall;
+    const quest = this.#open().find(({ objective }) => objective.kind === "reach" && objective.what === "troops")?.objective;
+    const need = quest?.kind === "reach" && quest.what === "troops" ? quest.count : 0;
+    const have = this.#owned();
+    if (have >= Math.max(need, size * (maxArmies(player.buildings.main_hall) + 1)) && !this.#wants("train")) return false;
+    const tier = player.buildings.training >= unlocks.secondTier ? 2 : 1;
+    const branch = (["guard", "swift", "ranged"] as const).reduce((least, id) => (this.#branch(id) < this.#branch(least) ? id : least));
+    // Người mới luyện mẻ nhỏ để thấy kết quả, về sau luyện mẻ lớn.
+    for (const count of [size, size / 2, size / 4, 30].map(Math.round)) {
+      if (player.act.chapter === 0 && count > 50) continue;
+      if (this.#try("train.start", { troop: `${branch}${tier}`, count })) return true;
+    }
+    return false;
+  }
+
+  #heal(): boolean {
+    const { wounded, healing } = this.player;
+    return !healing && total(wounded) > 0 && this.#try("heal.start", { troops: { ...wounded } });
+  }
+
+  // ───────────── Quân ─────────────
+
+  #branch(id: "guard" | "swift" | "ranged"): number {
+    return (this.player.troops[`${id}1`] ?? 0) + 2 * (this.player.troops[`${id}2`] ?? 0);
+  }
+
+  #owned(): number {
+    const { player, game } = this;
+    const out = game.armiesOf(player.id).reduce((sum, entry) => sum + total(entry.troops), 0);
+    return total(player.troops) + total(player.wounded) + total(player.healing?.troops ?? {}) + out;
+  }
+
+  /** Hiệp khách đang rảnh, người đánh giỏi đứng trước. */
+  #leaders(): HeroId[] {
+    const { player, game } = this;
+    const list = SECT_HEROES[player.sect].filter((id) => player.heroes[id] && game.whereIsHero(player.id, id) === null);
+    return list.sort((a, b) => player.heroes[b]!.level - player.heroes[a]!.level);
+  }
+
+  /** Lấy tối đa `limit` quân ở nhà, mỗi loại theo tỷ lệ đang có. */
+  #force(limit: number): { heroes: HeroId[]; troops: Troops } | null {
+    const { player } = this;
+    const heroes = this.#leaders();
+    const have = total(player.troops);
+    const count = Math.min(limit, have, armySizePerLevel * player.buildings.main_hall);
+    if (heroes.length === 0 || count < 20) return null;
+    const troops: Troops = {};
+    for (const id of TROOPS) if (player.troops[id]) troops[id] = Math.floor((player.troops[id] * count) / have);
+    const many = maxArmies(player.buildings.main_hall) > 1;
+    return { heroes: heroes.slice(0, many ? 1 : 2), troops };
+  }
+
+  #virtual(): { heroes: HeroId[]; troops: Troops } {
+    const { player } = this;
+    const size = armySizePerLevel * player.buildings.main_hall;
+    const tier = player.buildings.training >= unlocks.secondTier ? 2 : 1;
+    const each = Math.floor(size / 3);
+    const heroes = SECT_HEROES[player.sect].filter((id) => player.heroes[id]).sort((a, b) => player.heroes[b]!.level - player.heroes[a]!.level);
+    return { heroes: heroes.slice(0, 2), troops: { [`guard${tier}`]: each, [`swift${tier}`]: each, [`ranged${tier}`]: each } };
+  }
+
+  #near<K extends WorldObject["kind"]>(kind: K, fits: (object: Extract<WorldObject, { kind: K }>) => boolean): Extract<WorldObject, { kind: K }> | undefined {
+    const { x, y } = this.player;
+    return [...this.game.state.objects.values()]
+      .filter((object): object is Extract<WorldObject, { kind: K }> => object.kind === kind && fits(object as Extract<WorldObject, { kind: K }>))
+      .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  }
+
+  #bandit(minLevel = 1): boolean {
+    const mine = Math.min(total(this.player.troops), armySizePerLevel * this.player.buildings.main_hall);
+    const camp = this.#near("bandit", ({ level, fight }) => !fight && level >= minLevel && bandit(level).troops * 1.5 <= mine);
+    const force = camp && this.#force(mine);
+    return !!force && this.#try("army.send", { mode: "attack", target: { kind: "bandit", id: camp.id }, ...force });
+  }
+
+  /** Cử vừa đủ người để về trong chừng mười phút, chừa quân cho việc khác. Lúc sắp nghỉ thì gánh đầy. */
+  #gather(amount = online(this.game.now + 10 * MINUTE) ? army.gatherPerHour / 6 : Infinity): boolean {
+    const { res } = this.player;
+    const least = (["food", "wood", "iron"] as const).reduce((a, b) => (res[b] < res[a] ? b : a));
+    const node = this.#near("node", ({ by, resource }) => by === null && resource === (this.#wants("techniques") && res.silver < 1_500 ? "silver" : least));
+    const force = node && this.#force(Math.min(Math.ceil((amount * 1.05) / army.loadPerTroop), armySizePerLevel * this.player.buildings.main_hall));
+    return !!force && this.#try("army.send", { mode: "gather", target: { kind: "node", id: node.id }, ...force });
+  }
+
+  /** Do thám trước, rồi đánh môn phái ẩn cư gần nhất mà mình chắc thắng. */
+  #raid(): boolean {
+    const { player, game } = this;
+    const mine = Math.min(total(player.troops), armySizePerLevel * player.buildings.main_hall);
+    const guess = (level: number) => armySizePerLevel * level * npcConfig.troopShare[1] * (1 + 0.03 * level);
+    const victim = [...game.state.players.values()]
+      .filter((other) => other.npc && other.shieldUntil <= game.now && other.buildings.main_hall >= player.buildings.main_hall * raid.tiers[1].ratio)
+      .filter((other) => guess(other.buildings.main_hall) * 1.15 <= mine)
+      .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
+    if (!victim) return false;
+    const target = { kind: "stronghold" as const, id: victim.id };
+    if ((this.#scouted.get(victim.id) ?? -HOUR) < game.now - HOUR && this.#try("scout.send", { target })) {
+      this.#scouted.set(victim.id, game.now);
+      return true;
+    }
+    const force = this.#force(mine);
+    return !!force && this.#try("army.send", { mode: "attack", target, ...force });
+  }
+
+  #scout(): boolean {
+    const { x, y } = this.player;
+    const near = [...this.game.state.players.values()].filter((other) => other.npc).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    return !!near && this.game.armiesOf(this.player.id).every((entry) => entry.mode !== "scout") && this.#try("scout.send", { target: { kind: "stronghold", id: near.id } });
+  }
+
+  #rally(): boolean {
+    const camp = this.#near("bandit", ({ level, fight }) => !fight && bandit(level).troops * 1.5 <= total(this.player.troops));
+    const force = camp && this.#force(armySizePerLevel * this.player.buildings.main_hall);
+    return !!force && this.#try("rally.create", { target: { kind: "bandit", id: camp.id }, waitSec: 120, ...force });
+  }
+
+  #boss(): boolean {
+    const { boss } = this.game.state.world.act;
+    const force = boss && boss.endsAt - this.game.now > 5 * MINUTE && this.#force(armySizePerLevel * this.player.buildings.main_hall);
+    return !!force && this.#try("army.send", { mode: "attack", target: { kind: "boss", id: boss.id }, ...force });
+  }
+
+  #escort(): boolean {
+    const post = this.#near("post", () => true)!;
+    const force = this.#force(armySizePerLevel * this.player.buildings.main_hall);
+    return !!force && [2, 1, 0].some((tier) => this.#try("escort.send", { tier, post: post.id, ...force }));
+  }
+
+  // ───────────── Hoạt động ─────────────
+
+  #arena(): boolean {
+    const { game, player } = this;
+    if (player.act.arena.attempts <= 0) return false;
+    let list: { id: string }[] = [];
+    try {
+      ({ list } = game.execute(player.id, "arena.opponents", {}));
+    } catch (error) {
+      if (!(error instanceof GameError)) throw error;
+    }
+    const heroes = SECT_HEROES[player.sect].filter((id) => player.heroes[id]);
+    const stances = Array.from({ length: arena.rounds }, () => STANCES[Math.floor(game.random() * STANCES.length)]!);
+    return list.length > 0 && this.#try("arena.fight", { opponent: list[Math.floor(game.random() * list.length)]!.id, heroes, stances });
+  }
+
+  /** Đánh ải kế tiếp. Chỉ thử khi tính nhẩm thấy thắng được, như người chơi nhìn lực chiến hai bên. */
+  #campaign(): boolean {
+    const { game, player } = this;
+    const { stars, sweeps } = player.act.campaign;
+    const force = this.#virtual();
+    if (force.heroes.length === 0) return false;
+    const stage = STAGES[stars.length];
+    if (stage && player.buildings.main_hall >= stage.minMainHall) {
+      const result = game.simulate(game.sideOf(player.id, force.heroes, force.troops), game.enemySide("", stage.enemy));
+      if (result.won && total(result.left) / total(force.troops) > campaignStars[1] && this.#try("campaign.fight", { stage: stars.length, ...force })) return true;
+    }
+    return sweeps > campaign.sweepsPerDay - 5 && stars.lastIndexOf(3) >= 0 && this.#try("campaign.sweep", { stage: stars.lastIndexOf(3) });
+  }
+
+  #dungeon(): boolean {
+    const { run } = this.player.act.dungeon;
+    if (run?.offers) return this.#try("dungeon.choose", { index: 0 });
+    if (run) return this.#try("dungeon.fight", {});
+    const force = this.#virtual();
+    return force.heroes.length > 0 && this.#try("dungeon.start", force);
+  }
+
+  #open(): { id: string; objective: Objective }[] {
+    const { act } = this.player;
+    const chapter = CHAPTERS[act.chapter];
+    return act.main.flatMap(({ id, progress, goal, claimed }) => {
+      const quest = claimed || progress >= goal ? undefined : chapter?.quests.find((def) => def.id === id);
+      return quest ? [{ id, objective: quest.objective }] : [];
+    });
+  }
+
+  #wants(what: Objective["what"]): boolean {
+    return this.#open().some(({ objective }) => objective.what === what);
+  }
+
+  #quests(): boolean {
+    return this.#open().some(({ objective }) => {
+      switch (objective.what) {
+        case "bandit":
+          return this.#bandit(objective.minLevel);
+        case "encounter":
+          return this.#bandit();
+        case "heal":
+          return total(this.player.wounded) + total(this.player.healing?.troops ?? {}) === 0 && this.#bandit(2);
+        case "gather":
+          return this.#gather(objective.kind === "count" ? objective.count : undefined);
+        case "scout":
+          return this.#scout();
+        case "raid":
+        case "fragment":
+        case "techniques":
+        case "foreign_techniques":
+          return this.#raid();
+        case "arena":
+          return this.#arena();
+        case "campaign":
+          return this.#campaign();
+        case "dungeon_floor":
+          return this.#dungeon();
+        case "escort":
+          return this.#escort();
+        case "rally":
+          return this.#rally();
+        case "boss":
+          return this.#boss();
+        case "guild":
+          return this.#try("guild.create", { name: "Hội Siêng Năng", tag: "CHAM" });
+        default:
+          return false;
+      }
+    });
+  }
+
+  /** Nhiệm vụ không còn việc nào làm ngay được thì làm việc thường ngày. */
+  #routine(): boolean {
+    const { game } = this;
+    return this.#boss() || this.#dungeon() || this.#arena() || this.#campaign() || this.#escort() || (game.random() < 0.5 ? this.#raid() : this.#bandit()) || this.#gather() || this.#bandit();
+  }
+}
+
+const clock = (ms: number) => `${Math.floor(ms / HOUR)}g${String(Math.floor((ms % HOUR) / MINUTE)).padStart(2, "0")}`;
+const cell = (entry: { done: number; played: number } | undefined) => (entry ? `${clock(entry.done)} (${clock(entry.played)})` : "—");
+
+const days = Number(process.argv[2] ?? 3);
+const bots = SECTS.map((sect, i) => new Bot(sect, 11 + i));
+for (const bot of bots) bot.run(days * DAY);
+
+const header = ["", "Thiếu Lâm", "Hoa Sơn", "Minh Giáo"];
+table("Xong từng chương: giờ đã trôi qua (giờ có mặt)", header, CHAPTERS.map((_, i) => [`Chương ${i + 1}`, ...bots.map((bot) => cell(bot.chapters[i]))]));
+table("Lên từng cấp Chính Điện", header, Array.from({ length: 9 }, (_, i) => [`Cấp ${i + 2}`, ...bots.map((bot) => cell(bot.halls[i + 1]))]));
+const idle = (bot: Bot, from: number, to: number) => bot.busy.slice(from, to).filter((count) => count === 0).length;
+const longest = (bot: Bot) => Math.max(...bot.busy.map((count) => (count === 0 ? "x" : " ")).join("").split(" ").map((run) => run.length));
+table("Số phút không bấm gì", header, [
+  ["10 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 10)))],
+  ["30 phút đầu", ...bots.map((bot) => String(idle(bot, 0, 30)))],
+  ["Giờ đầu", ...bots.map((bot) => String(idle(bot, 0, 60)))],
+  ["Lặng lâu nhất trong giờ đầu", ...bots.map((bot) => String(longest(bot)))],
+]);
+table(
+  `Sau ${days} ngày`,
+  header,
+  [
+    ["Giờ có mặt", ...bots.map((bot) => clock(bot.played))],
+    ["Lực chiến", ...bots.map((bot) => String(bot.game.power("me")))],
+    ["Võ công", ...bots.map((bot) => String(bot.player.learned.length))],
+    ["Ải hành tẩu", ...bots.map((bot) => String(bot.player.act.campaign.stars.length))],
+    ["Việc đang dở", ...bots.map((bot) => bot.player.act.main.filter((quest) => !quest.claimed).map((quest) => `${quest.id} ${quest.progress}/${quest.goal}`).join(", ") || "—")],
+  ],
+);
+if (process.argv.includes("--quests")) table("Giờ có mặt khi xong từng nhiệm vụ", header, CHAPTERS.flatMap((chapter) => chapter.quests).map(({ id }) => [id, ...bots.map((bot) => (bot.quests.has(id) ? clock(bot.quests.get(id)!) : "—"))]));

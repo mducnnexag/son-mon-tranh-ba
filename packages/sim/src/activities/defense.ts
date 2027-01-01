@@ -1,7 +1,7 @@
 /** Thủ Sơn: tám đợt quân máy kéo tới sơn môn của người mở, cả bang đồn trú cùng giữ, điểm chung cho cả bang. */
-import { defense, DEFENSE_MILESTONES, DEFENSE_REWARD, guildDefense, type Troops } from "@smtb/config";
+import { defense, DEFENSE_MILESTONES, DEFENSE_REWARD, guildDefense, type Troops, unlocks } from "@smtb/config";
 import type { Notice } from "@smtb/protocol";
-import type { GameCore, GameEvent, Guild } from "../contract.ts";
+import { type GameCore, GameError, type GameEvent, type Guild } from "../contract.ts";
 import { dayEnd } from "./day.ts";
 import { fail, type Handlers, mergeRewards, scaledFor } from "./shared.ts";
 
@@ -78,16 +78,24 @@ function launchWave(game: GameCore, guild: Guild, host: { id: string; x: number;
   const wave = ++state.wave;
   state.nextWaveAt = game.now + guildDefense.waveGapMs;
   game.touchGuild(guild.id);
-  const from = wavePlace(game, host, wave);
   const level = host.buildings.main_hall;
-  const troops = waveTroops(size, wave, level >= 7);
-  try {
-    if (!from) throw new Error("no place");
-    game.launchNpcArmy({ from, target: { kind: "stronghold", id: host.id }, troops, heroLevel: level + Math.floor(wave / 2), tag: tagOf(guild.id, wave) });
+  if (sendWave(game, guild, host, waveTroops(size, wave, level > unlocks.secondTier), wave, level + Math.floor(wave / 2))) {
     tellGuild(game, guild, { code: "defense_wave", params: { wave } });
-  } catch {
+  } else {
     // Không có đường tới sơn môn: coi như đợt này lạc đường, bang vẫn được điểm.
     repel(game, guild, wave);
+  }
+}
+
+function sendWave(game: GameCore, guild: Guild, host: { id: string; x: number; y: number }, troops: Troops, wave: number, heroLevel: number): boolean {
+  const from = wavePlace(game, host, wave);
+  if (!from) return false;
+  try {
+    game.launchNpcArmy({ from, target: { kind: "stronghold", id: host.id }, troops, heroLevel, tag: tagOf(guild.id, wave) });
+    return true;
+  } catch (error) {
+    if (error instanceof GameError) return false;
+    throw error;
   }
 }
 

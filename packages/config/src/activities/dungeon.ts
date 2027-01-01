@@ -11,18 +11,18 @@ type Floor = {
 };
 
 const floorSource = {
-  f1: { troops: [90, 90, 90] },
-  f2: { troops: [240, 40, 40], hero: "nhat_dau" },
-  f3: { troops: [40, 290, 40], hero: "quy_tieu_that" },
-  f4: { troops: [50, 50, 320], hero: "lao_thiet", techniques: ["han_tung_quyet"] },
-  f5: { troops: [150, 150, 150], hero: "do_tam_dao" },
-  f6: { troops: [400, 50, 50], hero: "giac_hai", techniques: ["moc_con_phap"] },
-  f7: { troops: [60, 420, 60], hero: "tham_tieu_lau", techniques: ["lien_phong_kiem"] },
-  f8: { troops: [70, 70, 430], hero: "co_kiem_no", techniques: ["han_tung_quyet"] },
-  f9: { troops: [290, 290, 30], hero: "da_vo_nguyet", techniques: ["huyet_diem_cong"] },
-  f10: { troops: [30, 310, 310], hero: "co_kiem_no", techniques: ["lien_phong_kiem", "han_tung_quyet"] },
-  f11: { troops: [330, 30, 330], hero: "vien_dung", techniques: ["tinh_tam_cong"] },
-  f12: { troops: [250, 250, 250], hero: "da_vo_nguyet", techniques: ["huyet_diem_cong", "tinh_tam_cong", "han_tung_quyet"] },
+  f1: { troops: [110, 110, 110] },
+  f2: { troops: [300, 50, 50], hero: "nhat_dau" },
+  f3: { troops: [50, 380, 50], hero: "quy_tieu_that" },
+  f4: { troops: [60, 60, 430], hero: "lao_thiet", techniques: ["han_tung_quyet"] },
+  f5: { troops: [210, 210, 210], hero: "do_tam_dao" },
+  f6: { troops: [580, 60, 60], hero: "giac_hai", techniques: ["moc_con_phap"] },
+  f7: { troops: [70, 640, 70], hero: "tham_tieu_lau", techniques: ["lien_phong_kiem"] },
+  f8: { troops: [80, 80, 700], hero: "co_kiem_no", techniques: ["han_tung_quyet"] },
+  f9: { troops: [440, 440, 60], hero: "da_vo_nguyet", techniques: ["huyet_diem_cong"] },
+  f10: { troops: [60, 490, 490], hero: "co_kiem_no", techniques: ["lien_phong_kiem", "han_tung_quyet"] },
+  f11: { troops: [540, 60, 540], hero: "vien_dung", techniques: ["tinh_tam_cong"] },
+  f12: { troops: [420, 420, 420], hero: "da_vo_nguyet", techniques: ["huyet_diem_cong", "tinh_tam_cong", "han_tung_quyet"] },
 } satisfies Record<string, Floor>;
 
 export type FloorId = keyof typeof floorSource;
@@ -35,7 +35,7 @@ export const FLOORS = Object.keys(floorSource) as FloorId[];
 export function floorEnemy(floor: number, armySize: number, mainHall: number): EnemyDef {
   const { troops, ...rest }: Floor = floorSource[FLOORS[floor - 1]!];
   const [guard, swift, ranged] = troops.map((share) => Math.max(1, Math.round((share * armySize) / 1000))) as [number, number, number];
-  return enemyOf({ troops: [guard, swift, ranged], level: Math.round(mainHall + floor / 3), ...(mainHall >= 7 && { tier: 2 as const }), ...rest });
+  return enemyOf({ troops: [guard, swift, ranged], level: Math.round(mainHall + floor / 2), ...(mainHall >= 7 && { tier: 2 as const }), ...rest });
 }
 
 /** Phúc duyên. Mỗi cái lấy được tối đa hai lần trong một chuyến. `heal` là phần quân đã mất được hồi lại ngay. */
@@ -75,7 +75,7 @@ export const DUNGEON_RECORDS: Partial<Record<number, Reward>> = {
   2: { items: { speed_5m: 2 } },
   4: { items: { xp_small: 3 } },
   6: { items: { fragment_any: 1 } },
-  8: { items: { speed_1h: 2, xp_big: 1 } },
+  8: { items: { speed_5m: 3, xp_big: 1 } },
   10: { items: { fragment_any: 1, res_pack: 1 } },
   [dungeon.floors]: { items: { fragment_any: 2, xp_big: 2, shield_8h: 1 } },
 };

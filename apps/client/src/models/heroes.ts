@@ -12,15 +12,9 @@ function beard(b: Sculpt, width: number, length: number, paint: Paint, out = 0.0
   );
 }
 
-/** Mảnh giấy hai mặt. */
-function flap(b: Sculpt, points: readonly P[], paint: Paint, back: Paint = paint): void {
-  b.face(points, paint);
-  b.face([...points].reverse(), back);
-}
-
 function moustache(b: Sculpt, width: number, droop: number, paint: Paint): void {
   for (const k of [-1, 1]) {
-    flap(b, [[0, 0.79, 0.155], [0, 0.815, 0.15], [k * width * 0.6, 0.805, 0.14], [k * width, 0.79 - droop, 0.12], [k * width * 0.5, 0.775, 0.148]], paint);
+    b.flap([[0, 0.79, 0.155], [0, 0.815, 0.15], [k * width * 0.6, 0.805, 0.14], [k * width, 0.79 - droop, 0.12], [k * width * 0.5, 0.775, 0.148]], paint);
   }
 }
 
@@ -57,7 +51,7 @@ function nhatDau(b: Sculpt): void {
     leg(b, [-0.07, 0.28, 0], [-0.11, 0, 0.1], o, { r: 0.055 });
     leg(b, [0.07, 0.28, 0], [0.11, 0, -0.08], o, { r: 0.055 });
     torso(b, o, { sides: 8, hem: [0.19, 0.19], belly: 0.155, wide: 1.02, deep: 0.9, border: C.hoeDark });
-    head(b, o, { sides: 8, s: 1.14, brow: C.woodDark });
+    head(b, o, { sides: 8, s: 1.14, brow: C.woodDark, mood: -0.6 });
     // Má hồng và ba chấm giới trên đầu.
     for (const k of [-1, 1]) {
       const x = k * 0.066;
@@ -125,8 +119,8 @@ function vienDung(b: Sculpt): void {
     moustache(b, 0.13, 0.13, C.hairWhite);
     // Mày trắng dài rủ hai bên.
     for (const k of [-1, 1]) {
-      flap(b, [[k * 0.012, 0.88, 0.152], [k * 0.07, 0.885, 0.142], [k * 0.125, 0.85, 0.12], [k * 0.15, 0.87, 0.1], [k * 0.07, 0.915, 0.14], [k * 0.012, 0.9, 0.152]], C.hairWhite);
-      flap(b, [[k * 0.125, 0.85, 0.12], [k * 0.165, 0.75, 0.09], [k * 0.15, 0.87, 0.1]], C.hairWhite);
+      b.flap([[k * 0.012, 0.88, 0.152], [k * 0.07, 0.885, 0.142], [k * 0.125, 0.85, 0.12], [k * 0.15, 0.87, 0.1], [k * 0.07, 0.915, 0.14], [k * 0.012, 0.9, 0.152]], C.hairWhite);
+      b.flap([[k * 0.125, 0.85, 0.12], [k * 0.165, 0.75, 0.09], [k * 0.15, 0.87, 0.1]], C.hairWhite);
     }
     beads(b, 0.2, 0.17, 0.69, 0.2, 0.03, 13, C.woodDark);
     const hand: P = [-0.36, 0.6, 0.2];
@@ -155,8 +149,7 @@ function laoThiet(b: Sculpt): void {
     // Tạp dề da.
     b.sheet([[[-0.13, 0.6, 0.145], [0.13, 0.6, 0.145]], [[-0.15, 0.4, 0.165], [0.15, 0.4, 0.165]], [[-0.13, 0.13, 0.2], [0.13, 0.13, 0.2]]], C.wood, C.woodDark);
     b.face([[-0.05, 0.27, 0.19], [0.05, 0.27, 0.19], [0.05, 0.35, 0.18], [-0.05, 0.35, 0.18]], C.woodDark);
-    head(b, o, { sides: 8, hairline: "bald", brow: C.hairGrey });
-    b.lathe([[0.152, 0.895], [0.14, 0.93]], 8, C.son, { sz: 0.96 }, "none");
+    head(b, o, { sides: 8, hairline: "bald", brow: C.hairGrey, band: C.son });
     topknot(b, C.hairGrey, C.son);
     beard(b, 0.13, 0.17, C.hairGrey, 0.1);
     moustache(b, 0.1, 0.03, C.hairWhite);
@@ -185,16 +178,13 @@ function thamTieuLau(b: Sculpt): void {
       b.at({ y: -0.34 }, () => {
         torso(b, o, { sides: 8, wide: 0.86, deep: 0.74, hem: [0.15, 0.22], waist: 0.092, border: C.chamLight });
         // Vạt áo dài bay ngược gió.
-        b.sheet(
-          [
-            [[-0.13, 0.42, 0.02], [-0.07, 0.42, -0.08], [0.05, 0.42, -0.08], [0.12, 0.42, 0.02]],
-            [[-0.26, 0.26, -0.1], [-0.13, 0.28, -0.24], [0.1, 0.28, -0.26], [0.24, 0.25, -0.1]],
-            [[-0.32, 0.18, -0.3], [-0.16, 0.25, -0.46], [0.12, 0.27, -0.5], [0.31, 0.16, -0.32]],
-            [[-0.26, 0.2, -0.5], [-0.14, 0.33, -0.66], [0.13, 0.34, -0.72], [0.28, 0.16, -0.54]],
-          ],
-          C.paper,
-          C.chamLight,
-        );
+        for (const [x, spread, up, paint] of [[-0.09, -0.34, 0.02, C.paper], [0.09, 0.3, -0.06, C.paper], [0, 0.0, 0.14, C.cham]] as const) {
+          const half = (k: number, w: number, y: number, z: number): P[] => {
+            const c = x + (spread - x) * k;
+            return [[c - w, y, z + 0.02], [c, y + w * 0.5, z - 0.03], [c + w, y, z + 0.02]];
+          };
+          b.sheet([half(0, 0.055, 0.43, -0.05), half(0.35, 0.095, 0.25 + up, -0.24), half(0.7, 0.085, 0.2 + up, -0.48), half(1, 0.004, 0.27 + up, -0.78)], paint, C.chamLight);
+        }
         head(b, o, { sides: 8, brow: C.hair });
         topknot(b, C.hair, C.cham, 0.9);
         b.tube([[0, 1.05, -0.06], [0.03, 1.0, -0.24], [0.02, 0.86, -0.4], [0.06, 0.78, -0.58]], [0.045, 0.06, 0.05, 0], 5, C.hair);
@@ -220,14 +210,15 @@ function coKiemNo(b: Sculpt): void {
       const z = -0.13 - (i % 2) * 0.035;
       const at = (t: number): P => [d[0] * t, 0.46 + d[1] * t, z + d[2] * t];
       const reach = 0.5 + (i % 2 ? 0 : 0.06);
-      b.tube([at(-0.24), at(reach)], [0.022, 0.034], 4, paint);
-      b.aim(at(reach), d, [d[1], -d[0], 0], () => b.box(0.03, 0.13, 0.055, C.hoe, { y: -0.065 }, { under: true }));
-      b.tube([at(reach + 0.02), at(reach + 0.15)], 0.02, 4, C.paper2);
-      b.tube([at(reach + 0.14), at(reach + 0.18)], 0.03, 4, C.hoe);
+      b.tube([at(-0.26), at(reach)], [0, 0.036], 4, paint, "end");
+      const [x, y, zz] = at(reach);
+      const [ux, uy] = [d[1] * 0.07, -d[0] * 0.07];
+      b.tube([[x - ux, y - uy, zz], [x + ux, y + uy, zz]], 0.03, 3, C.hoe);
+      b.tube([at(reach + 0.02), at(reach + 0.13), at(reach + 0.18)], [0.02, 0.022, 0.032], 4, [C.paper2, C.hoe], "end");
     });
     leg(b, [-0.06, 0.3, 0], [-0.1, 0, 0.06], o, { r: 0.048 });
     leg(b, [0.06, 0.3, 0], [0.1, 0, -0.02], o, { r: 0.048 });
-    torso(b, o, { sides: 8, wide: 0.95, deep: 0.78, hem: [0.185, 0.1], waist: 0.1, border: C.chamDark });
+    torso(b, o, { sides: 8, wide: 0.95, deep: 0.78, hem: [0.185, 0.1], waist: 0.1 });
     b.tube([[0.15, 0.66, 0.02], [0.02, 0.54, 0.125], [-0.11, 0.4, 0.07]], 0.02, 3, C.woodDark);
     head(b, o, { sides: 8, brow: C.hairGrey });
     topknot(b, C.hairGrey, C.ink);
@@ -316,25 +307,24 @@ function doTamDao(b: Sculpt): void {
   });
 }
 
-/** Trăng khuyết đỏ nằm trong quầng trăng tối, mặt hướng +z. */
+/** Vầng trăng khuyết đỏ sau lưng, mở về phía trên bên phải. */
 function bloodMoon(b: Sculpt, r: number): void {
-  const disc = Array.from({ length: 14 }, (_, i): P2 => [Math.sin((i / 14) * Math.PI * 2) * r, Math.cos((i / 14) * Math.PI * 2) * r]);
-  b.plate(disc, 0.03, "#7a1d15", {}, C.son);
-  // Lưỡi liềm mở về phía trên bên phải.
-  const middle = Math.PI * 1.25;
-  const rim = (t: number, k: number, shift: number): P2 => {
-    const a = middle + (t - 0.5) * 4.2;
+  const middle = Math.PI * 1.3;
+  const arc = (t: number, k: number, shift: number): P2 => {
+    const a = middle + (t - 0.5) * 4.5;
     return [Math.cos(a) * r * k - Math.cos(middle) * shift, Math.sin(a) * r * k - Math.sin(middle) * shift];
   };
-  const outer = Array.from({ length: 10 }, (_, i) => rim(i / 9, 0.93, 0));
-  const inner = Array.from({ length: 6 }, (_, i) => rim((6.5 - i) / 8, 0.72, r * 0.25));
-  b.plate([...outer, ...inner], 0.02, "!#e2452b", { z: 0.022 });
+  const outer = Array.from({ length: 12 }, (_, i) => arc(i / 11, 1, 0));
+  const inner = Array.from({ length: 8 }, (_, i) => arc((8.5 - i) / 10, 0.76, r * 0.34));
+  b.plate([...outer, ...inner], 0.06, "!#e0442a", {}, C.sonDark);
 }
 
 function daVoNguyet(b: Sculpt): void {
-  const o: Outfit = { robe: C.ink, trim: C.sonDark, belt: C.silver, pants: C.ink, shoe: C.ink, skin: C.skinPale, hair: C.ink };
+  // Áo đen ánh tím: đen tuyền thì mất hết nếp gấp khi đứng trong bóng.
+  const night = "#4b4150";
+  const o: Outfit = { robe: night, trim: C.sonDark, belt: C.silver, pants: C.coal, shoe: C.ink, skin: C.skinPale, hair: "#3a3236" };
   b.at({ s: 0.8 }, () => {
-    b.at({ y: 0.97, z: -0.27 }, () => bloodMoon(b, 0.42));
+    b.at({ y: 0.98, z: -0.25 }, () => bloodMoon(b, 0.46));
     leg(b, [-0.06, 0.3, 0], [-0.08, 0, 0.05], o, { r: 0.05 });
     leg(b, [0.06, 0.3, 0], [0.09, 0, 0], o, { r: 0.05 });
     torso(b, o, { sides: 8, wide: 1, deep: 0.78, hem: [0.17, 0.06], waist: 0.098, border: C.son });
@@ -345,9 +335,9 @@ function daVoNguyet(b: Sculpt): void {
         const a = (0.24 + (i / (columns - 1)) * 1.52) * Math.PI;
         return [Math.sin(a) * r * sx, y(i), Math.cos(a) * r * 0.82 - 0.02];
       });
-    b.sheet([row(0.38, (i) => (i % 2 ? 0 : 0.1), 1.12), row(0.26, () => 0.38, 1.1), row(0.215, () => 0.63, 1.1), row(0.165, () => 0.72, 1.05)], C.ink, C.son);
+    b.sheet([row(0.38, (i) => (i % 2 ? 0 : 0.1), 1.12), row(0.26, () => 0.38, 1.1), row(0.215, () => 0.63, 1.1), row(0.165, () => 0.72, 1.05)], night, C.son);
     // Cổ áo dựng cao.
-    b.sheet([row(0.13, () => 0.69), row(0.21, (i) => (i === 0 || i === columns - 1 ? 0.78 : 0.89))], C.ink, C.son);
+    b.sheet([row(0.13, () => 0.69), row(0.21, (i) => (i === 0 || i === columns - 1 ? 0.78 : 0.89))], "#5d5163", C.son);
     head(b, o, { sides: 8, eyes: C.sonDark, brow: C.ink });
     // Tóc dài, mũ bạc.
     b.sheet(
@@ -356,10 +346,10 @@ function daVoNguyet(b: Sculpt): void {
         [[-0.155, 0.7, 0.01], [-0.07, 0.68, -0.18], [0.07, 0.68, -0.18], [0.155, 0.7, 0.01]],
         [[-0.14, 0.9, -0.02], [-0.06, 0.92, -0.15], [0.06, 0.92, -0.15], [0.14, 0.9, -0.02]],
       ],
-      C.ink,
+      o.hair!,
     );
     b.lathe([[0.07, 0.985], [0.085, 1.03], [0.05, 1.03]], 6, C.silver, { z: -0.01 });
-    flap(b, [[-0.03, 1.02, 0.06], [0.03, 1.02, 0.06], [0, 1.14, 0.05]], C.silver);
+    b.flap([[-0.03, 1.02, 0.06], [0.03, 1.02, 0.06], [0, 1.14, 0.05]], C.silver);
     const right: P = [-0.36, 0.64, 0.26];
     arm(b, [-0.15, 0.655, 0.02], [-0.28, 0.54, 0.12], right, C.coal, o.skin, { r: 0.05, cuff: 0.085, trim: C.son });
     flame(b, 0.07, 0.24, { x: right[0] - 0.01, y: right[1] + 0.02, z: right[2] + 0.02 }, 2);
@@ -392,10 +382,9 @@ export function banditChief(b: Sculpt): void {
         const a = (i / 12) * Math.PI * 2;
         return [Math.sin(a) * r(i), y(i), Math.cos(a) * r(i) * 0.68];
       });
-    b.sheet([around((i) => (i % 2 ? 0.34 : 0.27), (i) => (i % 2 ? 0.55 : 0.63)), around(() => 0.13, () => 0.735)], C.woodDark, C.wood);
-    head(b, o, { sides: 8, brow: C.ink });
+    b.sheet([around((i) => (i % 2 ? 0.37 : 0.25), (i) => (i % 2 ? 0.5 : 0.63)), around(() => 0.13, () => 0.735)], C.woodDark, C.wood);
+    head(b, o, { sides: 8, brow: C.ink, band: C.sonDark });
     b.face([[0.008, 0.815, 0.148], [0.062, 0.815, 0.146], [0.062, 0.88, 0.146], [0.008, 0.88, 0.148]], C.ink);
-    b.lathe([[0.153, 0.9], [0.145, 0.935]], 8, C.sonDark, { sz: 0.96 }, "none");
     topknot(b, C.hair, C.sonDark, 1.4);
     beard(b, 0.14, 0.2, C.hair, 0.05);
     arm(b, [-0.23, 0.655, 0], [-0.4, 0.5, 0.02], [-0.42, 0.58, 0.2], o.robe, o.skin, { r: 0.075, cuff: 0.06, trim: o.skin });
@@ -412,22 +401,22 @@ export function banditChief(b: Sculpt): void {
 
 /** Ma đầu: mặt nạ quỷ, bờm trắng, giáp vảy, cờ lệnh sau lưng kiểu tuồng, đứng trên đài đá nứt lửa. */
 export function boss(b: Sculpt): void {
-  b.rock(0.98, 0.3, C.coal, {}, { sides: 11, top: C.stoneDark });
+  b.rock(0.96, 0.3, C.coal, {}, { sides: 11, top: C.stoneDark });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.3;
-    b.at({ x: Math.sin(a) * 0.96, z: Math.cos(a) * 0.96, ry: a }, () => {
+    b.at({ x: Math.sin(a) * 0.86, z: Math.cos(a) * 0.86, ry: a }, () => {
       if (i % 2) b.rock(0.2, 0.3, C.coal, {}, { sides: 5 });
-      else flame(b, 0.16, 0.46, {}, 2);
+      else flame(b, 0.18, 0.62, {}, 2);
     });
   }
   const o: Outfit = { robe: C.ink, trim: C.sonDark, belt: C.hoe, pants: C.coal, shoe: C.ink, skin: C.son, hair: C.hairWhite };
-  b.at({ y: 0.27, s: 1.55 }, () => {
+  b.at({ y: 0.27, s: 1.75 }, () => {
     // Bốn lá cờ lệnh xòe sau lưng.
     for (const [i, a] of [-0.85, -0.34, 0.34, 0.85].entries()) {
       const d: P = [Math.sin(a), Math.cos(a), -0.12];
       const at = (t: number, x = 0, y = 0): P => [d[0] * t + x, 0.5 + d[1] * t + y, -0.17 + d[2] * t];
       b.tube([at(0), at(0.88)], 0.014, 3, C.hoeDark);
-      flap(b, [at(0.44), at(0.66, Math.sign(a) * 0.24, 0.02), at(0.85)], i % 2 ? C.son : C.hoe, C.sonDark);
+      b.flap([at(0.44), at(0.66, Math.sign(a) * 0.24, 0.02), at(0.85)], i % 2 ? C.son : C.hoe, C.sonDark);
     }
     leg(b, [-0.13, 0.32, 0], [-0.22, 0, 0.1], o, { r: 0.085, sides: 5 });
     leg(b, [0.13, 0.32, 0], [0.22, 0, 0], o, { r: 0.085, sides: 5 });
@@ -459,7 +448,7 @@ export function boss(b: Sculpt): void {
       for (const k of [-1, 1]) {
         const eye: P[] = [[k * 0.014, 0.832, 0.143], [k * 0.062, 0.845, 0.143], [k * 0.07, 0.882, 0.14], [k * 0.014, 0.855, 0.146]];
         b.face(k > 0 ? eye : eye.reverse(), C.fireCore);
-        flap(b, [[k * 0.005, 0.862, 0.152], [k * 0.08, 0.9, 0.145], [k * 0.095, 0.945, 0.14], [k * 0.005, 0.888, 0.155]], C.ink);
+        b.flap([[k * 0.005, 0.862, 0.152], [k * 0.08, 0.9, 0.145], [k * 0.095, 0.945, 0.14], [k * 0.005, 0.888, 0.155]], C.ink);
         // Nanh và sừng.
         b.tube([[k * 0.045, 0.755, 0.13], [k * 0.06, 0.775, 0.16], [k * 0.055, 0.82, 0.165]], [0.014, 0.014, 0], 3, C.paper);
         b.tube([[k * 0.09, 0.93, 0.05], [k * 0.22, 1.0, 0.07], [k * 0.27, 1.14, 0.06], [k * 0.22, 1.28, 0.04]], [0.045, 0.042, 0.028, 0], 5, [C.coal, C.coal, C.hoe]);

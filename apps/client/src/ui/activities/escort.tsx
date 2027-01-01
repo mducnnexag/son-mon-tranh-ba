@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { signal } from "@preact/signals";
 import { escort as rules, ESCORT_BONUS, scaledReward } from "@smtb/config";
 import type { MapObject, PlayerView } from "@smtb/protocol";
+import { escortCargo } from "@smtb/text";
 import { objects, objectsRev, world } from "../../state/game.ts";
 import { panel, selection } from "../../state/ui.ts";
 import { Button, Icon, RewardList, run, toast } from "../kit/index.tsx";
@@ -63,12 +64,12 @@ export function Escort({ player }: { player: PlayerView }) {
           <button key={i} type="button" role="radio" aria-checked={tier === i} data-tier={i} onClick={() => setTier(i)} data-testid={`escort-tier-${i}`}>
             <Icon name={(["bag", "elixir", "chest"] as const)[i]!} tone="var(--hoe)" />
             <span class="grow">
-              <b>{text.tiers[i]}</b>
-              <small>{text.tierAbout[i]}</small>
-            </span>
-            <span class="b-cargo-pay">
-              <RewardList reward={{ res: { silver: t.silverPerLevel * level } }} />
-              <RewardList reward={scaledReward(ESCORT_BONUS[i] ?? {}, level)} />
+              <b>{escortCargo[i]?.name}</b>
+              <small>{escortCargo[i]?.about}</small>
+              <span class="b-cargo-pay">
+                <RewardList reward={{ res: { silver: t.silverPerLevel * level } }} />
+                <RewardList reward={scaledReward(ESCORT_BONUS[i] ?? {}, level)} />
+              </span>
             </span>
           </button>
         ))}

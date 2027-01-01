@@ -35,6 +35,9 @@ const words = {
 export const slotIcons: Record<SlotId, IconName> = { internal: "morale", external: "attack", lightness: "swift" };
 export const slotTones: Record<SlotId, string> = { internal: "var(--hoe)", external: "var(--son)", lightness: "var(--cham)" };
 
+/** Tiêu đề đã nói "khi đầy nộ" hay "luôn có hiệu lực", phần mô tả không lặp lại. */
+const effectOf = (hero: HeroId) => heroText[hero].effect.replace(/^(Đầy nộ|Luôn có hiệu lực): /, "").replace(/^./, (c) => c.toUpperCase());
+
 /** Người đang xem, nhớ giữa các lần mở bảng. */
 const viewing = signal<HeroId | null>(null);
 
@@ -136,7 +139,7 @@ function Detail({ hero }: { hero: HeroView }) {
       <section class="art">
         <small>{spec.active ? words.skillActive : words.skillPassive}</small>
         <h3>{info.skill}</h3>
-        <p>{info.effect.replace(/^(Đầy nộ|Luôn có hiệu lực): /, "").replace(/^./, (c) => c.toUpperCase())}</p>
+        <p>{effectOf(hero.id)}</p>
         <p class="muted">{words.onlyChief}</p>
       </section>
 
@@ -169,7 +172,7 @@ function Locked({ hero, level }: { hero: HeroId; level: number }) {
       <section class="art">
         <small>{specs[hero].active ? words.skillActive : words.skillPassive}</small>
         <h3>{info.skill}</h3>
-        <p>{info.effect}</p>
+        <p>{effectOf(hero)}</p>
       </section>
       <div class="card row">
         <Icon name="lock" />

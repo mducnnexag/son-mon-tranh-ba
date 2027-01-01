@@ -107,7 +107,7 @@ function Upgrade({ building }: { building: BuildingId }) {
           <div key={s.label}>
             <span>{s.label}</span>
             <b class="num">{s.now}</b>
-            {s.next !== null && (
+            {s.next !== null && s.next !== s.now && (
               <>
                 <Icon name="arrow" />
                 <b class="num next">{s.next}</b>

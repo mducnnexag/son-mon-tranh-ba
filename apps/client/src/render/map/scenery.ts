@@ -5,8 +5,9 @@ import { ModelPool } from "../common/batches.ts";
 import { paper } from "../common/materials.ts";
 import { modelSize } from "../common/model-size.ts";
 import { clamp, hash2, noise2 } from "../common/noise.ts";
-import { farTree } from "../common/simple-shapes.ts";
-import type { Surface } from "./surface.ts";
+import { farTree, tuft } from "../common/simple-shapes.ts";
+import { deck } from "./deck.ts";
+import { ARCH_MAX, bridgeSpan, type Surface } from "./surface.ts";
 
 /** Cảnh vật chia thành từng cụm nhỏ để chỉ chép phần trong khung nhìn. */
 const BUCKET = 8;
@@ -60,7 +61,9 @@ export class Scenery {
       receive: false,
       lookup: (id) => (id.startsWith("far:") ? farTree(id.slice(4)) : getModel(id as ModelId)),
     });
-    this.#rest = new ModelPool(paper("still"));
+    this.#rest = new ModelPool(paper("still"), { 
+      lookup: (id) => (id === "tuft" ? tuft() : id.startsWith("deck") ? deck(id === "deck:end") : getModel(id as ModelId)),
+    });
     this.group.add(this.#trees.group, this.#rest.group);
   }
 
@@ -92,7 +95,11 @@ export class Scenery {
           const count = Math.ceil((list.length / 16) * share);
           this.#trees.copy(far ? `far:${kind}` : `tree:${kind}`, list, count);
         }
-        for (const [id, list] of bucket.rest) this.#rest.copy(id, list, list.length / 16);
+        for (const [id, list] of bucket.rest) {
+          // Bụi cỏ chỉ thấy được khi nhìn gần.
+          if (id === "tuft" && far) continue;
+          this.#rest.copy(id, list, list.length / 16);
+        }
       }
     }
     this.#trees.end();
@@ -111,13 +118,19 @@ export class Scenery {
     const inside = (c: { x: number; y: number }) => Math.floor(c.x / BUCKET) === bx && Math.floor(c.y / BUCKET) === by;
     for (const bridge of this.#surface.bridges) {
       if (!inside(bridge)) continue;
-      const model = modelSize("bridge");
-      // Model cầu nằm dọc theo cạnh dài nhất của nó.
-      const long = model.z >= model.x;
-      const along = (bridge.length + 1.2) / Math.max(0.1, long ? model.z : model.x);
-      const across = Math.min(bridge.width, 3) / Math.max(0.1, long ? model.x : model.z);
-      const angle = (bridge.along === "x") === long ? Math.PI / 2 : 0;
-      put(rest, "bridge", bridge.x, 0, bridge.y, angle, long ? across : along, 1, long ? along : across);
+      const turned = bridge.along === "x" ? Math.PI / 2 : 0;
+      const wide = Math.min(bridge.width, 3);
+      if (bridge.length <= ARCH_MAX) {
+        const model = modelSize("bridge");
+        put(rest, "bridge", bridge.x, 0, bridge.y, turned, (wide * 0.9) / model.x, 1, bridgeSpan(bridge) / model.z);
+        continue;
+      }
+      for (let i = 0; i < bridge.length; i++) {
+        const t = i + 0.5 - bridge.length / 2;
+        const [x, z] = bridge.along === "x" ? [bridge.x + t, bridge.y] : [bridge.x, bridge.y + t];
+        const end = i === 0 || i === bridge.length - 1;
+        put(rest, end ? "deck:end" : "deck", x, 0, z, turned + (i === 0 ? Math.PI : 0), wide / 3, 1, 1);
+      }
     }
     for (const pass of this.#surface.passes) {
       if (!inside(pass)) continue;
@@ -131,7 +144,7 @@ export class Scenery {
     const surface = this.#surface;
     const kind = surface.kind(x, y);
     const roll = hash2(x, y, 11);
-    const at = (salt: number) => [x + 0.15 + hash2(x, y, salt) * 0.7, y + 0.15 + hash2(x, y, salt + 1) * 0.7] as const;
+    const at = (salt: number) => [x + 0.04 + hash2(x, y, salt) * 0.92, y + 0.04 + hash2(x, y, salt + 1) * 0.92] as const;
     const tree = (salt: number, species: string, low: number, high: number) => {
       const [tx, tz] = at(salt);
       const grow = low + hash2(x, y, salt + 2) * (high - low);
@@ -149,6 +162,10 @@ export class Scenery {
       return;
     }
     const shore = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => surface.kind(x + dx!, y + dy!) === Ground.water);
+    if (hash2(x, y, 70) < 0.55) {
+      const [tx, tz] = at(71);
+      put(rest, "tuft", tx, surface.at(tx, tz) - 0.01, tz, hash2(x, y, 73) * 6.28, 0.8 + hash2(x, y, 74) * 0.7);
+    }
     if (roll < (shore ? 0.1 : 0.022)) tree(20, shore ? "bamboo" : this.#species(x, y, 0), 0.75, 1.05);
     else if (roll > 0.984 || (shore && roll > 0.94)) {
       const [rx, rz] = at(50);
@@ -168,17 +185,20 @@ export class Scenery {
         if (near === Ground.pass) soft = true;
       }
     }
-    if (inner && x % PEAK_GAP === 1 && y % PEAK_GAP === 1) {
+    for (let d = 2; d <= 3; d++) {
+      if ([[d, 0], [-d, 0], [0, d], [0, -d], [d - 1, d - 1], [1 - d, d - 1], [d - 1, 1 - d], [1 - d, 1 - d]].some(([dx, dy]) => surface.kind(x + dx!, y + dy!) === Ground.pass)) soft = true;
+    }
+    if (inner && !soft && x % PEAK_GAP === 1 && y % PEAK_GAP === 1) {
       const px = x + 0.5 + (hash2(x, y, 60) - 0.5) * 1.3;
       const pz = y + 0.5 + (hash2(x, y, 61) - 0.5) * 1.3;
       const ground = surface.at(px, pz);
-      const size = ground > 2.8 ? 3 : ground > 1.7 ? 2 : 1;
+      const size = ground > 1.9 ? 3 : ground > 1.35 ? 2 : 1;
       const id = `peak:${size}` as ModelId;
-      const wide = (2.9 + size * 0.55 + hash2(x, y, 62) * 0.9) / Math.max(0.1, Math.max(modelSize(id).x, modelSize(id).z));
-      put(rest, id, px, Math.max(0.5, ground - 0.75), pz, hash2(x, y, 63) * 6.28, wide, wide * (0.85 + hash2(x, y, 64) * 0.4));
+      const wide = (3.3 + size * 0.45 + hash2(x, y, 62) * 0.9) / Math.max(modelSize(id).x, modelSize(id).z);
+      const tall = (1.2 + size * 0.75 + hash2(x, y, 64) * 0.9) / modelSize(id).y;
+      put(rest, id, px, Math.max(0.4, ground - 0.6), pz, hash2(x, y, 63) * 6.28, wide, tall);
       return;
     }
-    if (soft) return;
     if (!inner && roll < 0.5) tree(20, "pine", 0.6, 1);
     else if (inner && roll < 0.14) tree(20, "pine", 0.55, 0.9);
     else if (roll > 0.9) {
@@ -191,6 +211,6 @@ export class Scenery {
   /** Mỗi vùng có một loại cây chính, pha ít loại khác. */
   #species(x: number, y: number, i: number): string {
     const zone = noise2(x / 15, y / 15, 21) + (hash2(x, y, 22 + i) - 0.5) * 0.22;
-    return zone < 0.36 ? "maple" : zone < 0.58 ? "pine" : zone < 0.74 ? "bamboo" : "plum";
+    return zone < 0.27 ? "maple" : zone < 0.56 ? "pine" : zone < 0.76 ? "bamboo" : "plum";
   }
 }

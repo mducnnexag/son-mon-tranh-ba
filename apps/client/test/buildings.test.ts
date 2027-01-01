@@ -1,0 +1,54 @@
+import { expect, test } from "vitest";
+import { BUILDINGS, buildCost, MAX_BUILDING_LEVEL, unlocks, type BuildingId } from "@smtb/config";
+import { buildingStats, hallUnlocks, suggestBuilding, upgradeBlock } from "../src/ui/logic/buildings.ts";
+import { lastScout } from "../src/ui/logic/foes.ts";
+import { learnable } from "../src/ui/logic/tasks.ts";
+
+const rich = { food: 1e9, wood: 1e9, iron: 1e9, silver: 1e9 };
+const at = (level: number, over: Partial<Record<BuildingId, number>> = {}) => ({ ...(Object.fromEntries(BUILDINGS.map((b) => [b, level])) as Record<BuildingId, number>), ...over });
+const queue = (building: BuildingId) => ({ id: building, building, level: 2, start: 0, end: 1, helps: 0 });
+
+test("lý do chưa nâng cấp được", () => {
+  const player = { buildings: at(3, { main_hall: 4 }), builds: [] };
+  expect(upgradeBlock(player, rich, "farm")).toBeNull();
+  expect(upgradeBlock({ ...player, buildings: at(4) }, rich, "farm")).toBe("main_hall");
+  expect(upgradeBlock({ ...player, buildings: at(4) }, rich, "main_hall")).toBeNull();
+  expect(upgradeBlock({ ...player, buildings: at(MAX_BUILDING_LEVEL) }, rich, "main_hall")).toBe("max");
+  expect(upgradeBlock({ ...player, builds: [queue("farm")] }, rich, "farm")).toBe("building");
+  expect(upgradeBlock({ ...player, builds: [queue("farm"), queue("wall")] }, rich, "clinic")).toBe("queue");
+  const cost = buildCost("farm", 4);
+  expect(upgradeBlock(player, { ...rich, wood: cost.wood - 1 }, "farm")).toBe("resources");
+  expect(upgradeBlock(player, { ...rich, ...cost }, "farm")).toBeNull();
+});
+
+test("gợi ý nhà thấp nhất, và Chính Điện khi mọi nhà đã theo kịp", () => {
+  expect(suggestBuilding({ buildings: at(3, { main_hall: 4, clinic: 1 }), builds: [] })).toBe("clinic");
+  expect(suggestBuilding({ buildings: at(4), builds: [] })).toBe("main_hall");
+  expect(suggestBuilding({ buildings: at(MAX_BUILDING_LEVEL), builds: [] })).toBeNull();
+});
+
+test("mọi công trình đều có chỉ số, cấp tối đa thì không còn cấp sau", () => {
+  for (const b of BUILDINGS) {
+    expect(buildingStats(b, 1).every((s) => s.now !== "" && s.next !== null)).toBe(true);
+    expect(buildingStats(b, MAX_BUILDING_LEVEL).every((s) => s.next === null)).toBe(true);
+  }
+});
+
+test("Chính Điện: những gì mở ra xếp theo cấp, có hiệp khách của đúng phái", () => {
+  const list = hallUnlocks("hoa_son");
+  expect(list.map((u) => u.level)).toEqual(list.map((u) => u.level).toSorted((a, b) => a - b));
+  expect(list.filter((u) => u.text.endsWith("gia nhập")).map((u) => u.level)).toEqual([unlocks.secondHero, unlocks.thirdHero]);
+});
+
+test("tin do thám: lấy đúng chỗ, bỏ qua báo cáo loại khác", () => {
+  const scout = (x: number, n: number) => ({ id: String(n), at: n, read: true, kind: "scout", target: { kind: "stronghold", x, y: 5, name: "" }, troops: { guard1: n } });
+  const reports = [{ id: "b", at: 9, read: true, kind: "battle", target: { x: 3, y: 5 } }, scout(4, 8), scout(3, 7), scout(3, 1)] as unknown as Parameters<typeof lastScout>[0];
+  expect(lastScout(reports, { x: 3, y: 5 })?.troops).toEqual({ guard1: 7 });
+  expect(lastScout(reports, { x: 9, y: 5 })).toBeNull();
+});
+
+test("tham ngộ: cần đủ mảnh, đủ bạc và chưa học", () => {
+  const player = { fragments: { tinh_tam_cong: 3, moc_con_phap: 5, thach_giai_bo: 2 }, learned: ["moc_con_phap"], learnCost: 2_000 } as unknown as Parameters<typeof learnable>[0];
+  expect(learnable(player, 2_000)).toEqual(["tinh_tam_cong"]);
+  expect(learnable(player, 1_999)).toEqual([]);
+});

@@ -1,0 +1,432 @@
+/** Chiến báo: danh sách và chi tiết từng loại tin. */
+import { useEffect, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { RESOURCES, type Resources, type Troops, TROOPS } from "@smtb/config";
+import type { ReportBody, ReportPlace, ReportView, SideReport, Target } from "@smtb/protocol";
+import { countTroops } from "@smtb/sim/shared";
+import { contests, heroes, resourceNames, techniques, troopNames } from "@smtb/text";
+import { send } from "../../net/link.ts";
+import { me, objects, reports, strongholds, worldNow, worldSeconds } from "../../state/game.ts";
+import { panel } from "../../state/ui.ts";
+import { BranchBar } from "../activities/branches.tsx";
+import { LootGrid, lootOf } from "../activities/celebrate.tsx";
+import { showBattle } from "../activities/fight.tsx";
+import { flyTo } from "../activities/go.ts";
+import { ago, Button, Crest, Empty, full, HeroPortrait, Icon, Sheet, Tabs, TroopIcon, type IconName } from "../kit/index.tsx";
+import { common, reportText as text } from "../text-b.ts";
+import { Scenery, Stamp, type SceneryKind } from "../activities/art.tsx";
+import { BattleChart } from "./battle-chart.tsx";
+import { explainBattle, type Battle } from "./report-explain.ts";
+
+type Tone = "good" | "bad" | "plain";
+type Filter = "all" | "battle" | "other";
+
+const placeName = (place: ReportPlace): string => {
+  const base = place.name || text.places[place.kind];
+  return place.level && !place.name ? `${base} cấp ${place.level}` : base;
+};
+
+/** Tên, biểu tượng và màu của một tin, dùng ở danh sách và đầu trang chi tiết. */
+export function headline(r: ReportBody): { title: string; note: string; icon: IconName; tone: Tone } {
+  switch (r.kind) {
+    case "battle": {
+      const home = r.role === "defend" && r.place.kind === "stronghold";
+      return {
+        title: home ? text.defendHome(r.foe.name || text.places.bandit) : r.role === "defend" ? text.defendField(r.foe.name || text.places.army) : text.attackPlace(placeName(r.place)),
+        note: text.outcome[r.outcome],
+        icon: home ? "shield" : "attack",
+        tone: r.outcome === "win" ? "good" : r.outcome === "loss" ? "bad" : "plain",
+      };
+    }
+    case "gather":
+      return { title: text.gatherTitle(resourceNames[r.resource].toLowerCase()), note: `+${full(r.amount)}`, icon: r.resource, tone: "plain" };
+    case "scout":
+      return { title: text.scoutTitle(placeName(r.target)), note: full(countTroops(r.troops)), icon: "scout", tone: "plain" };
+    case "scouted":
+      return { title: text.scoutedTitle(r.byName), note: "", icon: "scout", tone: "bad" };
+    case "escort":
+      return { title: r.outcome === "done" ? text.escortDone : text.escortRobbed(r.byName), note: text.silver(r.silver), icon: "escort", tone: r.outcome === "done" ? "good" : "bad" };
+    case "boss":
+      return { title: text.bossTitle(r.defeated), note: text.rank(r.rank), icon: "infamy", tone: r.defeated ? "good" : "plain" };
+    case "contest":
+      return { title: text.contestTitle(contests[r.board]?.name ?? ""), note: text.rank(r.rank), icon: "ranking", tone: "good" };
+    case "guild_defense":
+      return { title: text.defenseTitle, note: text.waves(r.waves), icon: "shield", tone: r.points > 0 ? "good" : "bad" };
+  }
+}
+
+/** Đổi ngay trên máy rồi mới báo máy chủ: đánh dấu đã đọc không cần bắt người chơi chờ. */
+export function markRead(ids: string[]): void {
+  const fresh = ids.filter((id) => reports.peek().some((r) => r.id === id && !r.read));
+  if (!fresh.length) return;
+  reports.value = reports.peek().map((r) => (fresh.includes(r.id) ? { ...r, read: true } : r));
+  void send("report.read", { ids: fresh }).catch(() => undefined);
+}
+
+export function ReportsPanel({ id }: { id?: string | undefined }) {
+  void worldSeconds.value;
+  const [filter, setFilter] = useState<Filter>("all");
+  const all = reports.value;
+  const open = id === undefined ? undefined : all.find((r) => r.id === id);
+  useEffect(() => void (open && markRead([open.id])), [open?.id]);
+  if (open) return <Detail report={open} />;
+
+  const unread = all.filter((r) => !r.read);
+  const list = all.filter((r) => filter === "all" || (r.kind === "battle") === (filter === "battle"));
+  return (
+    <Sheet
+      title={text.title}
+      testid="reports-panel"
+      tabs={
+        <Tabs
+          value={filter}
+          onChange={setFilter}
+          tabs={[
+            { id: "all", label: text.all, badge: unread.length },
+            { id: "battle", label: text.battle },
+            { id: "other", label: text.other },
+          ]}
+        />
+      }
+    >
+      {unread.length > 0 && (
+        <Button icon="check" kind="quiet" onClick={() => markRead(unread.map((r) => r.id))} testid="reports-read-all" class="b-read-all">
+          {text.readAll}
+        </Button>
+      )}
+      {list.length === 0 ? (
+        <Empty icon="report">
+          <b>{text.empty}</b>
+          <p>{text.emptyHint}</p>
+        </Empty>
+      ) : (
+        <ul class="b-reports">
+          {list.map((r) => {
+            const { title, note, icon, tone } = headline(r);
+            return (
+              <li key={r.id}>
+                <button type="button" class="b-report" data-unread={!r.read || undefined} data-tone={tone} onClick={() => (panel.value = { kind: "reports", id: r.id })} data-testid={`report-${r.id}`}>
+                  <span class="b-report-mark">
+                    <Icon name={icon} />
+                  </span>
+                  <span class="grow">
+                    <b class="b-clamp">{title}</b>
+                    <small class="muted">{ago((worldNow() - r.at) / 1000)}</small>
+                  </span>
+                  <b class="b-report-note num">{note}</b>
+                  {!r.read && <i class="b-unread" aria-label="Chưa đọc" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
+function Detail({ report }: { report: ReportView }) {
+  const { title, icon } = headline(report);
+  return (
+    <Sheet
+      title={title}
+      sub={ago((worldNow() - report.at) / 1000)}
+      lead={
+        <Button kind="quiet" icon="back" label={common.back} class="b-sheet-back" onClick={() => (panel.value = { kind: "reports" })} testid="report-back">
+          {null}
+        </Button>
+      }
+      testid="report"
+    >
+      <Body report={report} icon={icon} />
+    </Sheet>
+  );
+}
+
+function Body({ report: r, icon }: { report: ReportBody; icon: IconName }) {
+  switch (r.kind) {
+    case "battle":
+      return <BattleReport report={r} />;
+    case "gather":
+      return (
+        <>
+          <Trophy icon={icon}>
+            <b class="b-big num">+{full(r.amount)}</b>
+            <span>{resourceNames[r.resource]}</span>
+          </Trophy>
+          <Button icon="locate" onClick={() => flyTo(r)}>
+            {text.place}
+          </Button>
+        </>
+      );
+    case "scout":
+      return <ScoutReport report={r} />;
+    case "scouted":
+      return (
+        <>
+          <Trophy icon={icon} tone="bad">
+            <b>{text.scoutedTitle(r.byName)}</b>
+          </Trophy>
+          <p>{text.scoutedBody}</p>
+        </>
+      );
+    case "escort":
+      return (
+        <Trophy icon={icon} scene="escort" tone={r.outcome === "done" ? "good" : "bad"}>
+          <b class="b-big num">{text.silver(r.silver)}</b>
+          <span>{r.outcome === "done" ? text.escortPaid : text.escortKept}</span>
+        </Trophy>
+      );
+    case "boss":
+      return (
+        <>
+          <Trophy icon={icon} scene="boss">
+            <Stamp text={text.rank(r.rank)} tone={r.rank <= 3 ? "var(--son)" : "var(--ink)"} small />
+            <b class="b-big num">{text.damage(r.damage)}</b>
+          </Trophy>
+          <Gains reward={r.reward} />
+        </>
+      );
+    case "contest":
+      return (
+        <>
+          <Trophy icon={icon} scene="contest">
+            <Stamp text={text.rank(r.rank)} tone={r.rank <= 3 ? "var(--son)" : "var(--ink)"} small />
+          </Trophy>
+          <Gains reward={r.reward} />
+        </>
+      );
+    case "guild_defense":
+      return (
+        <>
+          <Trophy icon={icon} scene="defense">
+            <b class="b-big num">{r.points} điểm</b>
+            <span>{text.waves(r.waves)}</span>
+          </Trophy>
+          <Gains reward={r.reward} />
+        </>
+      );
+  }
+}
+
+function Trophy({ icon, scene, tone = "good", children }: { icon: IconName; scene?: SceneryKind; tone?: Tone; children: ComponentChildren }) {
+  return (
+    <div class="b-trophy" data-tone={tone}>
+      {scene ? (
+        <div class="b-trophy-scene">
+          <Scenery kind={scene} />
+        </div>
+      ) : (
+        <Icon name={icon} solid />
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Gains({ reward }: { reward: Parameters<typeof lootOf>[0] }) {
+  const loot = lootOf(reward);
+  if (!loot.length) return null;
+  return (
+    <>
+      <h3 class="rule">{text.gains}</h3>
+      <LootGrid loot={loot} />
+    </>
+  );
+}
+
+// ───────────── Trận đánh ─────────────
+
+function SideCard({ side, mine, fallback }: { side: SideReport; mine?: boolean; fallback: string }) {
+  const lead = side.heroes[0];
+  const hasTroops = countTroops(side.troops) > 0;
+  return (
+    <section class="b-side" data-mine={mine || undefined}>
+      <div class="row">
+        {lead ? <HeroPortrait hero={lead.id} size={52} alt={heroes[lead.id].name} /> : <Crest sect={side.sect} size={52} />}
+        <span class="grow">
+          <b class="b-clamp">{mine ? common.you : side.name || fallback}</b>
+          <small class="muted">{side.heroes.map((h) => `${heroes[h.id].name} ${h.level}`).join(", ") || text.noHero}</small>
+        </span>
+      </div>
+      {hasTroops && <BranchBar troops={side.troops} />}
+      <dl class="b-side-facts num">
+        <dt>{text.before}</dt>
+        <dd>{full(side.initial)}</dd>
+        <dt>{text.left}</dt>
+        <dd>{full(side.left)}</dd>
+        {mine && (
+          <>
+            <dt>{text.wounded}</dt>
+            <dd>{full(side.wounded)}</dd>
+            <dt>{text.dead}</dt>
+            <dd>{full(side.dead)}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+const some = (res: Partial<Resources>): boolean => RESOURCES.some((id) => (res[id] ?? 0) > 0);
+
+function BattleReport({ report: r }: { report: Battle }) {
+  const home = r.role === "defend" && r.place.kind === "stronghold";
+  const won = r.outcome === "win";
+  const why = explainBattle(r);
+  const foeName = r.foe.name || placeName(r.place);
+  const foe = [...strongholds.values()].find((s) => s.name === r.foe.name && s.id !== me.value?.id);
+  const gains = won || r.role === "attack" ? lootOf({ res: r.loot, xp: r.xp }) : [];
+  const target: Target | null =
+    r.place.kind === "stronghold" && foe && !home
+      ? { kind: "stronghold", id: foe.id }
+      : ([...objects.values()].find((o) => o.x === r.place.x && o.y === r.place.y && o.kind === r.place.kind) as { kind: "bandit" | "boss" | "node"; id: string } | undefined) ?? null;
+
+  return (
+    <>
+      <div class="b-verdict" data-outcome={r.outcome}>
+        <Stamp text={text.outcome[r.outcome]} tone={won ? "var(--son)" : "var(--ink)"} />
+        <Button icon="time" onClick={() => void showBattle({ outcome: r.outcome, me: r.me, foe: { ...r.foe, name: foeName }, log: r.log, loot: won ? r.loot : {}, fragment: won ? r.fragment : null })} testid="report-replay">
+          {text.replay}
+        </Button>
+      </div>
+      <div class="b-versus">
+        <SideCard side={r.me} mine fallback="" />
+        <SideCard side={r.foe} fallback={foeName} />
+      </div>
+
+      <section class="b-why" data-testid="report-why">
+        <h3>{text.why[r.outcome]}</h3>
+        <ul>
+          {why.reasons.map((reason) => (
+            <li key={reason.text} data-good={reason.good || undefined}>
+              <Icon name={reason.good ? "plus" : "minus"} /> {reason.text}
+            </li>
+          ))}
+        </ul>
+        {why.but && (
+          <p class="muted">
+            {text.but}: {why.but.text}
+          </p>
+        )}
+        {why.advice.length > 0 && (
+          <p>
+            <b>{text.advice}:</b> {why.advice.join(" ")}
+          </p>
+        )}
+      </section>
+
+      <BattleChart log={r.log} me={r.me} foe={r.foe} />
+
+      {(gains.length > 0 || r.fragment) && won && (
+        <>
+          <h3 class="rule">{text.gains}</h3>
+          <LootGrid loot={[...gains, ...(r.fragment ? [{ key: "fragment", icon: "fragment" as const, tone: "var(--cham)", amount: "1", name: text.fragment(techniques[r.fragment].name) }] : [])]} />
+        </>
+      )}
+      {!won && home && some(r.loot) && (
+        <>
+          <h3 class="rule">{text.lostLoot}</h3>
+          <LootGrid loot={lootOf({ res: r.loot })} />
+          <p class="muted">{text.safe}</p>
+        </>
+      )}
+      {(r.infamy > 0 || (!won && r.xp > 0)) && <p class="muted num">{[r.infamy > 0 && text.infamy(r.infamy), !won && r.xp > 0 && text.xp(r.xp)].filter(Boolean).join(" · ")}</p>}
+
+      <div class="row wrap">
+        <Button icon="locate" onClick={() => flyTo(foe && home ? foe : r.place, target)} testid="report-go">
+          {text.place}
+        </Button>
+        {foe && (home || !won) && (
+          <Button kind="primary" icon="attack" onClick={() => revenge(foe)} testid="report-revenge">
+            {home && !won ? text.revenge : text.again}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function revenge(foe: { id: string; x: number; y: number }): void {
+  const target: Target = { kind: "stronghold", id: foe.id };
+  flyTo(foe, target);
+  panel.value = { kind: "army", target, mode: "attack" };
+}
+
+// ───────────── Do thám ─────────────
+
+export function TroopList({ troops }: { troops: Troops }) {
+  return (
+    <ul class="b-troops">
+      {TROOPS.filter((t) => troops[t]).map((t) => (
+        <li key={t}>
+          <TroopIcon troop={t} size={30} />
+          <span class="grow">{troopNames[t]}</span>
+          <b class="num">{full(troops[t] ?? 0)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ScoutReport({ report: r }: { report: Extract<ReportBody, { kind: "scout" }> }) {
+  const total = countTroops(r.troops);
+  const host = r.target.kind === "stronghold" ? [...strongholds.values()].find((s) => s.name === r.target.name) : undefined;
+  return (
+    <>
+      <div class="row">
+        <Crest sect={r.sect} size={56} />
+        <span class="grow">
+          <h3>{placeName(r.target)}</h3>
+          <span class="muted">{[r.target.level && common.level(r.target.level), r.wall !== null && text.wall(r.wall), r.reinforcements > 0 && text.reinforcements(r.reinforcements)].filter(Boolean).join(" · ")}</span>
+        </span>
+      </div>
+      <h3 class="rule">
+        {text.troops} {total > 0 && <span class="num">{full(total)}</span>}
+      </h3>
+      {total > 0 ? (
+        <>
+          <BranchBar troops={r.troops} />
+          <TroopList troops={r.troops} />
+        </>
+      ) : (
+        <p>{text.noTroops}</p>
+      )}
+      {r.heroes.length > 0 && (
+        <>
+          <h3 class="rule">{text.heroes}</h3>
+          <div class="row wrap">
+            {r.heroes.map((h) => (
+              <span key={h.id} class="row">
+                <HeroPortrait hero={h.id} size={48} />
+                <span>
+                  <b>{heroes[h.id].name}</b>
+                  <br />
+                  <small class="muted">{common.level(h.level)}</small>
+                </span>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <h3 class="rule">{text.resources}</h3>
+      {r.res ? <LootGrid loot={lootOf({ res: r.res })} /> : <p class="muted">{text.unknown}</p>}
+      {r.learned.length > 0 && (
+        <>
+          <h3 class="rule">{text.learned}</h3>
+          <p>{r.learned.map((id) => techniques[id].name).join(", ")}</p>
+        </>
+      )}
+      <div class="row wrap">
+        <Button icon="locate" onClick={() => flyTo(host ?? r.target, host ? { kind: "stronghold", id: host.id } : null)}>
+          {text.place}
+        </Button>
+        {host && (
+          <Button kind="primary" icon="attack" onClick={() => revenge(host)} testid="scout-attack">
+            {text.attackNow}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}

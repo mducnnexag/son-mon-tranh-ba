@@ -112,6 +112,8 @@ export function seedGuild(guild: GuildView, others: StrongholdView[], stage: Sta
     power: stage === "late" ? 1_300_000 - i * 41_500 : s.power,
     online: i % 3 !== 1,
   }));
+  // Người trong bang thì sơn môn trên bản đồ cũng phải mang hiệu của bang.
+  for (const s of others.slice(0, count)) s.guild = guild.tag;
   guild.members = guild.roster.length;
   guild.power = guild.roster.reduce((sum, m) => sum + m.power, 0);
   const at = (i: number) => guild.roster[i]!;
@@ -138,7 +140,7 @@ export function seedGuild(guild: GuildView, others: StrongholdView[], stage: Sta
     { host: at(0).id, player: at(2).id, hero: "giac_hai", count: 640 },
     { host: at(3).id, player: at(0).id, hero: "nhat_dau", count: 300 },
   ];
-  if (stage === "late") guild.defense = { wave: 4, nextWaveAt: now + 48_000, points: 71 };
+  if (stage === "late") guild.defense = { wave: 4, nextWaveAt: now + 48_000, points: 21 };
 }
 
 const side = (name: string, sect: SideReport["sect"], heroes: SideReport["heroes"], troops: Troops, left: number): SideReport => {
@@ -237,10 +239,13 @@ export function advance(what: Extract<Objective, { kind: "count" }>["what"], amo
   if (main.some((q, i) => q !== player.quests.main[i])) apply({ t: "me", d: { quests: { ...player.quests, main } } });
 }
 
+let polled = false;
 /** Nhiệm vụ "đạt tới": đọc lại trạng thái mỗi giây như máy chủ thật. */
 export function pollReach(): void {
   const player = me.value;
   if (!player) return;
+  const announce = polled;
+  polled = true;
   const defs = CHAPTERS[player.quests.chapter]?.quests ?? [];
   const main = player.quests.main.map((q) => {
     const objective = defs.find((d) => d.id === q.id)?.objective;
@@ -248,7 +253,7 @@ export function pollReach(): void {
     const now = objective.what === "building" ? player.buildings[objective.building] : objective.what === "tracking" ? (player.tracking ? 1 : 0) : objective.what === "guild" ? (player.guildId ? 1 : 0) : q.progress;
     const progress = Math.min(q.goal, now);
     if (progress === q.progress) return q;
-    if (progress === q.goal) notify("quest_done", { kind: "main", id: q.id, count: 1 });
+    if (announce && progress === q.goal) notify("quest_done", { kind: "main", id: q.id, count: 1 });
     return { ...q, progress };
   });
   if (main.some((q, i) => q !== player.quests.main[i])) apply({ t: "me", d: { quests: { ...player.quests, main } } });
@@ -453,7 +458,7 @@ export function activityCommand(name: CommandName, args: unknown): { value: unkn
       return { value: null };
     }
     case "defense.start":
-      guildMate({ defense: { wave: 1, nextWaveAt: worldNow() + 30_000, points: 100 } });
+      guildMate({ defense: { wave: 0, nextWaveAt: worldNow() + 60_000, points: 0 } });
       return { value: null };
     case "guild.help":
       guildMate({ helps: guild.value!.helps.map((h) => (h.mine ? h : { ...h, helped: true, helps: Math.min(guildRules.maxHelps, h.helps + 1) })) });

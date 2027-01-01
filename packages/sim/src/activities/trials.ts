@@ -3,7 +3,6 @@ import {
   type BoonDef,
   boonMaxCopies,
   BOONS,
-
   campaignStars,
   dungeon,
   dungeonChest,
@@ -11,14 +10,16 @@ import {
   DUNGEON_RECORDS,
   floorEnemy,
   FLOORS,
+  type HeroId,
   type Modifiers,
   STAGES,
   type Troops,
   TROOPS,
+  troops as troopSpecs,
   unlocks,
 } from "@smtb/config";
-import type { GameCore } from "../contract.ts";
-import { countTroops, fail, type Handlers, mergeRewards, requireHall, requireTiers, sample, scaledFor } from "./shared.ts";
+import type { GameCore, Player } from "../contract.ts";
+import { countTroops, fail, type Handlers, mergeRewards, requireHall, sample, scaledFor } from "./shared.ts";
 import type { ActivityState } from "./state.ts";
 
 type Run = NonNullable<ActivityState["dungeon"]["run"]>;
@@ -54,6 +55,19 @@ function offerBoons(game: GameCore, run: Run): string[] {
   return sample(game, open, dungeon.boonOffers).map((def) => def.id);
 }
 
+/**
+ * Quân ảo thì hiệp khách đang ở ngoài vẫn đánh được. Nhờ vậy người mới chỉ có một hiệp khách luôn có ải để đánh
+ * trong lúc chờ đạo quân duy nhất trở về.
+ */
+function requireTrialForce(game: GameCore, player: Player, heroes: HeroId[], troops: Troops): void {
+  if (heroes.length === 0 || new Set(heroes).size !== heroes.length || heroes.some((id) => !player.heroes[id])) fail("hero_unknown");
+  const count = countTroops(troops);
+  if (count <= 0) fail("army_empty");
+  if (count > game.armySize(player.id)) fail("army_too_big");
+  // Cũng chỉ gồm loại đệ tử mà Diễn Võ Trường đã luyện được.
+  if (player.buildings.training < unlocks.secondTier && TROOPS.some((id) => (troops[id] ?? 0) > 0 && troopSpecs[id].tier === 2)) fail("requires_building");
+}
+
 export const trialCommands: Handlers = {
   "campaign.fight"(game, player, { stage: index, heroes, troops }) {
     requireHall(player, unlocks.campaign);
@@ -61,8 +75,7 @@ export const trialCommands: Handlers = {
     const { stars } = player.act.campaign;
     if (index > stars.length) fail("not_done");
     requireHall(player, stage.minMainHall);
-    requireTiers(player, troops);
-    game.checkForce(player.id, heroes, troops, { virtual: true });
+    requireTrialForce(game, player, heroes, troops);
 
     const { won, me, foe, left, log } = game.simulate(game.sideOf(player.id, heroes, troops), game.enemySide(stage.id, stage.enemy));
     const earned = starsFor(won, countTroops(left) / countTroops(troops));
@@ -92,8 +105,7 @@ export const trialCommands: Handlers = {
     requireHall(player, unlocks.dungeon);
     if (state.run) fail("busy");
     if (state.runs <= 0) fail("no_attempts");
-    requireTiers(player, troops);
-    game.checkForce(player.id, heroes, troops, { virtual: true });
+    requireTrialForce(game, player, heroes, troops);
     const start: Troops = {};
     for (const id of TROOPS) if (troops[id]) start[id] = troops[id];
     state.runs--;

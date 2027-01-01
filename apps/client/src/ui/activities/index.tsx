@@ -6,7 +6,7 @@ import { me, notices } from "../../state/game.ts";
 import { panel } from "../../state/ui.ts";
 import { toast } from "../kit/index.tsx";
 import "./activities.css";
-import { heroJoined, RewardFlash, techniqueLearned } from "./celebrate.tsx";
+import { heroJoined, RewardFlash, StageHost, techniqueLearned } from "./celebrate.tsx";
 import { ActivitiesPanel } from "./hub.tsx";
 import { noticeView } from "./notice-text.ts";
 import { QuestsPanel } from "./quests.tsx";
@@ -49,6 +49,7 @@ export function NoticeListener() {
     <>
       <RewardFlash />
       <GuideRing />
+      <StageHost />
     </>
   );
 }

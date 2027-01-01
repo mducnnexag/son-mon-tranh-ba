@@ -1,11 +1,11 @@
 /** Lôi Đài: xếp ba hiệp khách và ba thế, chọn đối thủ, rồi xem từng hiệp. */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { arena as rules, ARENA_REWARDS, scaledReward, STANCES, type HeroId, type StanceId } from "@smtb/config";
 import type { ArenaOpponent, ArenaResult, DuelRound, PlayerView } from "@smtb/protocol";
-import { heroes as heroText, stances as stanceText } from "@smtb/text";
-import { Button, compact, Crest, HeroPortrait, Icon, RewardList, run, toast, type IconName } from "../kit/index.tsx";
+import { arenaHabits, heroes as heroText, stances as stanceText } from "@smtb/text";
+import { Button, compact, Crest, HeroPortrait, Icon, RewardList, run, toast, useLayer, type IconName } from "../kit/index.tsx";
 import { activities, common, fight as fightText } from "../text-b.ts";
-import { Banner, Rays, Scenery, Stamp } from "./art.tsx";
+import { Banner, Battlefield, Rays, Stamp } from "./art.tsx";
 import { celebrate, lootOf, LootGrid } from "./celebrate.tsx";
 import { play } from "./sound.ts";
 
@@ -112,7 +112,7 @@ export function Arena({ player }: { player: PlayerView }) {
       {changed && (
         <Button
           onClick={async () => {
-            if (await run("arena.lineup", { heroes: chosen, stances })) toast(text.saved, { icon: "shield", tone: "good" });
+            if ((await run("arena.lineup", { heroes: chosen, stances })) !== undefined) toast(text.saved, { icon: "shield", tone: "good" });
           }}
           testid="arena-save"
         >
@@ -150,6 +150,7 @@ export function Arena({ player }: { player: PlayerView }) {
                   <Icon name="power" /> {compact(o.power)}
                 </small>
               </span>
+              <small class="muted">{arenaHabits[o.sect]}</small>
             </div>
             <Button kind="primary" disabled={saved.attempts <= 0 || chosen.length === 0} onClick={() => challenge(o)} testid="arena-fight">
               {text.fight}
@@ -157,8 +158,10 @@ export function Arena({ player }: { player: PlayerView }) {
           </li>
         ))}
       </ul>
-      <p class="muted">Thắng mỗi trận:</p>
-      <RewardList reward={scaledReward(ARENA_REWARDS.win, player.buildings.main_hall)} />
+      <div class="row wrap">
+        <b>{text.each}</b>
+        <RewardList reward={scaledReward(ARENA_REWARDS.win, player.buildings.main_hall)} />
+      </div>
     </>
   );
 }
@@ -188,6 +191,8 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
   const [round, setRound] = useState(0);
   const [beat, setBeat] = useState(0);
   const over = round >= result.rounds.length;
+  const root = useRef<HTMLDivElement>(null);
+  useLayer(root, over ? onDone : () => setRound(result.rounds.length), true);
   useEffect(() => {
     if (over) return play(result.won ? "victory" : "defeat");
     if (beat === 2) play("signature");
@@ -208,9 +213,9 @@ export function DuelStage({ result, me, foe, onDone }: { result: ArenaResult; me
   const climbed = result.rankAfter !== null && result.rankAfter !== result.rankBefore;
 
   return (
-    <div class="b-battle" role="dialog" aria-modal="true" aria-label={text.name} data-testid="duel" data-over={over || undefined}>
+    <div ref={root} tabIndex={-1} class="b-battle" role="dialog" aria-modal="true" aria-label={text.name} data-testid="duel" data-over={over || undefined}>
       <div class="b-battle-sky">
-        <Scenery kind="arena" />
+        <Battlefield kind="arena" />
       </div>
       <div class="b-duel-names">
         <b class="clip">{me}</b>

@@ -5,7 +5,8 @@ import type { PlayerView } from "@smtb/protocol";
 import { activity, guild, me, worldNow, worldSeconds } from "../../state/game.ts";
 import { panel, type Panel } from "../../state/ui.ts";
 import { Button, Countdown, Icon, Sheet } from "../kit/index.tsx";
-import { activities as text, common, contestBoards } from "../text-b.ts";
+import { bossText, contests } from "@smtb/text";
+import { activities as text, common } from "../text-b.ts";
 import { Banner, Scenery } from "./art.tsx";
 import { Arena } from "./arena.tsx";
 import { Boss } from "./boss.tsx";
@@ -52,7 +53,7 @@ function cards(player: PlayerView): Card[] {
       hot: !!mine && (!!mine.defense || mine.defenseReadyAt <= now),
       status: !mine ? text.defense.noGuild : mine.defense ? text.defense.wave(mine.defense.wave, 8) : mine.defenseReadyAt > now ? <>Lại sau <Countdown until={mine.defenseReadyAt} /></> : text.ready,
     },
-    { tab: "contest", level: 1, hot: false, status: world && (contestBoards[world.contest.board]?.name ?? "") },
+    { tab: "contest", level: 1, hot: false, status: world && (contests[world.contest.board]?.name ?? "") },
   ];
 }
 
@@ -67,7 +68,7 @@ function Today({ player }: { player: PlayerView }) {
   const open = (tab: ActivityTab) => (panel.value = { kind: "activities", tab });
   return boss ? (
     <button type="button" class="b-headline" onClick={() => open("boss")} data-testid="headline">
-      <Banner kind="boss" title={`${text.boss.name} ${text.boss.here.toLowerCase()}!`}>
+      <Banner kind="boss" title={`${bossText(boss.level).name} ${text.boss.here.toLowerCase()}!`}>
         <small>
           {text.boss.leaves} <Countdown until={boss.endsAt} />
         </small>
@@ -81,7 +82,7 @@ function Today({ player }: { player: PlayerView }) {
     </button>
   ) : world ? (
     <button type="button" class="b-headline" onClick={() => open("contest")} data-testid="headline">
-      <Banner kind="contest" title={contestBoards[world.contest.board]?.name ?? text.contest.name}>
+      <Banner kind="contest" title={contests[world.contest.board]?.name ?? text.contest.name}>
         <small>
           {text.contest.ends} <Countdown until={world.contest.endsAt} />
         </small>

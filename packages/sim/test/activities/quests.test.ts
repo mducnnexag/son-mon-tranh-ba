@@ -204,3 +204,15 @@ test("môn phái máy không làm nhiệm vụ", () => {
   expect(npc.act.main).toHaveLength(0);
   expect(npc.act.encounters.pending).toHaveLength(0);
 });
+
+test("mở chương cần lên đài mà đã hết lượt thì được thêm vừa đủ, còn lượt thì không được thêm", () => {
+  const game = world();
+  const player = join(game);
+  player.act.chapter = 1;
+  player.act.main = [{ id: "c2_1", progress: 2, goal: 2, claimed: true }];
+  player.act.arena.attempts = 0;
+  player.act.escort.left = 0;
+  player.act.dungeon.runs = 0;
+  run(game, player, "chapter.claim", {});
+  expect(player.act).toMatchObject({ arena: { attempts: 2 }, escort: { left: 1 }, dungeon: { runs: 0 } });
+});

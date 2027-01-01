@@ -1,6 +1,6 @@
 /** Khối kiến trúc dùng chung: mái cong, điện, tháp, tường, cổng, đài lửa. Dáng theo phái nằm ở `Style`. */
 import { C, type Style } from "./palette.ts";
-import { lerp, mix, type At, type P, type P2, type Paint, type Sculpt } from "./sculpt.ts";
+import { lerp, type At, type P, type P2, type Paint, type Sculpt } from "./sculpt.ts";
 
 type EavesOptions = {
   /** Góc mái và điểm tương ứng trên đỉnh, đi theo chiều trước → phải → sau → trái. */
@@ -384,7 +384,7 @@ export function archway(
 export function flame(b: Sculpt, r: number, h: number, at: At = {}, tongues = 3): void {
   b.at(at, () => {
     const tongue = (x: number, z: number, k: number, paint: Paint) =>
-      b.tube([[x, 0, z], [x * 1.1, h * 0.3 * k, z * 1.1], [x + r * 0.15, h * k, z]], [r * 0.5 * k, r * 0.85 * k, 0], 5, paint, false);
+      b.tube([[x, 0, z], [x * 1.1, h * 0.3 * k, z * 1.1], [x + r * 0.15, h * k, z]], [r * 0.74 * k, r * 0.86 * k, 0], 5, paint, false);
     tongue(0, 0, 1, C.fire);
     if (tongues > 1) tongue(r * 0.42, r * 0.4, 0.66, C.fireCore);
     if (tongues > 2) tongue(-r * 0.5, r * 0.3, 0.74, C.fireDeep);
@@ -419,12 +419,3 @@ export function banner(b: Sculpt, h: number, style: Style, at: At = {}, side: 1 
     b.sheet([[[c, h * 0.74 + m, h * 0.034], [c + m, h * 0.74, h * 0.034]], [[c - m, h * 0.74, h * 0.034], [c, h * 0.74 - m, h * 0.034]]], style.bannerMark);
   });
 }
-
-/** Sân đá phẳng lát ô, mặt ở y = h. */
-export function court(b: Sculpt, w: number, d: number, h: number, style: Style, at: At = {}): void {
-  b.at(at, () => {
-    b.box(w, h, d, style.stoneDark, {}, { bevel: Math.min(w, d) * 0.06, topPaint: style.stone });
-  });
-}
-
-export const stoneMix = (style: Style, t: number): Paint => mix(style.stone, style.stoneDark, t);

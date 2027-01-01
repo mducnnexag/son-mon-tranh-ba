@@ -13,6 +13,7 @@ import {
   healSeconds,
   HEROES,
   heroes,
+  map as mapConfig,
   productionPerHour,
   RESOURCES,
   SECT_HEROES,
@@ -72,7 +73,7 @@ function cell(near?: { x: number; y: number }, radius = 14): { x: number; y: num
   return { x: SIZE / 2, y: SIZE / 2 };
 }
 
-const NAMES = ["Thanh Phong Trại", "Lạc Nhạn Môn", "Bạch Vân Quán", "Hắc Mộc Nhai", "Tùng Sơn Viện", "Xích Diễm Đường", "Vọng Nguyệt Lâu", "Cô Trúc Am"];
+const NAMES = ["Thanh Phong Trại", "Lạc Nhạn Môn", "Bạch Vân Quán", "Ô Thạch Động", "Tùng Sơn Viện", "Xích Diễm Đường", "Vọng Nguyệt Lâu", "Cô Trúc Am"];
 
 function side(name: string, sect: SectId | null, initial: number, left: number): SideReport {
   const lost = initial - left;
@@ -189,7 +190,7 @@ export const mockAccount = {
     if (input.invite.toUpperCase() === "SAI") throw new SessionError("bad_invite");
     if (input.name === "Trùng Tên") throw new SessionError("name_taken");
     chosen = { name: input.name, sect: input.sect };
-    return { player: { id: ME, ...chosen }, recoveryCode: "TUNG-HAC-7Q2M-9XKD-VT4R", inviteRequired: true };
+    return { player: { id: ME, ...chosen }, recoveryCode: "7Q2M-9XKD-VT4R-3HNA-W8CE", inviteRequired: true };
   },
   async recover(code: string) {
     await new Promise((done) => setTimeout(done, 500));
@@ -211,20 +212,22 @@ export const mockAccount = {
 export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh Lão Trượng" : "Tĩnh Viễn Môn", sect = "thieu_lam" }: { stage?: MockStage; name?: string; sect?: SectId } = {}): void {
   const home = cell({ x: 64, y: 64 }, 8);
   const strongholds: StrongholdView[] = [];
-  const place = (id: string, name: string, sect: SectId, at: { x: number; y: number }, npc: boolean) =>
+  const place = (id: string, name: string, sect: SectId, at: { x: number; y: number }, npc: boolean) => {
+    const level = id === ME ? 5 : npc ? int(1, 8) : int(3, 10);
     strongholds.push({
       id,
       name,
       sect,
       ...at,
-      level: id === ME ? 5 : int(1, 10),
+      level,
       guild: rnd() < 0.5 ? pick(["TLM", "HKC"]) : null,
       shieldUntil: rnd() < 0.2 ? START + 4 * HOUR : 0,
       wanted: id !== ME && rnd() < 0.12,
-      power: int(800, 30_000),
+      power: Math.round(380 * level ** 2 * (0.7 + 0.6 * rnd())),
       underAttack: false,
       npc,
     });
+  };
   place(ME, name, sect, home, false);
   for (let i = 0; i < 40; i++) {
     const at = i < 5 ? cell(home, 18) : cell();
@@ -233,9 +236,14 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
   }
 
   const objects: MapObject[] = [];
-  for (let i = 0; i < 170; i++) objects.push({ id: `n${i}`, kind: "node", resource: RESOURCES[i % 4]!, level: int(1, 6), ...(i < 12 ? cell(home) : cell()), left: int(2_000, 40_000), by: null });
+  for (let i = 0; i < 170; i++) {
+    const resource = RESOURCES[i % 4]!;
+    const level = int(1, 6);
+    const left = Math.round(mapConfig.nodeBase * level * mapConfig.nodeShare[resource] * (i % 3 ? 1 : rnd()));
+    objects.push({ id: `n${i}`, kind: "node", resource, level, ...(i < 12 ? cell(home) : cell()), left, by: null });
+  }
   for (let i = 0; i < 90; i++) objects.push({ id: `b${i}`, kind: "bandit", level: i < 8 ? int(1, 3) : int(1, 10), ...(i < 8 ? cell(home) : cell()), fighting: false });
-  for (let i = 0; i < 5; i++) objects.push({ id: `t${i}`, kind: "post", ...cell() });
+  for (let i = 0; i < 5; i++) objects.push({ id: `t${i}`, kind: "post", ...(i ? cell() : cell(home, 20)) });
   const bossAt = cell(home, 22);
   objects.push({ id: "boss1", kind: "boss", level: 5, ...bossAt, hp: 62_000, maxHp: 100_000, endsAt: START + 0.5 * HOUR });
 
@@ -276,7 +284,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
     moraleUntil: 0,
     relocations: 2,
     guildId: "g1",
-    incoming: [{ army: "a5", fromName: "Hắc Mộc Nhai", fromSect: "minh_giao", arriveAt: START + 95_000, target: { kind: "stronghold" }, rally: false }],
+    incoming: [{ army: "a5", fromName: "Ô Thạch Động", fromSect: "minh_giao", arriveAt: START + 95_000, target: { kind: "stronghold" }, rally: false }],
     quests: {
       chapter: 0,
       main: Array.from({ length: 5 }, (_, i) => ({ id: `c1_${i + 1}`, progress: i < 2 ? 1 : 0, goal: 1, claimed: i === 0 })),
@@ -333,7 +341,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
       log,
     },
     { id: "r2", at: START - 1_500_000, read: true, kind: "gather", resource: "wood", amount: 9_800, x: home.x + 5, y: home.y - 3 },
-    { id: "r3", at: START - 2_000_000, read: true, kind: "scouted", byName: "Hắc Mộc Nhai" },
+    { id: "r3", at: START - 2_000_000, read: true, kind: "scouted", byName: "Ô Thạch Động" },
     ...moreReports(player, strongholds, START),
   ];
 
@@ -346,7 +354,7 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
       clock: { worldMs: START, running: true },
       me: player,
       strongholds,
-      guilds: [...(player.guildId ? [guild] : []), { id: "g2", name: "Hắc Kỳ Chúng", tag: "HKC", members: 12, power: 88_000, leader: "Hắc Mộc Nhai" }],
+      guilds: [...(player.guildId ? [guild] : []), { id: "g2", name: "Hắc Kỳ Chúng", tag: "HKC", members: 12, power: 88_000, leader: "Ô Thạch Động" }],
       guild: player.guildId ? guild : null,
       activity: { boss: { id: "boss1", ...bossAt, level: 5, endsAt: START + 0.5 * HOUR }, nextBossAt: START + 8 * HOUR, contest: { board: "gather", endsAt: START + 9 * HOUR } },
       reports: stage === "new" ? [] : reports,
@@ -633,8 +641,8 @@ export function startMock({ stage = "mid", name = stage === "late" ? "Vô Danh L
         case "arena.opponents":
           return reply({ list: strongholds.slice(1, 5).map((s, i) => ({ id: s.id, name: s.name, sect: s.sect, rank: 20 - i, power: s.power, heroes: SECT_HEROES[s.sect].slice(0, 2).map((id) => ({ id, level: 5 })) })) });
         case "profile.get": {
-          const s = strongholds.find((x) => x.id === (args as CommandArgs["profile.get"]).player)!;
-          return reply({ ...s, guildName: "Thanh Long Minh", raids: 12, bandits: 88, heroes: SECT_HEROES[s.sect].map((id) => ({ id, level: 7 })), learned: 3 });
+          const s = strongholds.find((x) => x.id === (args as CommandArgs["profile.get"]).player) ?? strongholds[5]!;
+          return reply({ ...s, guildName: s.guild === "TLM" ? "Thanh Long Minh" : s.guild && "Hắc Kỳ Chúng", raids: 12, bandits: 88, heroes: SECT_HEROES[s.sect].map((id) => ({ id, level: 7 })), learned: 3 });
         }
         case "chat.send": {
           const { channel, text } = args as CommandArgs["chat.send"];

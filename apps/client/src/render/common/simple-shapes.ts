@@ -41,16 +41,40 @@ export class Faces {
   }
 }
 
-/** Cây nhìn từ xa: 8–12 tam giác mỗi cây thay cho model đầy đủ. */
+/** Tán cây tròn: sườn đứng, vai xuôi, chóp sáng. */
+const canopy = (side: string, shoulder: string, top: string): BufferGeometry =>
+  new Faces()
+    .cone(5, 0.34, 0.28, 0.46, 0.55, new Color(side))
+    .cone(5, 0.46, 0.55, 0.3, 0.88, new Color(shoulder), 0)
+    .cone(5, 0.3, 0.88, 0, 1.05, new Color(top))
+    .build();
+
+/** Cây nhìn từ xa: 8–25 tam giác mỗi cây thay cho model đầy đủ. */
 const FAR_TREES: Record<string, () => BufferGeometry> = {
   pine: () => new Faces().cone(4, 0.42, 0.2, 0, 1, new Color("#416c4c")).cone(4, 0.32, 0.68, 0, 1.5, new Color("#4d7b54"), 0.5).build(),
   bamboo: () => new Faces().cone(4, 0.14, 0, 0.34, 0.75, new Color("#8a9d45")).cone(4, 0.34, 0.75, 0, 1.55, new Color("#9fb054")).build(),
-  maple: () => new Faces().cone(5, 0.12, 0.2, 0.5, 0.75, new Color("#b9602d")).cone(5, 0.5, 0.75, 0, 1.3, new Color("#cf7a35")).build(),
-  plum: () => new Faces().cone(5, 0.1, 0.2, 0.46, 0.7, new Color("#d79a8c")).cone(5, 0.46, 0.7, 0, 1.15, new Color("#edc0b0")).build(),
+  maple: () => canopy("#c4622f", "#de8a3e", "#eda24c"),
+  plum: () => canopy("#d99c8c", "#ecbcae", "#f6d8cb"),
 };
 const built = new Map<string, BufferGeometry>();
 export function farTree(kind: string): BufferGeometry {
   let geometry = built.get(kind);
   if (!geometry) built.set(kind, (geometry = FAR_TREES[kind]!()));
   return geometry;
+}
+
+let grass: BufferGeometry | null = null;
+/** Bụi cỏ ba lá. */
+export function tuft(): BufferGeometry {
+  if (grass) return grass;
+  const faces = new Faces();
+  for (const [i, turn] of [0.2, 2.3, 4.4].entries()) {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const tip = [c * 0.13, 0.17 + i * 0.03, s * 0.13];
+    const a = [-s * 0.045, 0, c * 0.045];
+    const b = [s * 0.045, 0, -c * 0.045];
+    const color = new Color(["#8aa04c", "#9db05a", "#7f9748"][i]!);
+    faces.tri(a, tip, b, color).tri(b, tip, a, color);
+  }
+  return (grass = faces.build());
 }

@@ -3,7 +3,8 @@ import { contest as rules, CONTEST_REWARDS, scaledReward, type Reward } from "@s
 import type { PlayerView } from "@smtb/protocol";
 import { activity, me } from "../../state/game.ts";
 import { Countdown, full, RewardList } from "../kit/index.tsx";
-import { activities, contestBoards } from "../text-b.ts";
+import { contests } from "@smtb/text";
+import { activities } from "../text-b.ts";
 import { Banner } from "./art.tsx";
 import { BoardRows, useBoard } from "./board.tsx";
 
@@ -33,7 +34,7 @@ export function Contest({ player }: { player: PlayerView }) {
   const board = useBoard("contest");
   const today = activity.value?.contest;
   if (!today) return null;
-  const topic = contestBoards[today.board];
+  const topic = contests[today.board];
   return (
     <>
       <Banner kind="contest" title={topic?.name ?? text.name}>
@@ -41,7 +42,7 @@ export function Contest({ player }: { player: PlayerView }) {
           {text.ends} <Countdown until={today.endsAt} />
         </small>
       </Banner>
-      <p>{topic?.how}</p>
+      <p>{topic?.about}</p>
       <div class="b-score">
         <span>
           <small>{text.score}</small>

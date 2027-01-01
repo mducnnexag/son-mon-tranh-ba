@@ -1,5 +1,6 @@
 /** Nhiệm vụ chính tuyến, nhiệm vụ ngày và nhiệm vụ giang hồ. */
 import {
+  arena as arenaConfig,
   bounty,
   BOUNTIES,
   BOUNTY_WEIGHTS,
@@ -45,6 +46,18 @@ function liveProgress(game: GameCore, player: Player, objective: Objective, stor
 function progressOf(game: GameCore, player: Player, quest: Progress): number {
   const objective = questDefs.get(quest.id)?.objective;
   return objective ? Math.min(quest.goal, liveProgress(game, player, objective, quest.progress)) : quest.progress;
+}
+
+/** Chương mới cần lên đài, áp tiêu hay vào hang mà lượt hôm nay đã hết thì cho thêm vừa đủ, để không ai phải chờ sang ngày. */
+function lendAttempts(game: GameCore, player: Player, index: number): void {
+  const { arena, escort, dungeon } = player.act;
+  for (const { objective } of CHAPTERS[index]?.quests ?? []) {
+    if (objective.kind !== "count") continue;
+    if (objective.what === "arena") arena.attempts = Math.max(arena.attempts, Math.min(objective.count, arenaConfig.attemptsPerDay));
+    if (objective.what === "escort") escort.left = Math.max(escort.left, 1);
+    if (objective.what === "dungeon_floor" && !dungeon.run) dungeon.runs = Math.max(dungeon.runs, 1);
+  }
+  game.touch(player.id, "arena", "escort", "dungeon");
 }
 
 function refresh(game: GameCore, player: Player, quest: Progress): boolean {
@@ -180,6 +193,7 @@ export const questCommands: Handlers = {
     if (!chapterReady(act)) fail("not_done");
     act.chapter++;
     act.main = openChapter(game, player, act.chapter);
+    lendAttempts(game, player, act.chapter);
     game.touch(player.id, "quests");
     game.track(player.id, "chapter_claim", { chapter: chapter.id });
     return { reward: game.give(player.id, chapter.reward) };

@@ -1,9 +1,9 @@
 /** Lúc nhận thưởng: bùng nhẹ cho phần thưởng thường, màn lớn có hào quang cho việc đáng nhớ. */
 import { signal } from "@preact/signals";
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { RESOURCES, techniques, type HeroId, type ItemId, type Reward, type TechniqueId } from "@smtb/config";
 import { heroes, items as itemText, resourceNames, sects, slotNames, techniques as techniqueText } from "@smtb/text";
-import { Button, compact, Crest, Dialog, HeroPortrait, hideOverlay, Icon, itemIcons, showOverlay, type IconName } from "../kit/index.tsx";
+import { Button, compact, Crest, Dialog, HeroPortrait, Icon, itemIcons, type IconName } from "../kit/index.tsx";
 import { panel } from "../../state/ui.ts";
 import { common, notice } from "../text-b.ts";
 import { Rays, Stamp } from "./art.tsx";
@@ -67,31 +67,21 @@ export function RewardFlash() {
 
 // ───────────── Màn lớn: xếp hàng, từng cái một ─────────────
 
-const queue: (() => ComponentChildren)[] = [];
-let showing = false;
-
-function next(): void {
-  const view = queue[0];
-  if (!view) return;
-  // Đang hỏi xác nhận thì chờ người chơi trả lời xong, đừng đè lên.
-  if (typeof document !== "undefined" && document.querySelector('[data-testid="confirm"]')) {
-    setTimeout(next, 400);
-    return;
-  }
-  queue.shift();
-  showing = true;
-  showOverlay(view);
-}
+type Show = { id: number; view: (done: () => void) => ComponentChildren };
+const queue = signal<Show[]>([]);
+let shows = 0;
 
 /** Hiện một màn lớn. Đang có màn khác thì đợi tới lượt. */
-export function celebrate(view: (done: () => void) => ComponentChildren): void {
-  const done = () => {
-    showing = false;
-    hideOverlay();
-    next();
-  };
-  queue.push(() => view(done));
-  if (!showing) next();
+export function celebrate(view: Show["view"]): void {
+  queue.value = [...queue.value, { id: ++shows, view }];
+}
+
+/** Sân khấu riêng, tách khỏi lớp phủ của bộ khung: hộp hỏi lại hiện đè lên được mà màn đang diễn không mất. */
+export function StageHost() {
+  const show = queue.value[0];
+  if (!show) return null;
+  const done = () => void (queue.value = queue.value.filter((s) => s.id !== show.id));
+  return <Fragment key={show.id}>{show.view(done)}</Fragment>;
 }
 
 export function grandReward(options: { title: string; body?: string; seal?: string; reward: Reward; icon?: IconName }): void {

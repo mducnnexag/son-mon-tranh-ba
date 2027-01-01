@@ -165,6 +165,13 @@ export class Particles {
     const b = this.#bits.flush();
     this.active = a || b;
   }
+
+  dispose(): void {
+    for (const { batch } of [this.#puffs, this.#bits]) {
+      batch.dispose();
+      batch.mesh.material.dispose();
+    }
+  }
 }
 
 /** Hình thoi dẹt dùng cho kiếm khí, bùa và dải máu của tuyệt kỹ. Dài theo trục z. */

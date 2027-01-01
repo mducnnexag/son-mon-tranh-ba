@@ -1,6 +1,6 @@
 import { Color, Group } from "three";
 import { ModelPool } from "../common/batches.ts";
-import { paper, shared } from "../common/materials.ts";
+import { cloudMaterial, shared } from "../common/materials.ts";
 import { hash2 } from "../common/noise.ts";
 import { Faces } from "../common/simple-shapes.ts";
 import { inRect, type Rect } from "./view-frame.ts";
@@ -33,7 +33,7 @@ export class CloudSea {
 
   constructor(size: number) {
     const shapes = [cloudGeometry(1), cloudGeometry(2)];
-    this.#pool = new ModelPool(paper("still"), { cast: false, receive: false, lookup: (id) => shapes[Number(id)]! });
+    this.#pool = new ModelPool(cloudMaterial(), { cast: false, receive: false, lookup: (id) => shapes[Number(id)]! });
     this.group = this.#pool.group;
     const gap = 3.2;
     for (let row = 0; row < 3; row++) {

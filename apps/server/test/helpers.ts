@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import type { SectId } from "@smtb/config";
-import { PROTOCOL_VERSION, type CommandArgs, type CommandName, type ServerMessage, type SessionInfo } from "@smtb/protocol";
+import { PROTOCOL_VERSION, type CommandArgs, type CommandName, type RankingBoard, type RankingRow, type ServerMessage, type SessionInfo } from "@smtb/protocol";
 import type { GameApi } from "@smtb/sim";
 import Fastify, { type FastifyInstance } from "fastify";
 import { WebSocket } from "ws";
@@ -26,13 +26,13 @@ export class TestServer<G extends GameApi = FakeGame> {
   readonly app: FastifyInstance;
   port = 0;
 
-  constructor(game: G, options: { inviteCodes?: string[]; relaxLimits?: boolean; log?: typeof silent } = {}) {
+  constructor(game: G, options: { inviteCodes?: string[]; relaxLimits?: boolean; activityRows?: (board: RankingBoard) => RankingRow[] } = {}) {
     this.game = game;
     this.store = new MemoryStore();
-    this.world = new GameWorld(game, this.store, options.log ?? silent);
+    this.world = new GameWorld(game, this.store, silent);
     this.accounts = new Accounts(this.store, this.world, options.inviteCodes ?? []);
     this.app = Fastify({ trustProxy: trustFirstHop });
-    this.gateway = new Gateway(this.app.server, this.world, new Rankings(game, () => []), options.log ?? silent, (request) => this.accounts.find(sessionToken(request)));
+    this.gateway = new Gateway(this.app.server, this.world, new Rankings(game, options.activityRows ?? (() => [])), silent, (request) => this.accounts.find(sessionToken(request)));
     registerHttp(this.app, {
       accounts: this.accounts,
       world: this.world,

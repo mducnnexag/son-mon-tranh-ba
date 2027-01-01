@@ -164,14 +164,22 @@ function enter(game: Game, guild: Guild, player: Player, role: "leader" | "membe
   player.guildId = guild.id;
   game.touch(player.id, "guildId", "incoming");
   game.touchGuild(guild.id);
+  touchArmies(game, guild);
   game.emit({ type: "guild_join", player: player.id, guild: guild.id });
   game.track(player.id, "guild_join");
+}
+
+/** Ai là đồng minh vừa đổi, nên phần chỉ đồng minh thấy trên mỗi đạo cũng đổi. */
+function touchArmies(game: Game, guild: Guild): void {
+  const ids = new Set(guild.members.map((member) => member.id));
+  for (const army of game.state.armies.values()) if (army.owner !== null && ids.has(army.owner)) game.touchArmy(army);
 }
 
 function leave(game: Game, guild: Guild, player: Player): void {
   for (const rally of [...game.state.rallies.values()]) {
     if (rally.guildId === guild.id && rally.parts.some((part) => part.player === player.id)) withdraw(game, rally, player.id);
   }
+  touchArmies(game, guild);
   const leaver = memberOf(guild, player.id);
   guild.members = guild.members.filter((member) => member !== leaver);
   player.guildId = null;

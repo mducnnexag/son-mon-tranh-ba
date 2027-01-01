@@ -49,12 +49,14 @@
   min-height: 190px;
   padding: calc(28px + env(safe-area-inset-top)) 20px 40px;
   text-align: center;
-  background: linear-gradient(#f6edd8e6 30%, #f6edd800);
+  /* Sương giấy phía sau tên game, đủ đặc để chữ đọc được trên mọi cảnh. */
+  background: linear-gradient(#f6edd8f2 120px, #f6edd8b8 176px, #f6edd800 280px);
 }
 .welcome > header h1 {
   text-wrap: balance;
 }
 .welcome > header p {
+  text-wrap: balance;
   margin-top: 8px;
   font-size: 0.95rem;
 }
@@ -130,17 +132,19 @@
 .w-first span {
   font-size: 0.8125rem;
 }
-.w-fields,
-.w-recover {
+.w-fields {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  padding-bottom: 4px;
 }
-.w-recover {
-  gap: 14px;
-  padding: 4px 0;
+.w-fields header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.w-recover h2 {
-  font-size: 1.5rem;
+.w-fields h2 {
+  flex: 1;
+  font-size: 1.4rem;
 }
 .w-field {
   display: grid;
@@ -170,8 +174,7 @@
 .recovery-code {
   display: block;
   padding: 16px 10px;
-  font: 600 1.15rem/1.5 ui-monospace, "Be Vietnam Pro", monospace;
-  letter-spacing: 0.04em;
+  font: 600 min(1.1rem, 3.9vw) / 1.5 ui-monospace, "Be Vietnam Pro", monospace;
   text-align: center;
   overflow-wrap: anywhere;
   background: #fffaf0;
@@ -189,7 +192,7 @@
     justify-items: start;
     gap: 20px;
     padding: 24px 6vw;
-    background: linear-gradient(90deg, #f6edd8f2 20%, #f6edd800 62%);
+    background: linear-gradient(90deg, #f6edd8f2 44%, #f6edd800 74%);
   }
   .welcome > header {
     min-height: 0;

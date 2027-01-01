@@ -1,5 +1,5 @@
 /** Ma Đầu: xuất hiện theo giờ, cả máy chủ cùng đánh, thưởng theo hạng sát thương. */
-import { boss as config, BOSS_RANKS, BOSS_REWARD, bossEscapedShare, bossHp } from "@smtb/config";
+import { boss as config, BOSS_RANKS, BOSS_REWARD, bossEscapedShare, bossHp, unlocks } from "@smtb/config";
 import type { RankingRow } from "@smtb/protocol";
 import type { GameCore, GameEvent } from "../contract.ts";
 import { nextBossTime } from "./day.ts";
@@ -20,7 +20,7 @@ function strength(game: GameCore): { level: number; hp: number } {
   for (const player of humans(game)) {
     if (player.act.activeAt < game.now - bossHp.activeMs) continue;
     levels.push(player.buildings.main_hall);
-    total += game.armySize(player.id);
+    total += game.armySize(player.id) * (player.buildings.training >= unlocks.secondTier ? bossHp.secondTier : 1);
   }
   const level = levels.length > 0 ? Math.round(levels.reduce((sum, n) => sum + n, 0) / levels.length) : 1;
   return { level, hp: Math.max(bossHp.min, Math.round(total * bossHp.share)) };
@@ -40,7 +40,7 @@ export function tickBoss(game: GameCore): void {
     act.bossNoticed = false;
     game.touchActivity();
   }
-  if (!act.bossNoticed && now >= act.nextBossAt - config.noticeMs) {
+  if (!act.bossNoticed && now >= act.nextBossAt - config.noticeMs && now < act.nextBossAt) {
     act.bossNoticed = true;
     game.notify("all", { code: "boss_soon", params: { minutes: Math.max(1, Math.round((act.nextBossAt - now) / 60_000)) } });
   }

@@ -3,7 +3,7 @@ import type { SectId } from "@smtb/config";
 
 export const C = {
   ink: "#2a2320",
-  coal: "#3b3532",
+  coal: "#4a413e",
   paper: "#f6edd8",
   paper2: "#eaddbf",
   paper3: "#d8c59c",
@@ -37,15 +37,14 @@ export const C = {
   ironDark: "#35424f",
   steel: "#d5dadb",
   silver: "#c9ced3",
-  skin: "#e3b184",
-  skinDark: "#c98f63",
-  skinPale: "#f0d3b4",
+  skin: "~#e6b387",
+  skinDark: "~#cd9367",
+  skinPale: "~#f0d3b4",
   hair: "#2b2422",
   hairGrey: "#a7a097",
   hairWhite: "#ece6d8",
   blossom: "#e9b3a6",
   blossomLight: "#f6dccf",
-  // Dấu "!" ở đầu: màu tự sáng, không tô đậm nhạt theo hướng mặt.
   fire: "!#ef7a24",
   fireCore: "!#ffd060",
   fireDeep: "!#cf3d1d",

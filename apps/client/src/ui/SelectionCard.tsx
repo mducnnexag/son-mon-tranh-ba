@@ -18,16 +18,18 @@ import { playSound } from "./sound.ts";
 import "./selection.css";
 
 const words = {
-  cell: (x: number, y: number) => `Ô ${x}, ${y}`,
+  coords: "Tọa độ",
   power: "Lực chiến",
-  road: "Đường đi",
+  road: (x: number, y: number) => `Tới ô ${x}, ${y}`,
   noRoad: "Không có đường",
   level: "Cấp",
   left: "Còn lại",
   bandit: "Sơn tặc",
   boss: "Ma Đầu",
   bossLeaves: "Rời đi sau",
+  bossAbout: "Nhiều bang cùng đánh mới hạ nổi",
   post: "Trạm tiêu cục",
+  postLeft: (n: number) => (n > 0 ? `Hôm nay còn ${n} chuyến` : "Hôm nay đã hết chuyến"),
   postAbout: "Áp tiêu tới đây để lĩnh ngân lượng. Coi chừng người chặn đường.",
   node: { food: "Ruộng hoang", wood: "Rừng gỗ quý", iron: "Mỏ huyền thiết", silver: "Mỏ bạc" },
   nodeMine: "Quân của bạn đang khai thác ở đây.",
@@ -44,7 +46,7 @@ const words = {
     weak: "Yếu hơn bạn nhiều",
     bully: "Quá yếu so với bạn",
   },
-  loot: (share: number) => (share > 0 ? `lấy ${percent(share)} lợi phẩm` : "không có lợi phẩm"),
+  loot: (share: number) => (share > 0 ? `Lấy ${percent(share)} phần kho không giấu` : "Không có lợi phẩm"),
   fragment: (yes: boolean) => (yes ? "có thể rơi tàn quyển" : "không có tàn quyển"),
   infamy: (n: number) => (n > 0 ? `ác danh +${n}` : "không tăng ác danh"),
   scouted: (n: number, when: string) => `Do thám ${when}: ${full(n)} quân giữ nhà`,
@@ -68,7 +70,6 @@ const words = {
   needGuild: "Cần vào bang hội mới tập kết được.",
   lockedShield: "Sơn môn này đang có khiên. Chờ khiên hết rồi hãy tới.",
   noEscort: "Hôm nay đã hết lượt áp tiêu.",
-  coords: "Tọa độ",
 };
 
 type Action = { id: string; label: string; icon: IconName; main?: boolean; locked?: string | false; onClick: () => unknown };
@@ -80,7 +81,7 @@ const profile = (player: string): Action => ({ id: "profile", label: words.profi
 function road(target: Target): [string, ComponentChildren] {
   const place = placeOf(target);
   const route = place && routeFrom(place);
-  return [words.road, route ? `~${duration(marchSeconds(route))}` : words.noRoad];
+  return [place ? words.road(place.x, place.y) : "", route ? `~${duration(marchSeconds(route))}` : words.noRoad];
 }
 
 function scoutAction(target: Target): Action {
@@ -114,7 +115,7 @@ function Verdict({ foe }: { foe: number }) {
   const verdict = odds(bestPower(me.value!), foe);
   return (
     <p class="verdict" data-odds={verdict}>
-      <b>{words.odds[verdict]}</b> <span>{words.oddsNote}</span>
+      <b>{words.odds[verdict]}</b> <span>{words.oddsNote}.</span>
     </p>
   );
 }
@@ -123,7 +124,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
   const player = me.value!;
   const relation = relationOf(s);
   const shielded = s.shieldUntil > worldNow();
-  const sub = [sects[s.sect].name, s.guild && `[${s.guild}]`, words.cell(s.x, s.y)].filter(Boolean).join(" · ");
+  const sub = [sects[s.sect].name, s.guild && `[${s.guild}]`].filter(Boolean).join(" · ");
   const view: View = {
     lead: <Crest sect={s.sect} size={48} />,
     title: s.name,
@@ -136,6 +137,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
     actions: [],
   };
   if (relation === "mine") {
+    view.facts.push([words.coords, `${s.x}, ${s.y}`]);
     view.actions = [
       { id: "enter", label: words.enter, icon: "home", main: true, onClick: () => ((selection.value = null), (scene.value = "home")) },
       { id: "move", label: words.move, icon: "token", onClick: () => ((selection.value = null), (pickingCell.value = true)) },
@@ -147,7 +149,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
     view.actions = [{ id: "reinforce", label: words.reinforce, icon: "reinforce", main: true, onClick: send(target, "reinforce") }, profile(s.id)];
     return view;
   }
-  const outlook = raidOutlook({ myPower: player.power, theirPower: s.power, sect: player.sect, wanted: s.wanted });
+  const outlook = raidOutlook({ level: player.buildings.main_hall, power: player.power, sect: player.sect }, s);
   const scouted = lastScout(reports.value, s);
   view.body = (
     <>
@@ -171,7 +173,7 @@ function strongholdCard(target: Target & { kind: "stronghold" }, s: StrongholdVi
         </p>
       )}
       <p class="verdict" data-odds={outlook.tier === "fair" ? "easy" : outlook.tier === "weak" ? "even" : "hard"} data-testid="raid-outlook">
-        <b>{words.outlook[outlook.tier]}</b> <span>{[words.loot(outlook.loot), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
+        <b>{words.outlook[outlook.tier]}.</b> <span>{[words.loot(outlook.share), words.fragment(outlook.fragment), words.infamy(outlook.infamy)].join(", ")}.</span>
       </p>
       {scouted && (
         <p class="intel">
@@ -252,7 +254,7 @@ function nodeCard(target: Target, node: MapObject & { kind: "node" }): View {
       </Seal>
     ),
     title: words.node[node.resource],
-    sub: [resourceNames[node.resource], words.cell(node.x, node.y)].join(" · "),
+    sub: resourceNames[node.resource],
     facts: [[words.level, node.level], road(target)],
     body: (
       <>
@@ -272,7 +274,7 @@ function banditCard(target: Target, camp: MapObject & { kind: "bandit" }): View 
   return {
     lead: <Crest sect={null} size={48} />,
     title: words.bandit,
-    sub: [camp.fighting && words.burning, `${full(troops)} quân`, words.cell(camp.x, camp.y)].filter(Boolean).join(" · "),
+    sub: [camp.fighting && words.burning, `${full(troops)} quân`].filter(Boolean).join(" · "),
     facts: [[words.level, camp.level], [words.power, compact(banditPower(camp.level))], road(target)],
     body: (
       <>
@@ -297,14 +299,14 @@ function bossCard(target: Target, boss: MapObject & { kind: "boss" }): View {
       </Seal>
     ),
     title: words.boss,
-    sub: words.cell(boss.x, boss.y),
+    sub: words.bossAbout,
     facts: [[words.level, boss.level], [words.bossLeaves, <Countdown until={boss.endsAt} />], road(target)],
     body: <Bar value={boss.hp / boss.maxHp} color="var(--son-light)" label={`${full(boss.hp)} / ${compact(boss.maxHp)}`} />,
     actions: [{ id: "attack", label: words.attack, icon: "attack", main: true, onClick: send(target, "attack") }, ...rallyAction(target)],
   };
 }
 
-function postCard(target: Target, post: MapObject & { kind: "post" }): View {
+function postCard(target: Target): View {
   const player = me.value!;
   return {
     lead: (
@@ -313,7 +315,7 @@ function postCard(target: Target, post: MapObject & { kind: "post" }): View {
       </Seal>
     ),
     title: words.post,
-    sub: words.cell(post.x, post.y),
+    sub: words.postLeft(player.escort.left),
     facts: [road(target)],
     body: <p>{words.postAbout}</p>,
     actions: [
@@ -346,8 +348,7 @@ function describe(target: Target): View | null {
   if (camp) return banditCard(target, camp);
   const boss = objectOf(target, "boss");
   if (boss) return bossCard(target, boss);
-  const post = objectOf(target, "post");
-  return post ? postCard(target, post) : null;
+  return objectOf(target, "post") ? postCard(target) : null;
 }
 
 function Card({ target }: { target: Target }) {
@@ -371,7 +372,7 @@ function Card({ target }: { target: Target }) {
       <header>
         {view.lead}
         <div>
-          <h2 class="clip">{view.title}</h2>
+          <h2>{view.title}</h2>
           <p class="clip">
             {view.relation && (
               <span class="rel" data-rel={view.relation}>

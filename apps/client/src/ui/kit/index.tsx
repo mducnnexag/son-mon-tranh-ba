@@ -364,7 +364,7 @@ export function HeroPortrait({ hero, size = 56, alt = "", dim }: { hero: HeroId;
     return () => void (live = false);
   }, [hero]);
   return (
-    <span class="portrait" style={{ width: size, height: size, "--sect": `var(--${heroes[hero].sect})` }} data-dim={dim || undefined}>
+    <span class="portrait" style={{ width: `${size}px`, height: `${size}px`, "--sect": `var(--${heroes[hero].sect})` }} data-dim={dim || undefined}>
       {src && <img src={src} alt={alt} width={size} height={size} draggable={false} />}
     </span>
   );

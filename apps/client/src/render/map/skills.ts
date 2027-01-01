@@ -128,7 +128,7 @@ export class SkillLayer {
     this.#shards.push(x, y, z, dx, dy, dz, wide, thick, long, tint.r, tint.g, tint.b, alpha);
   }
 
-  #draw(cast: Cast, age: number, fade: number, { decals, icons }: Frame): void {
+  #draw(cast: Cast, age: number, fade: number, { decals }: Frame): void {
     const { x, y, z } = cast.last;
     const targets = cast.lastTargets;
     if (cast.kind === "guard") {
@@ -144,11 +144,11 @@ export class SkillLayer {
     }
     if (cast.kind === "sweep") {
       const spin = -age * 9.5;
-      decals.add(Decal.sweep, x, y + 0.07, z, 3 * smoothstep(0, 0.35, age), GOLD, 0.95 * fade, spin);
-      decals.add(Decal.wave, x, y + 0.06, z, 1 + age * 2.4, PAPER, 0.8 * fade);
+      decals.add(Decal.sweep, x, y + 0.07, z, 2.5 * smoothstep(0, 0.35, age), GOLD, 0.8 * fade, spin);
+      decals.add(Decal.wave, x, y + 0.06, z, 1 + age * 1.7, PAPER, 0.45 * fade);
       for (let i = 0; i < 5; i++) {
         const a = -spin - i * 0.16;
-        const r = 2.5 * smoothstep(0, 0.35, age);
+        const r = 2.1 * smoothstep(0, 0.35, age);
         this.#piece(x + Math.cos(a) * r, y + 0.55 - i * 0.05, z + Math.sin(a) * r, -Math.sin(a), 0, Math.cos(a), 0.22 - i * 0.03, 0.3, 0.6 - i * 0.07, GOLD, fade * (1 - i * 0.17));
       }
       return;
@@ -175,7 +175,7 @@ export class SkillLayer {
         const show = smoothstep(0, 0.2, age - i * 0.01);
         this.#piece(lerp(sx, ex, t), lerp(sy, ey, t), lerp(sz, ez, t), ex - sx, ey - sy, ez - sz, 0.11 * show, 0.16, 0.42 * show, STEEL, 1);
       }
-      decals.add(Decal.wave, x, y + 0.05, z, 0.8 + age * 1.3, STEEL, 0.7 * fade);
+      decals.add(Decal.wave, x, y + 0.05, z, 0.7 + age * 0.9, STEEL, 0.38 * fade);
       for (const aim of aims) decals.add(Decal.glow, aim.x, aim.y + 0.06, aim.z, 1.5, STEEL, 0.6 * smoothstep(0.5, 0.8, age) * fade);
       return;
     }
@@ -190,11 +190,11 @@ export class SkillLayer {
         const far = Math.hypot(dx, dz) || 1;
         const size = (0.4 + 0.6 * bend) * fade;
         const slope = Math.cos(t * Math.PI) * 1.1;
-        this.#piece(aim.x + dx * t - (dz / far) * sway, aim.y + 0.35 + bend * 0.95, aim.z + dz * t + (dx / far) * sway, dx, slope * far, dz, 0.12 * size, 0.16 * size, 0.24 * size, BLOOD, 0.95);
+        this.#piece(aim.x + dx * t - (dz / far) * sway, aim.y + 0.35 + bend * 0.95, aim.z + dz * t + (dx / far) * sway, dx, slope * far, dz, 0.17 * size, 0.2 * size, 0.3 * size, BLOOD, 0.95);
       }
       decals.add(Decal.wave, aim.x, aim.y + 0.05, aim.z, 0.8 + ((age * 1.2) % 1) * 0.5, BLOOD, 0.7 * fade * (1 - ((age * 1.2) % 1)));
     }
     decals.add(Decal.glow, x, y + 0.06, z, 2, BLOOD, 0.8 * fade);
-    icons.icon("glow", x, y + 2.3, z, 92, 0, 0, 0, 0.85 * fade, BLOOD);
+    decals.add(Decal.mine, x, y + 0.05, z, 1.35, BLOOD, 0.8 * fade, -age * 0.8);
   }
 }

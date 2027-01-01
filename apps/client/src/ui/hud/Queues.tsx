@@ -11,6 +11,7 @@ import { playSound } from "../sound.ts";
 const words = {
   finish: "Xong ngay",
   idle: "Thợ đang rảnh",
+  idleShort: "Xây",
   train: (name: string) => `Luyện ${name}`,
   healing: "Đang chữa",
   hurt: (n: number) => `${full(n)} người đau`,
@@ -19,7 +20,7 @@ const words = {
 
 const openBuilding = (building: BuildingId) => () => (panel.value = { kind: "building", building });
 
-function Slip(props: { icon: IconName; tone: string; name: string; start?: number; end?: number; tail?: ComponentChildren; hot?: boolean; idle?: boolean; onClick: () => unknown; testid: string }) {
+function Slip(props: { icon: IconName; tone: string; name: string; short?: string; start?: number; end?: number; tail?: ComponentChildren; hot?: boolean; idle?: boolean; onClick: () => unknown; testid: string }) {
   const { start, end } = props;
   void worldSeconds.value;
   const now = worldNow();
@@ -37,7 +38,8 @@ function Slip(props: { icon: IconName; tone: string; name: string; start?: numbe
     >
       <Icon name={props.icon} tone={props.tone} />
       <span>
-        <b class="clip">{props.name}</b>
+        <b>{props.name}</b>
+        {props.short && <i class="num" aria-hidden="true">{props.short}</i>}
         {end !== undefined && (props.hot ? <i>{words.finish}</i> : <i class="num">{duration((end - now) / 1000)}</i>)}
       </span>
       {start !== undefined && end !== undefined && !props.hot && <s style={{ width: `${Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start))) * 100}%` }} />}
@@ -72,7 +74,7 @@ export function Queues() {
           />
         );
       })}
-      {next && <Slip key="idle" icon="plus" tone="var(--paper-3)" name={words.idle} idle onClick={openBuilding(next)} testid="queue-idle" />}
+      {next && <Slip key="idle" icon="plus" tone="var(--paper-3)" name={words.idle} short={words.idleShort} idle onClick={openBuilding(next)} testid="queue-idle" />}
       {training && (
         <Slip
           key="train"
@@ -88,7 +90,7 @@ export function Queues() {
       {healing ? (
         <Slip key="heal" icon="mortar" tone="var(--dong)" name={words.healing} start={healing.start} end={healing.end} onClick={openBuilding("clinic")} testid="queue-heal" />
       ) : (
-        hurt > 0 && <Slip key="hurt" icon="wounded" tone="var(--son)" name={words.hurt(hurt)} idle onClick={openBuilding("clinic")} testid="queue-hurt" />
+        hurt > 0 && <Slip key="hurt" icon="wounded" tone="var(--son)" name={words.hurt(hurt)} short={full(hurt)} idle onClick={openBuilding("clinic")} testid="queue-hurt" />
       )}
     </div>
   );

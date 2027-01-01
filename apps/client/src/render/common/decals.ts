@@ -130,4 +130,11 @@ export class GroundDecals {
     this.#ink.end();
     this.#light.end();
   }
+
+  dispose(): void {
+    for (const batch of [this.#ink, this.#light]) {
+      batch.dispose();
+      batch.mesh.material.dispose();
+    }
+  }
 }

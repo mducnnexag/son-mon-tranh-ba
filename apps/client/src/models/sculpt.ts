@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, Sha
 
 export type P = readonly [number, number, number];
 export type P2 = readonly [number, number];
-/** Mã màu sRGB. Thêm "!" ở đầu nếu là màu tự sáng (lửa, đèn). */
+/** Mã màu sRGB. Thêm "!" ở đầu nếu là màu tự sáng (lửa, đèn), "~" nếu mặt khuất nắng vẫn giữ màu ấm (da người). */
 export type Paint = string;
 export type At = {
   x?: number;
@@ -28,11 +28,12 @@ function toLinear(hex: string): readonly [number, number, number] {
   return rgb;
 }
 
+const split = (paint: Paint): [string, string] => (paint[0] === "#" ? ["", paint] : [paint[0]!, paint.slice(1)]);
+
 /** Trộn hai màu sRGB, `t` từ 0 tới 1. */
 export function mix(a: Paint, b: Paint, t: number): Paint {
-  const glow = a.startsWith("!");
-  const c = new Color(a.replace("!", "")).lerp(new Color(b.replace("!", "")), t);
-  return `${glow ? "!" : ""}#${c.getHexString()}`;
+  const [mark, from] = split(a);
+  return `${mark}#${new Color(from).lerp(new Color(split(b)[1]), t).getHexString()}`;
 }
 
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -51,12 +52,16 @@ export function seeded(text: string): () => number {
 /** Nắng sớm chếch từ trước bên trái. Mặt khuất nắng ngả chàm, mặt đón nắng ngả vàng. */
 const SUN = new Vector3(-0.5, 0.78, 0.5).normalize();
 const LIT = [1.1, 1.05, 0.96] as const;
-const SHADE = [0.6, 0.65, 0.78] as const;
+const SHADE = [0.68, 0.72, 0.84] as const;
+const WARM_SHADE = [0.84, 0.73, 0.67] as const;
+const MATTE = 0;
+const GLOW = 1;
+const WARM = 2;
 
 export class Sculpt {
   readonly rnd: () => number;
   #positions: number[] = [];
-  /** Mỗi tam giác: r, g, b, tự sáng (0/1). */
+  /** Mỗi tam giác: r, g, b, kiểu tô (MATTE, GLOW, WARM). */
   #paints: number[] = [];
   #matrix = new Matrix4();
   #flipped = false;
@@ -106,16 +111,17 @@ export class Sculpt {
   face(points: readonly P[], paint: Paint): void {
     const world = points.map((p) => new Vector3(p[0], p[1], p[2]).applyMatrix4(this.#matrix));
     if (this.#flipped) world.reverse();
-    const glow = paint.startsWith("!");
-    const rgb = toLinear(glow ? paint.slice(1) : paint);
-    const jitter = glow ? 1 : 1 + (this.rnd() - 0.5) * 0.09;
+    const [mark, hex] = split(paint);
+    const kind = mark === "!" ? GLOW : mark === "~" ? WARM : MATTE;
+    const rgb = toLinear(hex);
+    const jitter = kind === GLOW ? 1 : 1 + (this.rnd() - 0.5) * 0.09;
     const ab = new Vector3();
     const ac = new Vector3();
     for (let i = 1; i < world.length - 1; i++) {
       const [a, b, c] = [world[0]!, world[i]!, world[i + 1]!];
       if (ab.subVectors(b, a).cross(ac.subVectors(c, a)).lengthSq() < 1e-14) continue;
       for (const p of [a, b, c]) this.#positions.push(p.x, p.y, p.z);
-      this.#paints.push(rgb[0] * jitter, rgb[1] * jitter, rgb[2] * jitter, glow ? 1 : 0);
+      this.#paints.push(rgb[0] * jitter, rgb[1] * jitter, rgb[2] * jitter, kind);
     }
   }
 
@@ -183,7 +189,7 @@ export class Sculpt {
   }
 
   /** Ống n cạnh chạy theo đường gấp khúc, bán kính riêng ở từng điểm. Dùng cho tay chân, cán, cành cây, sừng. */
-  tube(path: readonly P[], radius: number | readonly number[], sides: number, paint: Paint | readonly Paint[], caps = true): void {
+  tube(path: readonly P[], radius: number | readonly number[], sides: number, paint: Paint | readonly Paint[], caps: boolean | "end" = true): void {
     const points = path.map((p) => new Vector3(...p));
     const radii = typeof radius === "number" ? points.map(() => radius) : radius;
     const tangents = points.map((_, i) => {
@@ -214,7 +220,7 @@ export class Sculpt {
       }
     }
     if (!caps) return;
-    if (radii[0]! > 0) this.face([...rings[0]!].reverse(), color(0));
+    if (caps !== "end" && radii[0]! > 0) this.face([...rings[0]!].reverse(), color(0));
     if (radii.at(-1)! > 0) this.face(rings.at(-1)!, color(rings.length - 2));
   }
 
@@ -236,13 +242,17 @@ export class Sculpt {
     });
   }
 
+  /** Mảnh giấy hai mặt. Hai mặt chia tam giác giống hệt nhau để không hở khi mảnh bị vặn. */
+  flap(points: readonly P[], paint: Paint, back: Paint = paint): void {
+    this.face(points, paint);
+    this.face([points[0]!, ...points.slice(1).reverse()], back);
+  }
+
   /** Tấm vải hoặc giấy hai mặt qua lưới điểm. */
   sheet(rows: readonly (readonly P[])[], paint: Paint, back: Paint = paint): void {
     for (let i = 0; i < rows.length - 1; i++) {
       for (let j = 0; j < rows[i]!.length - 1; j++) {
-        const quad = [rows[i]![j]!, rows[i]![j + 1]!, rows[i + 1]![j + 1]!, rows[i + 1]![j]!];
-        this.face(quad, paint);
-        this.face(quad.reverse(), back);
+        this.flap([rows[i]![j]!, rows[i]![j + 1]!, rows[i + 1]![j + 1]!, rows[i + 1]![j]!], paint, back);
       }
     }
   }
@@ -318,9 +328,10 @@ export class Sculpt {
       const n = b.cross(c.sub(a)).normalize();
       const sun = n.dot(SUN) * 0.5 + 0.5;
       const ground = contact > 0 ? 0.84 + 0.16 * Math.min(1, Math.max(0, middle / contact)) : 1;
-      const glow = this.#paints[t * 4 + 3] === 1;
+      const kind = this.#paints[t * 4 + 3];
+      const shade = kind === WARM ? WARM_SHADE : SHADE;
       for (let k = 0; k < 3; k++) {
-        const light = glow ? 1 : lerp(SHADE[k]!, LIT[k]!, sun) * ground;
+        const light = kind === GLOW ? 1 : lerp(shade[k]!, LIT[k]!, sun) * ground;
         const value = Math.min(1, this.#paints[t * 4 + k]! * light);
         for (let i = 0; i < 3; i++) color[v + i * 3 + k] = value;
       }
@@ -330,6 +341,8 @@ export class Sculpt {
     geometry.setAttribute("position", new BufferAttribute(position, 3));
     geometry.setAttribute("normal", new BufferAttribute(normal, 3));
     geometry.setAttribute("color", new BufferAttribute(color, 3));
+    geometry.computeBoundingBox();
+    geometry.translate(0, -geometry.boundingBox!.min.y, 0);
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;

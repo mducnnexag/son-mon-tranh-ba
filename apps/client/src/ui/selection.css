@@ -1,9 +1,9 @@
 .pick {
   position: fixed;
   z-index: calc(var(--z-hud) + 1);
-  left: 0;
-  right: 0;
-  bottom: calc(66px + env(safe-area-inset-bottom));
+  left: 4px;
+  right: 4px;
+  bottom: calc(80px + env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -15,6 +15,10 @@
   background-clip: padding-box;
   pointer-events: auto;
   animation: sheet-up 160ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+/* Bảng đang mở thì thẻ lui lại, đóng bảng là thấy lại. */
+:root:has(.sheet) .pick {
+  visibility: hidden;
 }
 .pick > header {
   display: flex;
@@ -123,19 +127,22 @@
   align-items: center;
   gap: 4px 10px;
 }
+.intel > span:not(.cost) {
+  flex: 1;
+}
 .acts {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   margin-top: 2px;
   padding-top: 3px;
 }
 .acts .btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-height: 56px;
   padding: 5px 4px;
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
   white-space: nowrap;
 }
 .acts .btn .icon {
@@ -143,9 +150,10 @@
   height: 22px;
 }
 .acts .main {
-  flex: 1.7 1 0;
+  flex: 4 1 auto;
   flex-direction: row;
-  gap: 8px;
+  gap: 7px;
+  padding-inline: 10px;
   font: 400 1.1rem/1.1 var(--display);
 }
 .acts .main .icon {

@@ -8,7 +8,7 @@
     "top top" auto
     "alert alert" auto
     "left map" auto
-    "left army" 1fr
+    "left army" minmax(0, 1fr)
     "chat chat" auto
     "nav nav" auto / minmax(0, 1fr) auto;
 }
@@ -206,6 +206,7 @@
   padding: 6px 12px;
   text-align: left;
   font-weight: 600;
+  font-size: 0.9rem;
   line-height: 1.25;
   color: var(--paper);
   background: var(--son);
@@ -242,7 +243,7 @@
   align-content: start;
   justify-items: start;
   min-width: 0;
-  padding: 12px 0 0 10px;
+  padding: 12px 10px 0 10px;
 }
 .hud-left > * {
   max-width: 100%;
@@ -307,9 +308,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 148px;
+  min-width: 88px;
   min-height: var(--tap);
-  padding: 4px 8px 5px 7px;
+  padding: 4px 10px 5px 7px;
   text-align: left;
   background: var(--diep), var(--paper);
   border: 1.5px solid var(--ink);
@@ -326,9 +327,14 @@
   min-width: 0;
   line-height: 1.25;
 }
+/* Điện thoại chỉ còn hình và giờ để nhường chỗ cho bản đồ, tên việc vẫn đọc được bằng trình đọc màn hình. */
 .slip b {
-  font-size: 0.75rem;
-  font-weight: 400;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .slip i {
   font: 600 0.9rem/1.2 var(--font);
@@ -346,12 +352,21 @@
   border-style: dashed;
   box-shadow: none;
 }
-.slip[data-idle] b {
-  font-weight: 600;
-  white-space: normal;
-}
 .slip[data-hot] {
   background: var(--hoe);
+}
+
+/* Trong sơn môn thì xếp ngang, để không che nhà hai bên. */
+@media (max-width: 899px) {
+  .hud[data-scene="home"] .queues {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .hud[data-scene="home"] .slip {
+    gap: 5px;
+    min-width: 0;
+    padding-inline: 5px 8px;
+  }
 }
 
 /* ── Bản đồ nhỏ ── */
@@ -360,7 +375,7 @@
   position: relative;
   justify-self: end;
   width: 112px;
-  margin: 12px 10px 0 8px;
+  margin: 12px 10px 0 0;
 }
 .minimap-land {
   position: relative;
@@ -605,6 +620,24 @@
     padding-left: 16px;
     width: 300px;
   }
+  .slip {
+    width: 156px;
+  }
+  .slip b {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: 0.75rem;
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
+  .slip b + i[aria-hidden] {
+    display: none;
+  }
+  .slip[data-idle] b {
+    font-weight: 600;
+  }
   .armies,
   .hud[data-scene="map"] .armies {
     justify-self: start;
@@ -614,8 +647,9 @@
   }
   .minimap {
     align-self: end;
+    justify-self: start;
     width: 190px;
-    margin: 0 16px 16px 20px;
+    margin: 0 20px 16px 16px;
   }
   .minimap-home {
     right: -10px;
@@ -687,7 +721,8 @@
   .minimap {
     width: 92px;
   }
-  .slip {
-    width: 132px;
+  .queues {
+    grid-template-rows: repeat(2, auto);
+    grid-auto-flow: column;
   }
 }

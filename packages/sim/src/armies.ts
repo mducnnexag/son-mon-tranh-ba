@@ -126,7 +126,7 @@ function shorten(path: [number, number][], stop: number): [number, number][] {
 }
 
 function stopDistance(army: Pick<Army, "mode">, target: Target): number {
-  if (!isAssault(army.mode)) return 0;
+  if (!isAssault(army.mode) || target.kind === "cell") return 0;
   return target.kind === "stronghold" ? STOP_STRONGHOLD : STOP_OBJECT;
 }
 
@@ -189,7 +189,8 @@ export function runWarning(game: Game, army: Army): void {
   touchTarget(game, army.target);
 }
 
-function touchTarget(game: Game, target: Target | null): void {
+/** Danh sách kẻ đang tới của người bị nhắm vào vừa đổi. */
+export function touchTarget(game: Game, target: Target | null): void {
   const victim = targetPlayer(game, target);
   if (victim !== null && game.state.players.has(victim)) game.touch(victim, "incoming");
 }
@@ -564,7 +565,8 @@ function arrive(game: Game, army: Army): void {
       return;
     case "node": {
       const node = objects.get(target.id);
-      if (node?.kind !== "node" || gatherer(game, node)) return abandonTarget(game, army);
+      // Quân máy không khai thác: mỏ ghi người chiếm theo tên môn phái.
+      if (node?.kind !== "node" || army.owner === null || gatherer(game, node)) return abandonTarget(game, army);
       startGathering(game, army);
       return;
     }

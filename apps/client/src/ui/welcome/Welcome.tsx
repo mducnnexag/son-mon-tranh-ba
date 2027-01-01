@@ -1,11 +1,10 @@
-import type { Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { SECT_HEROES, SECTS, type SectId } from "@smtb/config";
 import { heroes, sects } from "@smtb/text";
 import { inviteRequired, signIn, signUp } from "../../client.ts";
 import { text } from "../../i18n.ts";
 import { SessionError } from "../../net/session.ts";
-import * as scenes from "../../render/index.ts";
+import { previewSect } from "../../render/index.ts";
 import { me, status } from "../../state/game.ts";
 import { Button, Crest, HeroPortrait, Icon } from "../kit/index.tsx";
 import { playSound } from "../sound.ts";
@@ -19,7 +18,10 @@ const words = {
   namePlaceholder: "Ví dụ: Vân Du Khách",
   invite: "Mã mời",
   inviteHint: "Đợt thử này cần mã mời từ người tổ chức.",
-  start: (sect: string) => `Gia nhập ${sect}`,
+  choose: (sect: string) => `Chọn ${sect}`,
+  chosen: (sect: string) => `Gia nhập ${sect}`,
+  change: "Đổi phái",
+  start: "Lập sơn môn",
   entering: "Đang lên núi…",
   toRecover: "Đã có sơn môn? Vào bằng mã khôi phục",
   toRegister: "Chưa có sơn môn? Lập môn phái mới",
@@ -29,7 +31,7 @@ const words = {
   recover: "Vào sơn môn",
   expired: "Phiên đăng nhập đã hết. Dùng mã khôi phục để vào lại sơn môn của bạn.",
 };
-type Code = SessionError["code"] | "empty_name" | "empty_code" | "empty_invite";
+type Code = SessionError["code"] | "empty_name" | "short_code" | "empty_invite";
 /** Ô nào gây lỗi thì báo ngay dưới ô đó, còn lại báo trên nút. */
 const errors: Record<Code, { at: "name" | "invite" | "code" | "form"; text: string }> = {
   empty_name: { at: "name", text: "Danh hiệu cần ít nhất 2 chữ." },
@@ -37,15 +39,12 @@ const errors: Record<Code, { at: "name" | "invite" | "code" | "form"; text: stri
   name_taken: { at: "name", text: "Đã có người mang danh hiệu này. Hãy chọn tên khác." },
   empty_invite: { at: "invite", text: "Nhập mã mời để vào." },
   bad_invite: { at: "invite", text: "Mã mời không đúng hoặc đã dùng hết lượt." },
-  empty_code: { at: "code", text: "Nhập mã khôi phục của bạn." },
+  short_code: { at: "code", text: "Mã còn thiếu. Mã đầy đủ có 20 chữ và số, chia thành 5 cụm." },
   bad_code: { at: "code", text: "Không có sơn môn nào khớp với mã này. Kiểm tra lại từng ký tự." },
   world_full: { at: "form", text: "Giang hồ đã đủ người. Hãy quay lại khi có đợt mới." },
   too_many: { at: "form", text: "Bạn thử nhiều lần quá. Chờ vài phút rồi thử lại." },
   offline: { at: "form", text: "Chưa nối được với máy chủ. Kiểm tra mạng rồi thử lại." },
 };
-
-/** Cảnh 3D phía sau đổi theo phái đang xem. */
-const preview = (scenes as { previewSect?: Signal<SectId | null> }).previewSect;
 
 function Field(props: { id: string; label: string; hint?: string; error?: string | undefined; value: string; onInput: (v: string) => void; placeholder?: string; maxLength: number; autocomplete?: string }) {
   const { id, label, hint, error, value, onInput, ...rest } = props;
@@ -125,7 +124,9 @@ function SectPicker({ value, onChange }: { value: SectId; onChange: (s: SectId) 
 
 export function Welcome() {
   const expired = status.value === "unauthorized" && me.value !== null;
-  const [mode, setMode] = useState<"register" | "recover">(expired ? "recover" : "register");
+  /** Chọn phái trước, đặt tên sau: mỗi bước một tờ giấy thấp để còn thấy núi phía sau. */
+  const [step, setStep] = useState<"sect" | "name" | "recover">(expired ? "recover" : "sect");
+  const form = useRef<HTMLFormElement>(null);
   const [sect, setSect] = useState<SectId>("thieu_lam");
   const [name, setName] = useState("");
   const [invite, setInvite] = useState("");
@@ -133,17 +134,28 @@ export function Welcome() {
   const [error, setError] = useState<Code | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (preview) preview.value = sect;
-  }, [sect]);
-  useEffect(() => () => void (preview && (preview.value = null)), []);
+  // Cảnh 3D phía sau đổi theo phái đang xem.
+  useEffect(() => void (previewSect.value = sect), [sect]);
+  useEffect(() => () => void (previewSect.value = null), []);
 
   const wrong = (at: "name" | "invite" | "code" | "form") => (error && errors[error].at === at ? errors[error].text : undefined);
+  const go = (next: typeof step) => {
+    setError(null);
+    setStep(next);
+  };
+  // Sang bước mới thì đưa tiêu điểm vào ô nhập đầu tiên. Lần đầu mở trang thì không, kẻo bàn phím điện thoại bật lên.
+  const first = useRef(true);
+  useEffect(() => {
+    if (!first.current) form.current?.querySelector("input")?.focus({ preventScroll: true });
+    first.current = false;
+  }, [step]);
+
   const submit = async () => {
+    if (step === "sect") return go("name");
     const local: Code | null =
-      mode === "recover"
-        ? code.trim().length < 8
-          ? "empty_code"
+      step === "recover"
+        ? code.replace(/[^0-9a-z]/gi, "").length < 20
+          ? "short_code"
           : null
         : [...name.trim()].length < 2
           ? "empty_name"
@@ -154,17 +166,13 @@ export function Welcome() {
     if (local) return;
     setBusy(true);
     try {
-      await (mode === "recover" ? signIn(code.trim()) : signUp({ name: name.trim().replace(/\s+/g, " "), sect, invite: invite.trim() }));
+      await (step === "recover" ? signIn(code.trim()) : signUp({ name: name.trim().replace(/\s+/g, " "), sect, invite: invite.trim() }));
       // Giữ trạng thái chờ: màn hình này tự biến mất khi máy chủ gửi thế giới về.
     } catch (e) {
       if (!(e instanceof SessionError)) throw e;
-      setError(e.code);
+      setError(step === "recover" && e.code === "bad_input" ? "short_code" : e.code);
       setBusy(false);
     }
-  };
-  const swap = () => {
-    setError(null);
-    setMode(mode === "register" ? "recover" : "register");
   };
   const typed = (set: (v: string) => void) => (v: string) => {
     setError(null);
@@ -178,26 +186,36 @@ export function Welcome() {
         <p>{text.tagline}</p>
       </header>
       <form
+        ref={form}
         class="w-sheet"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy) void submit();
         }}
         data-testid="welcome"
+        data-step={step}
       >
-        {mode === "register" ? (
-          <>
-            <SectPicker value={sect} onChange={setSect} />
-            <div class="w-fields">
-              <Field id="name" label={words.name} hint={words.nameHint} placeholder={words.namePlaceholder} maxLength={16} value={name} onInput={typed(setName)} error={wrong("name")} autocomplete="nickname" />
-              {inviteRequired.value && (
-                <Field id="invite" label={words.invite} hint={words.inviteHint} maxLength={40} value={invite} onInput={typed(setInvite)} error={wrong("invite")} autocomplete="off" />
-              )}
-            </div>
-          </>
-        ) : (
-          <div class="w-recover">
-            <h2>{words.recoverTitle}</h2>
+        {step === "sect" && <SectPicker value={sect} onChange={setSect} />}
+        {step === "name" && (
+          <div class="w-fields">
+            <header>
+              <Crest sect={sect} size={44} />
+              <h2>{words.chosen(sects[sect].name)}</h2>
+              <Button kind="quiet" onClick={() => go("sect")} disabled={busy} testid="change-sect">
+                {words.change}
+              </Button>
+            </header>
+            <Field id="name" label={words.name} hint={words.nameHint} placeholder={words.namePlaceholder} maxLength={16} value={name} onInput={typed(setName)} error={wrong("name")} autocomplete="nickname" />
+            {inviteRequired.value && (
+              <Field id="invite" label={words.invite} hint={words.inviteHint} maxLength={40} value={invite} onInput={typed(setInvite)} error={wrong("invite")} autocomplete="off" />
+            )}
+          </div>
+        )}
+        {step === "recover" && (
+          <div class="w-fields">
+            <header>
+              <h2>{words.recoverTitle}</h2>
+            </header>
             {expired && <p>{words.expired}</p>}
             <Field id="code" label={words.code} hint={words.recoverHint} maxLength={64} value={code} onInput={typed(setCode)} error={wrong("code")} autocomplete="off" />
           </div>
@@ -207,12 +225,14 @@ export function Welcome() {
             <Icon name="warning" /> {wrong("form")}
           </p>
         )}
-        <Button kind="primary" big type="submit" disabled={busy} testid="enter">
-          {busy ? (status.value === "reconnecting" ? text.loadingRetry : words.entering) : mode === "register" ? words.start(sects[sect].name) : words.recover}
+        <Button kind="primary" big type="submit" disabled={busy} testid={step === "sect" ? "choose-sect" : "enter"}>
+          {busy ? (status.value === "reconnecting" ? text.loadingRetry : words.entering) : step === "sect" ? words.choose(sects[sect].name) : step === "name" ? words.start : words.recover}
         </Button>
-        <Button kind="quiet" onClick={swap} disabled={busy} testid="toggle-recover">
-          {mode === "register" ? words.toRecover : words.toRegister}
-        </Button>
+        {step !== "name" && (
+          <Button kind="quiet" onClick={() => go(step === "sect" ? "recover" : "sect")} disabled={busy} testid="toggle-recover">
+            {step === "sect" ? words.toRecover : words.toRegister}
+          </Button>
+        )}
       </form>
     </main>
   );

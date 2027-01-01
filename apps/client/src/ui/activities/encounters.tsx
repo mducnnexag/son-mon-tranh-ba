@@ -6,7 +6,7 @@ import { Button, canAfford, Cost, Countdown, Dialog, Empty, Icon, run } from "..
 import { activities } from "../text-b.ts";
 import { Banner, Scenery } from "./art.tsx";
 import { celebrate, lootOf, LootGrid } from "./celebrate.tsx";
-import { encounterDef, encounterText, outcomeText } from "./content.ts";
+import { choiceLabel, encounterDef, encounterText, outcomeText } from "./content.ts";
 
 const text = activities.encounters;
 type Pending = PlayerView["encounters"][number];
@@ -39,7 +39,7 @@ function Story({ pending, done }: { pending: Pending; done: () => void }) {
           <div class="stack" style={{ gap: 10 }}>
             {(def?.choices ?? []).map((c) => (
               <Button key={c.id} class="b-choice" disabled={!!c.cost && !canAfford(c.cost)} onClick={() => choose(c.id)} testid={`choice-${c.id}`}>
-                <span class="grow">{words.choices[c.id] ?? "Làm theo lòng mình"}</span>
+                <span class="grow">{choiceLabel(pending.id, c.id)}</span>
                 {c.cost && <Cost cost={c.cost} />}
               </Button>
             ))}

@@ -2,16 +2,16 @@
 import { useState } from "preact/hooks";
 import { bounty as bountyRules, daily as dailyRules, DAILY_CHESTS, scaledReward, unlocks } from "@smtb/config";
 import type { BountyView, PlayerView, QuestView } from "@smtb/protocol";
-import { heroes as heroText } from "@smtb/text";
+import { bountyRarities, describeObjective } from "@smtb/text";
 import { me } from "../../state/game.ts";
-import { Button, Countdown, Dialog, Empty, full, hideOverlay, HeroPortrait, Icon, RewardList, run, Sheet, showOverlay, Tabs } from "../kit/index.tsx";
+import { Button, Countdown, Dialog, Empty, full, hideOverlay, Icon, RewardList, run, Sheet, showOverlay, Tabs } from "../kit/index.tsx";
 import { common, quests as text } from "../text-b.ts";
 import { Banner } from "./art.tsx";
 import { LootGrid, lootOf } from "./celebrate.tsx";
 import { claimBounty, claimChapter, claimDaily, claimQuest, openChest } from "./claim.ts";
 import { bountyDef, chapterDef, chapterText, questInfo } from "./content.ts";
 import { follow } from "./go.ts";
-import { claimable, dailyChests, destination, isDone, narrator, objectiveText } from "./objective.ts";
+import { claimable, dailyChests, destination, isDone } from "./objective.ts";
 
 type Tab = "main" | "daily" | "bounty";
 
@@ -51,7 +51,7 @@ function QuestRow({ quest, player, onClaim, points, hint }: { quest: QuestView; 
       <span class="b-quest-mark">{quest.claimed || done ? <Icon name="check" /> : points ? <b class="num">{points}</b> : <Icon name="quest" />}</span>
       <div class="b-quest-body">
         <b>{info.name}</b>
-        {objective && <span>{objectiveText(objective, quest.goal)}</span>}
+        {objective && <span>{describeObjective(objective, quest.goal)}</span>}
         {hint && info.about && <small class="b-quest-about">{info.about}</small>}
         {!quest.claimed && quest.goal > 1 && (
           <span class="b-quest-progress">
@@ -84,7 +84,7 @@ const order = (q: QuestView) => (q.claimed ? 2 : isDone(q) ? 0 : 1);
 
 function MainQuests({ player }: { player: PlayerView }) {
   const { chapter, main, chapterClaimable } = player.quests;
-  const hero = narrator(player.sect);
+  const [reading, setReading] = useState(false);
   if (main.length === 0) {
     return (
       <>
@@ -103,15 +103,14 @@ function MainQuests({ player }: { player: PlayerView }) {
         <small>{text.chapter(chapter + 1)}</small>
       </Banner>
       {story.intro && (
-        <figure class="b-story">
-          <HeroPortrait hero={hero} size={56} alt={heroText[hero].name} />
-          <blockquote>
-            {story.intro.split("\n").map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            <figcaption>{heroText[hero].name}</figcaption>
-          </blockquote>
-        </figure>
+        <div>
+        <button type="button" class="b-story" data-open={reading || undefined} aria-expanded={reading} onClick={() => setReading(!reading)} data-testid="chapter-story">
+          {story.intro.split("\n").map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+          {!reading && <b>{text.readMore}</b>}
+        </button>
+        </div>
       )}
       <ul class="b-quests">
         {[...main]
@@ -231,10 +230,15 @@ function Poster({ bounty, player, full_ }: { bounty: BountyView; player: PlayerV
   const hours = bountyDef(bounty.id)?.hours;
   return (
     <article class="b-poster" data-state={bounty.state} style={{ "--tone": text.tone[bounty.rarity] ?? "var(--neutral)" }} data-testid={`bounty-${bounty.slot}`}>
-      <span class="b-poster-rank">{text.rarity[bounty.rarity] ?? ""}</span>
+      <span class="b-poster-rank">{bountyRarities[bounty.rarity] ?? ""}</span>
       <h3>{info.name}</h3>
-      {info.about && <p>{info.about}</p>}
-      {info.objective && <b>{objectiveText(info.objective, bounty.goal)}</b>}
+      {info.about && (
+        <p class="b-taunt">
+          {info.about}
+          {info.from && <cite>{info.from}</cite>}
+        </p>
+      )}
+      {info.objective && <b>{describeObjective(info.objective, bounty.goal)}</b>}
       {bounty.state !== "open" && (
         <span class="b-quest-progress">
           <i style={{ width: `${Math.min(1, bounty.progress / bounty.goal) * 100}%` }} />
@@ -246,7 +250,7 @@ function Poster({ bounty, player, full_ }: { bounty: BountyView; player: PlayerV
       <RewardList reward={info.reward} />
       <div class="row">
         <small class="grow muted">
-          <Icon name="time" />{" "}
+          {bounty.state !== "done" && <Icon name="time" />}{" "}
           {bounty.state === "open" ? (
             hours && text.bountyHours(hours)
           ) : bounty.endsAt && bounty.state === "active" ? (

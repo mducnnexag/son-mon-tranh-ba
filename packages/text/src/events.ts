@@ -1,5 +1,5 @@
 /** Lôi Đài, Ma Đầu, Áp Tiêu, Thủ Sơn và Quần Hùng Bảng. */
-import type { ContestBoard, SectId } from "@smtb/config";
+import { arena, type ContestBoard, contestPoints, type SectId, troops } from "@smtb/config";
 
 /** Mẹo đoán thế khi lên đài: môn phái máy và người chưa tự xếp đội hình ra thế quen tay hơn một nửa số lần. */
 export const arenaHabits: Record<SectId, string> = {
@@ -8,7 +8,7 @@ export const arenaHabits: Record<SectId, string> = {
   minh_giao: "Người Minh Giáo quen thế Phá.",
 };
 export const arenaAbout =
-  "Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn một thế. Khắc được thế đối phương thì mạnh thêm 25%, bị khắc thì yếu đi 25%, còn lại do cấp và võ công quyết định. Thắng người hạng trên thì đổi hạng với họ.";
+  `Ba hiệp khách đấu ba hiệp, mỗi hiệp chọn một thế. Khắc được thế đối phương thì mạnh thêm ${arena.stanceBonus * 100}%, bị khắc thì yếu đi ${arena.stanceBonus * 100}%, còn lại do cấp và võ công quyết định. Thắng người hạng trên thì đổi hạng với họ.`;
 
 const bosses: { name: string; line: string }[] = [
   { name: "Lão Đồ Mất Trang", line: "“Trang bốn mươi hai đâu? Ngươi giấu trang bốn mươi hai ở đâu?”" },
@@ -47,10 +47,10 @@ export const defenseAbout =
   "Tám đợt quân kéo tới sơn môn của người mở trận, đợt sau đông hơn đợt trước. Người trong bang cho quân tới đồn trú để cùng giữ. Đẩy lui càng nhiều đợt, cả bang cùng nhận thưởng càng lớn.";
 
 export const contests: Record<ContestBoard, { name: string; about: string }> = {
-  gather: { name: "Ngày Gánh Gồng", about: "Mỗi đơn vị tài nguyên chở về từ mỏ được 1 điểm." },
-  bandit: { name: "Ngày Dẹp Loạn", about: "Mỗi toán sơn tặc bị diệt được số điểm bằng 10 lần cấp của chúng." },
-  train: { name: "Ngày Thao Trường", about: "Mỗi đệ tử Ngoại Môn luyện xong được 10 điểm, Nội Môn được 18 điểm." },
-  raid: { name: "Ngày Tranh Phong", about: "Mỗi trận cướp sơn môn thắng được 500 điểm, cộng 1 điểm cho mỗi đơn vị lợi phẩm." },
-  build: { name: "Ngày Dựng Nghiệp", about: "Mỗi công trình nâng xong được số điểm bằng 10 lần cấp mới." },
-  fragment: { name: "Ngày Cầu Học", about: "Mỗi mảnh tàn quyển được 100 điểm, tham ngộ xong một võ công được 300 điểm." },
+  gather: { name: "Ngày Gánh Gồng", about: `Mỗi đơn vị tài nguyên chở về từ mỏ được ${contestPoints.gather} điểm.` },
+  bandit: { name: "Ngày Dẹp Loạn", about: `Mỗi toán sơn tặc bị diệt được số điểm bằng ${contestPoints.bandit} lần cấp của chúng.` },
+  train: { name: "Ngày Thao Trường", about: `Mỗi đệ tử Ngoại Môn luyện xong được ${troops.guard1.power * contestPoints.train} điểm, Nội Môn được ${troops.guard2.power * contestPoints.train} điểm.` },
+  raid: { name: "Ngày Tranh Phong", about: `Mỗi trận cướp sơn môn thắng được ${contestPoints.raid} điểm, cộng ${contestPoints.raidLoot} điểm cho mỗi đơn vị lợi phẩm.` },
+  build: { name: "Ngày Dựng Nghiệp", about: `Mỗi công trình nâng xong được số điểm bằng ${contestPoints.build} lần cấp mới.` },
+  fragment: { name: "Ngày Cầu Học", about: `Mỗi mảnh tàn quyển được ${contestPoints.fragment} điểm, tham ngộ xong một võ công được ${contestPoints.learn} điểm.` },
 };

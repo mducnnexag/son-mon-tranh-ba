@@ -46,7 +46,7 @@ test("chạy sau HTTPS thì cookie có `Secure`", async () => {
 
 test("tên không trùng, không phân biệt hoa thường, kể cả với môn phái do máy điều khiển", async () => {
   server = await TestServer.start();
-  server.game.addPlayer({ id: "n1", name: "Hắc Mộc Nhai", sect: "minh_giao", npc: true });
+  server.game.addPlayer({ id: "n1", name: "Ô Thạch Động", sect: "minh_giao", npc: true });
   expect((await register("Lâm Phong")).status).toBe(200);
   expect(await error(await register("LÂM PHONG"))).toEqual([409, "name_taken"]);
   // Dấu tiếng Việt gửi dạng tách rời vẫn là cùng một tên.

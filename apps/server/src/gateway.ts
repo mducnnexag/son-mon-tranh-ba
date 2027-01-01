@@ -41,6 +41,8 @@ type Seat = { results: Map<string, string>; limit: RateLimit };
 
 type Connection = {
   socket: WebSocket;
+  /** Ống TCP bên dưới, để gộp các tin gửi cùng lúc vào một lần ghi. */
+  pipe: Duplex;
   session: SessionPlayer | null;
   /** Mã người chơi sau khi đã chào và được nhận. */
   player: string | null;
@@ -50,10 +52,9 @@ type Connection = {
   limit: RateLimit;
   strikes: number;
   helloTimer: NodeJS.Timeout;
-  /** Đã gửi tới đâu trong `#log`. */
+  /** Đã gửi tới đâu trong `#changes`. */
   cursor: number;
   range: Range | null;
-  rangeMoved: boolean;
   guildId: string | null;
   /** Các đạo đang nhắm vào người này mà họ đã được báo. */
   incoming: Set<string>;
@@ -151,13 +152,14 @@ export class Gateway {
       return void refuse("503 Service Unavailable");
     }
     if (socket.destroyed) return;
-    this.#wss.handleUpgrade(request, socket, head, (ws) => this.#accept(ws, session, request));
+    this.#wss.handleUpgrade(request, socket, head, (ws) => this.#accept(ws, socket, session, request));
   }
 
-  #accept(socket: WebSocket, session: SessionPlayer | null, request: IncomingMessage): void {
+  #accept(socket: WebSocket, pipe: Duplex, session: SessionPlayer | null, request: IncomingMessage): void {
     const now = performance.now();
     const connection: Connection = {
       socket,
+      pipe,
       session,
       player: null,
       phone: isPhone(request),
@@ -171,7 +173,6 @@ export class Gateway {
       ),
       cursor: 0,
       range: null,
-      rangeMoved: false,
       guildId: null,
       incoming: new Set(),
       sent: {
@@ -189,7 +190,7 @@ export class Gateway {
     });
     socket.on("message", (data, isBinary) => {
       connection.alive = true;
-      this.#receive(connection, isBinary ? null : data.toString());
+      this.#guard(connection, () => this.#receive(connection, isBinary ? null : data.toString()));
     });
     // `ws` luôn phát "close" ngay sau "error", nên chỉ cần dọn ở "close".
     socket.on("error", () => {});
@@ -198,6 +199,19 @@ export class Gateway {
       this.#connections.delete(connection);
       this.#leave(connection, code);
     });
+  }
+
+  /** Lỗi khi phục vụ một người thì chỉ ngắt người đó. Trình duyệt của họ tự nối lại với trạng thái mới. */
+  #guard(connection: Connection, run: () => void): void {
+    connection.pipe.cork();
+    try {
+      run();
+    } catch (error) {
+      this.#log.error({ err: error, player: connection.player }, "không phục vụ được một kết nối");
+      connection.socket.close(1011);
+    } finally {
+      connection.pipe.uncork();
+    }
   }
 
   #leave(connection: Connection, code: number): void {
@@ -247,8 +261,7 @@ export class Gateway {
         break;
       case "view.set":
         connection.range = toRange(message.d);
-        connection.rangeMoved = true;
-        this.#flush(connection);
+        this.#flush(connection, true);
         break;
       default:
         this.#run(connection, connection.player, message);
@@ -295,7 +308,7 @@ export class Gateway {
         chat: chat.history(player).map(toChatMessage),
       } satisfies Partial<Extract<ServerMessage, { t: "welcome" }>["d"]>).slice(0, -1)},"strongholds":[${strongholds.join()}],"guilds":[${guilds.join()}],"guild":${connection.sent.guild}}}`,
     );
-    this.#see(connection, null);
+    this.#see(connection, null, true);
     this.#world.track(player.id, "session_start", { phone: connection.phone });
     this.#touchGuildOf(player.id);
   }
@@ -387,7 +400,7 @@ export class Gateway {
 
   #flushAll(): void {
     this.#spots.clear();
-    for (const connection of this.#players.values()) this.#flush(connection);
+    for (const connection of this.#players.values()) this.#guard(connection, () => this.#flush(connection, false, true));
     this.#changes = [];
     this.#merged.clear();
     for (const connection of this.#players.values()) connection.cursor = 0;
@@ -396,8 +409,11 @@ export class Gateway {
     for (const id of this.#staleArmies) if (!this.#foreignArmies.has(id)) this.#staleArmies.delete(id);
   }
 
-  /** Gửi cho một người mọi thứ họ được thấy và chưa nhận. */
-  #flush(connection: Connection): void {
+  /**
+   * Gửi cho một người mọi thứ họ được thấy và chưa nhận. Quân đi lại nên mỗi nhịp phải xem lại cả bản đồ (`tick`);
+   * ngay sau một lệnh thì chỉ cần xem những đạo vừa đổi.
+   */
+  #flush(connection: Connection, rangeMoved = false, tick = false): void {
     const { player, socket, sent } = connection;
     if (player === null || socket.readyState !== socket.OPEN) return;
     if (socket.bufferedAmount > MAX_BUFFERED_BYTES) {
@@ -424,7 +440,7 @@ export class Gateway {
     }
     if (change.activity) this.#send(connection, { t: "activity", d: game.activityView() });
 
-    this.#see(connection, change);
+    this.#see(connection, change, rangeMoved, tick);
     const visible = (id: string, x: number, y: number) => id === player || sent.armies.has(id) || covers(connection.range, x, y);
     if (change.fights.length) {
       const units = new Map<string, UnitTick>();
@@ -477,7 +493,7 @@ export class Gateway {
   }
 
   /** Vật và quân vừa vào, đổi hoặc rời khỏi tầm mắt. `change` là `null` khi vừa vào game. */
-  #see(connection: Connection, change: Change | null): void {
+  #see(connection: Connection, change: Change | null, rangeMoved: boolean, tick = false): void {
     const { state, now } = this.#world.game;
     const { sent, range } = connection;
     const player = connection.player!;
@@ -485,15 +501,13 @@ export class Gateway {
     const gone: string[] = [];
 
     const objects: string[] = [];
-    const moved = connection.rangeMoved;
-    connection.rangeMoved = false;
-    for (const id of moved ? state.objects.keys() : (change?.objects ?? [])) {
+    for (const id of rangeMoved ? state.objects.keys() : (change?.objects ?? [])) {
       const object = state.objects.get(id);
       if (!object || !covers(range, object.x, object.y)) continue;
       const json = this.#object(id);
       if (remember(sent.objects, id, json) !== null) objects.push(json);
     }
-    for (const id of moved ? sent.objects.keys() : (change?.objects ?? [])) {
+    for (const id of rangeMoved ? sent.objects.keys() : (change?.objects ?? [])) {
       const object = state.objects.get(id);
       if (object && covers(range, object.x, object.y)) continue;
       if (sent.objects.delete(id)) gone.push(id);
@@ -501,7 +515,10 @@ export class Gateway {
 
     const armies: string[] = [];
     const visible = new Set<string>();
-    for (const [id, army] of state.armies) {
+    const everyArmy = rangeMoved || tick;
+    for (const id of everyArmy ? state.armies.keys() : (change?.armies ?? [])) {
+      const army = state.armies.get(id);
+      if (!army) continue;
       const mine = army.owner === player || army.parts?.some((p) => p.player === player) === true;
       const spot = this.#spot(army, now);
       if (!mine && !connection.incoming.has(id) && !covers(range, spot.x, spot.y)) continue;
@@ -510,10 +527,8 @@ export class Gateway {
       if (remember(sent.armies, id, json) !== null) armies.push(json);
       visible.add(id);
     }
-    for (const id of sent.armies.keys()) {
-      if (visible.has(id)) continue;
-      sent.armies.delete(id);
-      gone.push(id);
+    for (const id of everyArmy ? sent.armies.keys() : (change?.armies ?? [])) {
+      if (!visible.has(id) && sent.armies.delete(id)) gone.push(id);
     }
 
     if (objects.length || armies.length || gone.length) {

@@ -72,7 +72,7 @@ const Ground = ({ y, color }: { y: number; color: string }) => (
 
 export type SceneryKind = "quests" | "daily" | "bounty" | "encounters" | "boss" | "arena" | "campaign" | "dungeon" | "escort" | "defense" | "contest" | "guild";
 
-const views: Record<SceneryKind, { sky: [string, string]; draw: () => ComponentChildren }> = {
+const views: Record<SceneryKind, { sky: [string, string]; draw: (aside: boolean) => ComponentChildren }> = {
   quests: {
     sky: [mix("hoe", 34), mix("son", 16)],
     draw: () => (
@@ -149,12 +149,12 @@ const views: Record<SceneryKind, { sky: [string, string]; draw: () => ComponentC
   },
   boss: {
     sky: [mix("son-dark", 86, "ink"), mix("son", 78)],
-    draw: () => (
+    draw: (aside) => (
       <>
-        <Disc x={200} y={76} r={48} color={mix("hoe", 62, "son")} />
+        <Disc x={aside ? 300 : 200} y={76} r={48} color={mix("hoe", 62, "son")} />
         <Peak x={50} w={190} h={112} color="ink" share={76} other="son" />
         <Peak x={352} w={200} h={104} color="ink" share={80} other="son" />
-        <g transform="translate(200 82)">
+        <g transform={`translate(${aside ? 300 : 200} 82)`}>
           <polygon points="-34,-6 -50,-46 -22,-24 0,-32 22,-24 50,-46 34,-6 26,30 0,46 -26,30" style={fill("var(--ink)")} />
           <polygon points="0,-32 22,-24 50,-46 34,-6 26,30 0,46" style={fill("color-mix(in srgb, var(--ink) 84%, black)")} />
           <polygon points="-22,-2 -5,7 -20,11" style={fill("var(--hoe)")} />
@@ -207,10 +207,11 @@ const views: Record<SceneryKind, { sky: [string, string]; draw: () => ComponentC
   },
   dungeon: {
     sky: [mix("cham-dark", 90, "ink"), mix("cham", 80)],
-    draw: () => (
+    draw: (aside) => (
       <>
         <Peak x={90} w={320} h={150} color="cham-dark" share={74} other="ink" />
         <Peak x={320} w={300} h={142} color="cham-dark" share={86} other="ink" />
+        <g transform={aside ? "translate(92 0)" : undefined}>
         <polygon points="156,150 166,84 200,58 234,84 244,150" style={fill("var(--ink)")} />
         <polygon points="170,150 178,92 200,74 222,92 230,150" style={fill(mix("dong", 70, "ink"))} />
         <polygon points="184,150 190,104 200,94 210,104 216,150" style={fill(mix("hoe", 72, "dong"))} />
@@ -221,6 +222,7 @@ const views: Record<SceneryKind, { sky: [string, string]; draw: () => ComponentC
             <polygon points="-3,-16 0,-26 4,-16" style={fill("var(--son)")} />
           </g>
         ))}
+        </g>
       </>
     ),
   },
@@ -308,9 +310,10 @@ const views: Record<SceneryKind, { sky: [string, string]; draw: () => ComponentC
   },
 };
 
-export function Scenery({ kind }: { kind: SceneryKind }) {
+/** `aside`: dời hình chính sang phải, chừa góc trái cho chữ. */
+export function Scenery({ kind, aside = false }: { kind: SceneryKind; aside?: boolean }) {
   const { sky, draw } = views[kind];
-  const id = `sky-${kind}`;
+  const id = `sky-${kind}${aside ? "-aside" : ""}`;
   return (
     <svg class="b-scenery" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
@@ -318,16 +321,63 @@ export function Scenery({ kind }: { kind: SceneryKind }) {
         <stop offset="1" style={{ stopColor: sky[1] }} />
       </linearGradient>
       <rect width="400" height="150" fill={`url(#${id})`} />
-      {draw()}
+      {draw(aside)}
     </svg>
   );
 }
 
 /** Dải tranh ở đầu mỗi trang, chữ đặt trên băng giấy để luôn đọc rõ. */
+/** Nền đất cho màn diễn trận: vẽ riêng cho khổ dọc, chân trời nằm trên cao để quân đứng trên đất. */
+const grounds: Partial<Record<SceneryKind, { land: [string, string]; peak: [string, number, string] }>> = {
+  arena: { land: [mix("hoe", 62), mix("son", 46)], peak: ["cham", 42, "paper"] },
+  dungeon: { land: [mix("cham", 56, "ink"), mix("cham-dark", 84, "ink")], peak: ["cham-dark", 70, "ink"] },
+  escort: { land: [mix("hoe", 46), mix("hoe-dark", 44)], peak: ["hoe", 52, "paper"] },
+  boss: { land: [mix("son-dark", 64, "ink"), mix("ink", 84, "son")], peak: ["ink", 74, "son"] },
+};
+export function Battlefield({ kind }: { kind: SceneryKind }) {
+  const { sky } = views[kind];
+  const { land, peak } = grounds[kind] ?? { land: [mix("dong", 34), mix("dong", 62)], peak: ["cham", 34, "paper"] };
+  const ridge = { color: peak[0], share: peak[1], other: peak[2] };
+  const wood = kind === "arena";
+  return (
+    <svg class="b-scenery" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <linearGradient id={`field-${kind}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style={{ stopColor: sky[0] }} />
+        <stop offset="1" style={{ stopColor: sky[1] }} />
+      </linearGradient>
+      <linearGradient id={`land-${kind}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style={{ stopColor: land[0] }} />
+        <stop offset="1" style={{ stopColor: land[1] }} />
+      </linearGradient>
+      <rect width="400" height="240" fill={`url(#field-${kind})`} />
+      <Peak x={92} y={214} w={220} h={96} {...ridge} />
+      <Peak x={318} y={214} w={250} h={116} {...ridge} />
+      <Peak x={206} y={214} w={170} h={62} {...ridge} />
+      <polygon points="0,206 130,198 262,208 400,196 400,600 0,600" fill={`url(#land-${kind})`} />
+      {wood ? (
+        <>
+          <polygon points="40,232 360,232 430,600 -30,600" style={fill(mix("son", 58))} />
+          {[92, 146, 200, 254, 308].map((x) => (
+            <line key={x} x1={x} y1="232" x2={200 + (x - 200) * 1.44} y2="600" style={{ stroke: "var(--ink)", strokeOpacity: 0.16, strokeWidth: 1.5 }} />
+          ))}
+          <Flag x={70} y={234} h={84} color="cham" />
+          <Flag x={316} y={234} h={84} color="son" flip />
+        </>
+      ) : (
+        <>
+          <polygon points="0,206 130,198 262,208 400,196 400,222 250,236 110,224 0,238" style={{ fill: "var(--ink)", opacity: 0.07 }} />
+          <polygon points="0,420 190,380 400,436 400,600 0,600" style={{ fill: "var(--ink)", opacity: 0.06 }} />
+          {kind !== "dungeon" && kind !== "boss" && [[74, 222, 0.9], [330, 218, 1], [302, 226, 0.7]].map(([x, y, s]) => <Pine key={x} x={x!} y={y!} s={s!} />)}
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function Banner({ kind, title, children }: { kind: SceneryKind; title: ComponentChildren; children?: ComponentChildren }) {
   return (
     <div class="b-banner">
-      <Scenery kind={kind} />
+      <Scenery kind={kind} aside />
       <div class="b-banner-text">
         <h3>{title}</h3>
         {children}

@@ -1,0 +1,789 @@
+/* Bang hội, trò chuyện, chiến báo, xếp hạng, hồ sơ. */
+
+/* ── Chung ── */
+.b-big {
+  font: 400 1.7rem/1.2 var(--display);
+}
+.b-danger {
+  font-weight: 600;
+  color: var(--son-dark);
+}
+.b-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.b-people {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.b-people > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1.5px dashed #2a232040;
+}
+.b-people > li:last-child {
+  border-bottom: 0;
+}
+.b-people > li > .grow,
+.b-person > .grow,
+.b-report > .grow,
+.b-rally .grow,
+.b-side .grow,
+.b-help > .grow {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.b-people > li[data-mine] {
+  margin: 0 -6px;
+  padding: 10px 6px;
+  background: color-mix(in srgb, var(--dong) 16%, transparent);
+}
+
+/* ── Bang hội ── */
+.b-flag {
+  flex: none;
+  overflow: visible;
+}
+.b-hall {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-hall .b-scenery {
+  height: 120px;
+}
+.b-hall > div {
+  padding: 10px 14px 12px;
+  background: var(--paper-2);
+  border-top: 1.5px solid var(--ink);
+}
+.b-hall h3 {
+  font-size: 1.25rem;
+}
+.b-create {
+  display: grid;
+  gap: 16px;
+}
+.b-create > .b-flag {
+  justify-self: center;
+}
+.b-create label {
+  display: grid;
+  gap: 4px;
+}
+.b-help {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--paper-2);
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+}
+.b-help[data-ready] {
+  background: color-mix(in srgb, var(--hoe) 30%, var(--paper));
+  border-color: var(--ink);
+}
+.b-help b {
+  font: 400 1.1rem/1.3 var(--display);
+}
+.b-help .btn {
+  flex: none;
+}
+.b-gate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 84px;
+  padding: 0 12px 0 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.b-gate .b-scenery {
+  flex: none;
+  align-self: stretch;
+  width: 104px;
+  height: auto;
+  border-right: 1.5px solid var(--ink);
+}
+.b-gate > span {
+  flex: 1;
+  display: grid;
+  padding: 8px 12px;
+}
+.b-gate small {
+  color: var(--ink-2);
+}
+.b-gate[data-live] {
+  background: color-mix(in srgb, var(--son) 18%, var(--paper));
+}
+.b-rally {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1.5px solid var(--ink);
+  border-left: 7px solid var(--son);
+  border-radius: 3px;
+}
+.b-rally > .row:first-child > .icon {
+  width: 30px;
+  height: 30px;
+}
+.b-rally .grow > b {
+  font: 400 1.1rem/1.3 var(--display);
+}
+.b-rally-time {
+  display: grid;
+  justify-items: end;
+  font: 400 1.25rem/1.15 var(--display);
+}
+.b-rally-time small {
+  font: 400 0.75rem/1.3 var(--font);
+  color: var(--ink-2);
+}
+.b-rally-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.b-rally-slots > span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.b-rally-slots small {
+  max-width: 100%;
+  font-size: 0.78rem;
+}
+.b-rally-slots b {
+  line-height: 1.2;
+}
+.b-people[data-list] > li {
+  display: block;
+  padding: 0;
+}
+.b-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.b-person:disabled {
+  cursor: default;
+}
+.b-person-side {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.b-presence {
+  position: relative;
+  display: inline-flex;
+}
+.b-presence::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 12px;
+  height: 12px;
+  background: var(--paper);
+  border: 2px solid var(--ink-2);
+  border-radius: 50%;
+}
+.b-presence[data-online]::after {
+  background: var(--dong);
+  border-color: var(--paper);
+}
+.b-people > li[data-open] {
+  margin: 0 -6px;
+  padding: 0 6px 12px;
+  background: var(--paper-2);
+}
+.b-leave {
+  justify-self: start;
+}
+
+/* ── Trò chuyện ── */
+.b-dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 10px;
+  text-align: left;
+  color: var(--paper);
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-dock > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.b-dock-lines {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.b-dock-lines span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.b-dock-lines b {
+  font-weight: 600;
+  color: var(--hoe-light);
+}
+.b-dock-lines [data-channel="guild"] b {
+  color: var(--cham-light);
+}
+.b-dock-lines span:not(:last-child) {
+  display: none;
+}
+.b-chat {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.b-chat li {
+  display: flex;
+  gap: 8px;
+  max-width: 88%;
+}
+.b-chat li > div {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.b-chat li[data-follows] {
+  margin: -8px 0 0 42px;
+}
+.b-chat li[data-mine] {
+  justify-self: end;
+  margin-left: 0;
+}
+.b-chat li[data-mine] > div {
+  justify-items: end;
+}
+.b-chat-who {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.b-chat-who button {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.b-chat-who button::after {
+  /* Vùng chạm rộng hơn chữ. */
+  content: "";
+  position: absolute;
+  inset: -12px -8px -10px -44px;
+}
+.b-chat p {
+  padding: 6px 11px 7px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  background: var(--paper-2);
+  border-radius: 3px;
+}
+.b-chat li[data-mine] p {
+  background: color-mix(in srgb, var(--dong) 30%, var(--paper));
+}
+.b-locked-chat {
+  display: grid;
+  justify-items: center;
+  padding-bottom: 20px;
+}
+.b-say {
+  display: flex;
+  gap: 10px;
+}
+.b-say .field {
+  flex: 1;
+  min-width: 0;
+}
+.b-latest {
+  position: sticky;
+  bottom: 0;
+  justify-self: center;
+  align-self: center;
+  min-height: 36px;
+  padding: 4px 16px;
+  font: 600 0.85rem/1.2 var(--font);
+  color: var(--paper);
+  background: var(--ink);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* ── Chiến báo ── */
+.b-read-all {
+  align-self: flex-end;
+  justify-self: end;
+  margin: -6px 0 -8px;
+}
+.b-reports {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+.b-report {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 9px 4px;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-bottom: 1.5px dashed #2a232040;
+  cursor: pointer;
+}
+.b-report-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  background: var(--paper-2);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-report-mark .icon {
+  width: 24px;
+  height: 24px;
+}
+.b-report[data-tone="good"] .b-report-mark {
+  color: var(--paper);
+  background: var(--dong);
+}
+.b-report[data-tone="bad"] .b-report-mark {
+  color: var(--paper);
+  background: var(--son);
+  /* Khung gãy góc để phân biệt cả khi không thấy màu. */
+  clip-path: polygon(0 0, 70% 0, 100% 30%, 100% 100%, 30% 100%, 0 70%);
+}
+.b-report-note {
+  font: 400 1.05rem/1.2 var(--display);
+  white-space: nowrap;
+}
+.b-report:not([data-unread]) .grow > b {
+  font-weight: 400;
+}
+.b-unread {
+  width: 10px;
+  height: 10px;
+  background: var(--son);
+  border-radius: 50%;
+}
+.b-trophy {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 20px 14px;
+  text-align: center;
+  background: color-mix(in srgb, var(--hoe) 28%, var(--paper));
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-trophy > .icon {
+  width: 54px;
+  height: 54px;
+}
+.b-trophy-scene {
+  width: calc(100% + 28px);
+  height: 124px;
+  margin: -20px 0 2px;
+  overflow: hidden;
+  border-bottom: 1.5px solid var(--ink);
+}
+.b-trophy[data-tone="bad"] {
+  background: color-mix(in srgb, var(--son) 16%, var(--paper));
+}
+.b-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--hoe) 34%, var(--paper));
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-verdict[data-outcome="loss"],
+.b-verdict[data-outcome="draw"] {
+  background: var(--paper-3);
+}
+.b-versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.b-side {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1.5px solid var(--ink);
+  border-top: 7px solid var(--son);
+  border-radius: 3px;
+}
+.b-side[data-mine] {
+  border-top-color: var(--dong);
+}
+.b-side > .row {
+  align-items: flex-start;
+}
+.b-side small {
+  line-height: 1.3;
+}
+.b-side .b-branches {
+  margin: 0;
+}
+.b-side-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+}
+.b-side-facts dt {
+  color: var(--ink-2);
+}
+.b-side-facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.b-why {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--paper-2);
+  border-radius: 3px;
+}
+.b-why ul {
+  display: grid;
+  gap: 7px;
+  padding: 0;
+  list-style: none;
+}
+.b-why li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.b-why li .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  margin-top: 1px;
+  color: var(--paper);
+  background: var(--son);
+}
+.b-why li[data-good] .icon {
+  background: var(--dong);
+  border-radius: 50%;
+}
+.b-troops {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.b-troops li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ── Biểu đồ trận ── */
+.b-chart {
+  display: grid;
+  gap: 4px;
+}
+.b-chart figcaption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.9rem;
+}
+.b-chart figcaption b {
+  flex: 1;
+}
+.b-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.b-key::before {
+  content: "";
+  width: 20px;
+  border-top: 3px dashed var(--son);
+}
+.b-key[data-mine]::before {
+  border-top: 3px solid var(--dong);
+}
+.b-chart svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.b-chart svg text {
+  font: 400 11px var(--font);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-2);
+}
+.b-chart svg .b-end {
+  font-weight: 600;
+  font-size: 12.5px;
+  fill: var(--ink);
+}
+.b-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.b-cross {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.b-line {
+  fill: none;
+  stroke: var(--son);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+}
+.b-line[data-mine] {
+  stroke: var(--dong);
+  stroke-width: 2.75;
+  stroke-dasharray: none;
+}
+.b-cast {
+  fill: var(--son);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.b-cast[data-mine] {
+  fill: var(--dong);
+}
+.b-readout {
+  min-height: 2.9em;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.b-chart .b-details summary {
+  padding: 6px 0;
+  font-size: 0.875rem;
+}
+.b-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.b-table th,
+.b-table td {
+  padding: 5px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.b-table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+/* ── Xếp hạng ── */
+.b-boards {
+  display: flex;
+  gap: 2px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1.5px solid var(--ink);
+}
+.b-boards button {
+  flex: none;
+  min-height: var(--tap);
+  padding: 6px 12px;
+  font: 600 0.9rem/1.2 var(--font);
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.b-boards button:focus-visible {
+  outline-offset: -3px;
+}
+.b-boards button[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: inset 0 -4px 0 var(--son);
+}
+.b-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  padding: 8px 0 0;
+  list-style: none;
+}
+.b-podium button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.b-podium button:disabled {
+  cursor: default;
+}
+.b-podium b {
+  min-height: 2.5em;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  align-content: end;
+}
+.b-step {
+  display: grid;
+  place-items: start center;
+  width: 100%;
+  height: 44px;
+  padding-top: 6px;
+  font: 400 1.5rem/1.1 var(--display);
+  background: var(--paper-3);
+  border: 1.5px solid var(--ink);
+}
+.b-podium [data-rank="1"] .b-step {
+  height: 72px;
+  font-size: 2.1rem;
+  background: var(--hoe);
+}
+.b-podium [data-rank="3"] .b-step {
+  height: 32px;
+  font-size: 1.2rem;
+  color: var(--paper);
+  background: var(--hoe-dark);
+}
+
+/* ── Hồ sơ ── */
+.b-id {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.b-id > span:first-child {
+  display: grid;
+}
+.b-id > span:first-child b {
+  font: 400 2rem/1.1 var(--display);
+}
+.b-id small {
+  color: var(--ink-2);
+}
+.b-id-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+.b-id-tags .tag[data-tone="bad"] {
+  color: var(--paper);
+  background: var(--son);
+}
+.b-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.b-facts > div {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 9px 4px;
+  text-align: center;
+}
+.b-facts > div + div {
+  border-left: 1.5px solid var(--line);
+}
+.b-facts dd {
+  margin: 0;
+  font: 400 1.35rem/1.2 var(--display);
+}
+.b-facts dt {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.b-cast-list {
+  display: flex;
+  gap: 14px;
+  padding: 2px;
+  overflow-x: auto;
+  list-style: none;
+}
+.b-cast-list li {
+  display: grid;
+  justify-items: center;
+  flex: 0 0 88px;
+  text-align: center;
+}
+.b-cast-list b {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+@media (min-width: 900px) {
+  .b-dock-lines span:not(:last-child) {
+    display: block;
+  }
+}
