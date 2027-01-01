@@ -548,6 +548,7 @@ export class Game implements GameCore {
     player.fragments[technique] = (player.fragments[technique] ?? 0) + 1;
     this.touch(player.id, "fragments");
     this.notify(player.id, { code: "fragment_gained", params: { technique, count: player.fragments[technique] } });
+    this.track(player.id, "fragment", { technique });
     this.emit({ type: "fragment", player: player.id, technique });
   }
 

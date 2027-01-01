@@ -3,9 +3,11 @@ import {
   AmbientLight,
   BackSide,
   Box3,
+  type BufferGeometry,
   Color,
   DirectionalLight,
   FrontSide,
+  type Material,
   Mesh,
   MeshLambertMaterial,
   OrthographicCamera,
@@ -41,7 +43,7 @@ export const ids = MODEL_IDS;
 /** Ảnh dải ngang: mỗi hướng một ô `size` × `size`. Hàng trên là ảnh có ánh sáng, hàng dưới là ảnh mặt trước/mặt sau. */
 export function shoot(id: ModelId, size: number, yaws: number[], pitchDeg: number, unitsPerCell?: number): { url: string; triangles: number; radius: number; height: number; width: number } {
   const geometry = getModel(id);
-  const mesh = new Mesh(geometry, lit);
+  const mesh = new Mesh<BufferGeometry, Material>(geometry, lit);
   scene.add(mesh);
   const box = new Box3().setFromBufferAttribute(geometry.getAttribute("position") as never);
   const sphere = box.getBoundingSphere(new Sphere());

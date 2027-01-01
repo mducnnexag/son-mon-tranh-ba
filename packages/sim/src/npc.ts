@@ -69,8 +69,8 @@ export function npcSites(terrain: Terrain, rng: () => number, count: number): Ce
 function levelAt(game: Game, { x, y }: Cell): number {
   const half = (game.state.world.mapSize - 1) / 2;
   const central = 1 - Math.max(Math.abs(x - half), Math.abs(y - half)) / half;
-  const level = 1 + Math.floor(central * config.maxLevel + (game.random() - 0.5) * 1.6);
-  return Math.max(1, Math.min(config.maxLevel, level));
+  const level = config.minLevel + Math.floor(central * (config.maxLevel - config.minLevel + 1) + (game.random() - 0.5) * 1.6);
+  return Math.max(config.minLevel, Math.min(config.maxLevel, level));
 }
 
 function nameFor(game: Game, sect: SectId): string {

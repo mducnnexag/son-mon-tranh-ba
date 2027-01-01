@@ -1,5 +1,5 @@
 /** Báo cáo trận gửi cho từng người có quân tham gia. */
-import { RESOURCES } from "@smtb/config";
+import { type BranchId, BRANCHES, RESOURCES, type Troops } from "@smtb/config";
 import type { ReportPlace, SideReport } from "@smtb/protocol";
 import { participants } from "./armies.ts";
 import { type Front, sharesOf, type Unit } from "./battles.ts";
@@ -7,7 +7,7 @@ import { sideReport } from "./combat.ts";
 import type { Game } from "./game.ts";
 import { noResources } from "./rules.ts";
 import type { Gains } from "./raids.ts";
-import { addTroops, countTroops } from "./troops.ts";
+import { addTroops, armyPower, branchShares, countTroops } from "./troops.ts";
 
 export function placeOf(game: Game, { target, defenders }: Front): ReportPlace {
   const defender = defenders[0];
@@ -88,6 +88,25 @@ export function reportBattle(
     });
   }
   if (role === "attack" && outcome !== "draw") {
-    game.track(readers[0] ?? null, "battle", { place: place.kind, won: outcome === "win", troops: me.initial, left: countTroops(unit.side.troops) });
+    // Đủ để tính tỷ lệ thắng của từng phái, từng nhánh khi hai bên ngang sức.
+    const power = armyPower(me.troops, unit.side.heroes);
+    const foePower = armyPower(foe.troops, foes.flatMap((other) => other.side.heroes));
+    game.track(readers[0] ?? null, "battle", {
+      place: place.kind,
+      won: outcome === "win",
+      troops: me.initial,
+      left: countTroops(unit.side.troops),
+      ratio: Math.round((foePower / Math.max(1, power)) * 100) / 100,
+      sect: me.sect ?? "none",
+      foeSect: foe.sect ?? "none",
+      branch: mainBranch(me.troops),
+      foeBranch: mainBranch(foe.troops),
+    });
   }
+}
+
+/** Nhánh chiếm từ nửa đạo trở lên, không có thì là quân trộn. */
+function mainBranch(troops: Troops): BranchId | "mixed" {
+  const shares = branchShares(troops);
+  return BRANCHES.find((branch) => shares[branch] >= 0.5) ?? "mixed";
 }

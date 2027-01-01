@@ -114,7 +114,8 @@ export function nextButtons(to: Destination | "claim", open: Panel | null, selec
     if (!open || open.kind !== want.kind) return start;
     if (open.kind === "building" && want.kind === "building") {
       if (open.building !== want.building) return start;
-      return want.building === "training" ? ["train-start", "build-finish", "build-start"] : want.building === "clinic" ? ["heal-start"] : ["build-finish", "build-start"];
+      // Công trình có việc riêng thì nút nâng cấp nằm ở thẻ bên cạnh, và ngược lại.
+      return to.job ? ["train-start", "heal-start", "tab-job"] : ["build-finish", "build-start", "tab-upgrade"];
     }
     if (open.kind === "activities" && want.kind === "activities") return want.tab === "encounters" ? ["encounter-open"] : [];
     if (open.kind === "library") return ["track-*", "technique-*"];
@@ -177,7 +178,7 @@ function find(): HTMLElement | null {
       // Việc đang tự chạy thì chỉ sang việc làm được trong lúc chờ, không có thì để người chơi yên.
       const aside = meanwhile(player, resources.value ?? player.res);
       if (!aside) return null;
-      to = { go: "panel", panel: { kind: "building", building: aside } };
+      to = { go: "panel", panel: { kind: "building", building: aside }, ...(aside === "training" && { job: true }) };
       start = ["quest-meanwhile"];
     } else to = destination(objective, player);
   }
@@ -185,7 +186,7 @@ function find(): HTMLElement | null {
   for (const id of nextButtons(to, panel.value, selected, start)) {
     const match = id.endsWith("*") ? `[data-testid^="${id.slice(0, -1)}"]` : `[data-testid="${id}"]`;
     for (const el of document.querySelectorAll<HTMLElement>(match)) {
-      if (el.offsetWidth === 0 || (el as HTMLButtonElement).disabled) continue;
+      if (el.offsetWidth === 0 || (el as HTMLButtonElement).disabled || el.ariaSelected === "true") continue;
       if (onTop(el)) return el;
       if (!el.closest(".sheet")) continue;
       // Nút cần bấm đang bị cuộn khuất trong bảng: kéo vào tầm mắt một lần, sau đó để người chơi tự cuộn.

@@ -9,6 +9,8 @@ const IDLE_FRAME_MS = 1000 / 15;
 const LIVE_FRAME_MS = 1000 / 30;
 /** Giờ của shader quay vòng để số thực 32 bit không mất độ chính xác khi mở trang nhiều giờ. */
 const TIME_WRAP = 7_200;
+/** Chừng này khung hình vẽ hết tốc độ, tức khoảng vài giây kéo bản đồ, là đủ để biết sức máy. */
+const PACE_SAMPLES = 240;
 
 /** Giữ `WebGLRenderer` duy nhất, vòng vẽ, chất lượng và việc đổi cảnh. */
 export class Stage {
@@ -22,6 +24,9 @@ export class Stage {
   #calls = 0;
   #triangles = 0;
   #onFrame: (() => void) | null = null;
+  #paces: number[] = [];
+  /** Gọi một lần với fps trung vị, chỉ tính lúc vẽ hết tốc độ. */
+  onPace: ((fps: number) => void) | null = null;
 
   constructor(renderer: WebGLRenderer, labels: LabelLayer) {
     const canvas = renderer.domElement;
@@ -104,11 +109,21 @@ export class Stage {
     this.#frames++;
     this.#calls = this.renderer.info.render.calls;
     this.#triangles = this.renderer.info.render.triangles;
+    if (pace === "full") this.#measure(elapsed);
     if (pace === "idle") this.governor.rest();
     else if (this.governor.sample(elapsed)) this.#applyQuality();
     const callback = this.#onFrame;
     this.#onFrame = null;
     callback?.();
+  }
+
+  #measure(elapsed: number): void {
+    if (!this.onPace || elapsed > 500) return;
+    if (this.#paces.push(elapsed) < PACE_SAMPLES) return;
+    const median = this.#paces.sort((a, b) => a - b)[PACE_SAMPLES / 2]!;
+    this.onPace(Math.round(1000 / median));
+    this.onPace = null;
+    this.#paces = [];
   }
 
   /** Số đo từ lần gọi trước, dùng để đo trên máy thật. */

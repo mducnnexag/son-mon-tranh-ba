@@ -32,7 +32,8 @@ export type Search =
   | { find: "army" };
 
 /** `panel`: mở bảng. `map`: bay tới mục tiêu hợp nhất rồi chọn nó. */
-export type Destination = { go: "panel"; panel: Panel } | { go: "map"; search: Search };
+/** `job`: tới công trình để luyện quân hay chữa thương, không phải để nâng cấp. */
+export type Destination = { go: "panel"; panel: Panel; job?: true } | { go: "map"; search: Search };
 
 type Me = Pick<PlayerView, "buildings" | "builds" | "tracking" | "sect" | "fragments" | "guildId" | "encounters">;
 
@@ -48,6 +49,7 @@ export function nextBuilding(me: Pick<Me, "buildings" | "builds">): BuildingId {
 export function destination(o: Objective, me: Me): Destination {
   const open = (panel: Panel): Destination => ({ go: "panel", panel });
   const building = (id: BuildingId) => open({ kind: "building", building: id });
+  const work = (id: BuildingId): Destination => ({ go: "panel", panel: { kind: "building", building: id }, job: true });
   const map = (search: Search): Destination => ({ go: "map", search });
   if (o.kind === "reach") {
     switch (o.what) {
@@ -55,7 +57,7 @@ export function destination(o: Objective, me: Me): Destination {
         // Công trình khác không vượt được cấp Chính Điện, nên khi bị chặn thì dẫn tới Chính Điện trước.
         return building(o.building !== "main_hall" && me.buildings[o.building] >= me.buildings.main_hall ? "main_hall" : o.building);
       case "troops":
-        return building("training");
+        return work("training");
       case "power":
         return building(nextBuilding(me));
       case "techniques":
@@ -77,9 +79,9 @@ export function destination(o: Objective, me: Me): Destination {
     case "build":
       return building(nextBuilding(me));
     case "train":
-      return building("training");
+      return work("training");
     case "heal":
-      return building("clinic");
+      return work("clinic");
     case "gather":
       return map({ find: "node", resource: o.resource ?? null });
     case "bandit":

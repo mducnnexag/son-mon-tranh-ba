@@ -325,3 +325,17 @@ describe("giữ nhà", () => {
     refuse(game, "b", "army.send", { heroes: ["lao_thiet"], troops: { guard1: 10 }, target: { kind: "cell", x: 40, y: 20 }, mode: "attack" }, "busy");
   });
 });
+
+test("ghi đủ số liệu để trả lời ba câu hỏi đo lường: cân bằng phái và nhánh, lần cướp, mảnh tàn quyển", () => {
+  pair();
+  game.player("a").raidMisses = 2;
+  attack();
+  const seen = new Map(game.takeOutput().analytics.map((entry) => [entry.name, entry]));
+  expect(seen.get("battle")).toMatchObject({
+    player: "a",
+    data: { place: "stronghold", won: true, troops: 500, sect: "thieu_lam", foeSect: "hoa_son", branch: "ranged", foeBranch: "guard" },
+  });
+  expect(seen.get("battle")!.data!.ratio).toBeLessThan(0.5);
+  expect(seen.get("raid")).toMatchObject({ player: "a", data: { victim: "b", npc: false } });
+  expect(seen.get("fragment")).toMatchObject({ player: "a", data: { technique: expect.any(String) } });
+});

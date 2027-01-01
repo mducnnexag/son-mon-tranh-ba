@@ -45,6 +45,8 @@ export const maxScouts = 3;
 export const npc = {
   /** Số ô đi được cho mỗi môn phái máy. */
   cellsPerSect: 1_300,
+  /** Cấp 1 thì người biết đi cướp đã vượt quá gấp đôi, đánh không được gì. */
+  minLevel: 2,
   maxLevel: 8,
   /** Quân nhà = cỡ đạo cùng cấp × phần này, tăng dần từ cấp 1 tới `maxLevel`. */
   troopShare: [0.45, 0.8],

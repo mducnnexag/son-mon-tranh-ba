@@ -101,7 +101,7 @@ export function raidStronghold(game: Game, victim: Player, winners: readonly Win
       for (const key of RESOURCES) loot[key] = Math.floor(gains.loot[key] * part);
       game.notify(robber.id, { code: "raid_won", params: { victim: victim.name }, reward: { res: loot } });
       game.emit({ type: "raid", player: robber.id, victim: victim.id, loot });
-      game.track(robber.id, "raid", { npc: victim.npc, ratio: Math.round(ratio * 100) / 100, loot: sumResources(loot) });
+      game.track(robber.id, "raid", { victim: victim.id, npc: victim.npc, ratio: Math.round(ratio * 100) / 100, loot: sumResources(loot) });
     }
   }
 

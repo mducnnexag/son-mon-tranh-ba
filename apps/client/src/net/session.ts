@@ -28,4 +28,8 @@ async function call(path: string, body?: object): Promise<SessionInfo> {
 export const getSession = () => call("/api/session");
 export const register = (input: { invite: string; name: string; sect: SectId }) => call("/api/register", input);
 export const recover = (code: string) => call("/api/recover", { code });
+/** Sức máy của người chơi, gửi một lần mỗi phiên. Hỏng thì thôi, không ảnh hưởng tới game. */
+export function reportDevice(fps: number, loadMs: number): void {
+  void fetch("/api/metrics", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fps, loadMs }) }).catch(() => undefined);
+}
 export const logout = () => call("/api/logout", {});

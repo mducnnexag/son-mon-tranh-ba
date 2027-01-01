@@ -50,6 +50,13 @@ test("nhiệm vụ đầu tiên là nâng Chính Điện và vòng chỉ dẫn �
   expect(nextButtons("claim", null, null)).toEqual(["quest-tracker"]);
 });
 
+test("công trình có hai thẻ thì vòng chỉ đúng thẻ trước khi chỉ nút", () => {
+  const clinic = { kind: "building", building: "clinic" } as const;
+  const upgrade = destination({ kind: "reach", what: "building", building: "clinic", level: 2 }, player({ buildings: { ...player().buildings, main_hall: 2, clinic: 1 } }));
+  expect(nextButtons(upgrade, clinic, null)).toEqual(["build-finish", "build-start", "tab-upgrade"]);
+  expect(nextButtons(destination({ kind: "count", what: "heal", count: 1 }, player()), clinic, null)).toEqual(["train-start", "heal-start", "tab-job"]);
+});
+
 test("công trình chạm trần Chính Điện thì dẫn tới Chính Điện trước", () => {
   const farm3: Objective = { kind: "reach", what: "building", building: "farm", level: 3 };
   const at = (main_hall: number, farm: number) => destination(farm3, player({ buildings: { ...buildings, main_hall, farm } }));

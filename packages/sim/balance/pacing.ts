@@ -423,7 +423,7 @@ function measureCrowd(size: number): void {
   const bots: Bot[] = [];
   const first = new Map<Bot, number>();
   const rows: string[][] = [];
-  while (game.now < 3 * HOUR) {
+  while (game.now < 2 * HOUR) {
     game.advance(game.now + 1_000);
     game.takeOutput();
     if (bots.length < size && game.now >= (bots.length * 10 * MINUTE) / size) bots.push(new Bot(game, SECTS[bots.length % SECTS.length]!, `m${bots.length}`));
@@ -440,7 +440,8 @@ function measureCrowd(size: number): void {
   }
   table(`${size} người, ${sects} môn phái ẩn cư`, ["Sau", "Tới chương 3", "Đã cướp được", "Còn đánh được"], rows);
   const waits = [...first.values()].sort((a, b) => a - b);
-  console.log(`\nNửa số người cướp được trong ${clock(waits[Math.floor(size / 2)] ?? Infinity)}, chín phần mười trong ${clock(waits[Math.floor(size * 0.9)] ?? Infinity)}`);
+  const wait = (share: number) => (waits[Math.floor(size * share)] === undefined ? "hơn 2 giờ" : clock(waits[Math.floor(size * share)]!));
+  console.log(`\nNửa số người cướp được trong ${wait(0.5)}, chín phần mười trong ${wait(0.9)}`);
 }
 
 function measurePace(days: number): void {

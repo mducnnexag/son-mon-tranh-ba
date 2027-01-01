@@ -2,6 +2,7 @@ import { effect, signal } from "@preact/signals";
 import type { SectId } from "@smtb/config";
 import { generateTerrain } from "@smtb/sim/shared";
 import { WebGLRenderer } from "three";
+import { reportDevice } from "../net/session.ts";
 import { clock, me, phase, world } from "../state/game.ts";
 import { debugLine, scene, settings, webglFailed } from "../state/ui.ts";
 import "./common/labels.css";
@@ -36,6 +37,9 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
     return;
   }
   const stage = new Stage(renderer, labels);
+  let loadMs = 0;
+  // Bản giả không có máy chủ để gửi tới.
+  const mocked = import.meta.env.DEV && new URLSearchParams(location.search).has("mock");
 
   let map: MapView | null = null;
   let home: HomeView | null = null;
@@ -61,6 +65,7 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
   let wanted: Name = "intro";
   let wiping = false;
   const unveil = (): void => {
+    loadMs ||= Math.round(performance.now());
     mist.classList.remove("on");
     wiping = false;
     follow();
@@ -96,6 +101,12 @@ export function mountScenes(canvas: HTMLCanvasElement): void {
     follow();
   });
   effect(() => stage.setQuality(settings.value.quality));
+  let measured = mocked;
+  effect(() => {
+    if (measured || phase.value !== "playing") return;
+    measured = true;
+    stage.onPace = (fps) => reportDevice(fps, loadMs);
+  });
 
   if (new URLSearchParams(location.search).has("debug")) {
     setInterval(() => {

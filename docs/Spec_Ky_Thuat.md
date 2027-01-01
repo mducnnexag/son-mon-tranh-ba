@@ -474,7 +474,7 @@ CI chạy kiểm tra kiểu, kiểm thử và đóng gói ở mỗi lần push. 
 
 ## 11. Đo lường
 
-Ghi sự kiện vào `analytics_events`, chỉ gắn mã người chơi, không gắn thông tin cá nhân.
+Ghi sự kiện vào bảng `analytics`, chỉ gắn mã người chơi, không gắn thông tin cá nhân. Mỗi phiên, trình duyệt gửi một lần fps trung vị lúc kéo bản đồ và thời gian tải.
 
 | Câu hỏi | Cách đo |
 | --- | --- |
