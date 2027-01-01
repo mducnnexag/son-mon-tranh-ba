@@ -266,7 +266,8 @@ function useTraining() {
   const [troop, setTroop] = useState<TroopId>(level >= unlocks.secondTier ? "guard2" : "guard1");
   const max = trainable(troop);
   const [wanted, setWanted] = useState<number | null>(null);
-  return { troop, setTroop, max, count: Math.min(max, wanted ?? Math.min(max, 200)), setWanted, level };
+  // Cấp 1 luyện sẵn 50 người: đủ cho nhiệm vụ đầu mà không tiêu gần hết lương của người mới.
+  return { troop, setTroop, max, count: Math.min(max, wanted ?? 50 * level), setWanted, level };
 }
 
 function Train({ form }: { form: ReturnType<typeof useTraining> }) {

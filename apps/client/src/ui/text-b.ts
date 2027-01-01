@@ -446,7 +446,7 @@ export const reportText = {
   heroes: "Hiệp khách",
   resources: "Trong kho",
   wall: (n: number) => `Sơn Môn cấp ${n}`,
-  reinforcements: (n: number) => `${n} đạo viện trợ`,
+  reinforcements: (n: number) => `${n} quân viện trợ`,
   learned: "Võ công đã học",
   noTroops: "Không có quân giữ nhà",
   unknown: "Chim câu không đếm được",
