@@ -1,0 +1,471 @@
+# Sơn Môn Tranh Bá: spec kỹ thuật bản thử đầu tiên
+
+1 thg 1, 2027 · Bản nháp 1 · Đi kèm [tài liệu thiết kế](Son_Mon_Tranh_Ba.md)
+
+## 1. Tóm tắt
+
+Sơn Môn Tranh Bá là game chiến thuật online chạy thẳng trên trình duyệt, dựng hình bằng Three.js. Spec này mô tả **bản thử đầu tiên**: 3 phái, 9 hiệp khách, 1 bản đồ chung cho 100 người, hành quân thời gian thực. Bản thử phải trả lời một câu: xuất chinh, cướp tàn quyển rồi mang về học có vui không?
+
+Năm quyết định kỹ thuật chính:
+
+1. **Máy chủ quyết định mọi kết quả.** Trình duyệt chỉ gửi ý định và vẽ lại những gì máy chủ báo.
+2. **Gửi lộ trình, không gửi vị trí.** Mỗi đạo quân được mô tả bằng đường đi, giờ xuất phát và tốc độ. Hai bên tự tính vị trí bằng cùng một hàm, nên băng thông rất thấp.
+3. **Một tiến trình Node.js giữ cả thế giới trong bộ nhớ**, ghi xuống PostgreSQL mỗi giây. Với 100 người thì chưa cần chia máy chủ.
+4. **Three.js chỉ vẽ thế giới 3D.** Bảng, nút và chữ dài là HTML.
+5. **Làm bản đồ chung và thử tải trước**, vì đó là phần khó nhất.
+
+### Chỗ spec tự chọn, cần xác nhận
+
+Tài liệu thiết kế chưa nói hoặc có chỗ mâu thuẫn ở sáu điểm sau:
+
+| Vấn đề | Spec chọn | Lý do |
+| --- | --- | --- |
+| Ác danh không có trong bảng phạm vi bản thử | Đưa vào bản rút gọn (mục 4.7) | Thiếu nó thì Minh Giáo chỉ có lợi, và người mới không được bảo vệ |
+| Luật riêng của Hoa Sơn cần tỷ võ, nhưng tỷ võ để sau | Dùng luật tạm về sĩ khí (mục 4.2) | Hoa Sơn cần có bản sắc ngay từ bản thử |
+| Trong 9 hiệp khách của bản thử, Hoa Sơn không có Tuyệt Thế | Phẩm không ảnh hưởng chỉ số trong bản thử (mục 4.2) | Để ba phái ngang nhau khi đo cân bằng |
+| Chưa nêu 8 công trình nào | Danh sách ở mục 4.3; Mật Khố gộp vào Chính Điện | Ưu tiên những gì vòng chơi cần |
+| Kinh mạch và thần binh không được nhắc tới | Để sau | Không cần để trả lời câu hỏi của bản thử |
+| Nền tảng đầu tiên còn để ngỏ | Web, chạy cả máy tính lẫn điện thoại | Theo yêu cầu làm game web |
+
+## 2. Phạm vi
+
+| Hệ thống | Có trong bản thử | Để sau |
+| --- | --- | --- |
+| Môn phái | Thiếu Lâm, Hoa Sơn, Minh Giáo | 5 phái còn lại, Phản Môn Lệnh |
+| Hiệp khách | 9 người, cấp 1–20, 3 ô võ công và 1 tuyệt kỹ | Quan hệ, hợp kích, kinh mạch, thần binh, chiêu mộ |
+| Sơn môn | 8 công trình, cấp tối đa 10 | Trang trí, bẫy và tháp đặt tự do |
+| Đệ tử | Hộ Pháp, Khinh Công, Ám Khí; 2 bậc | Cơ Quan, bậc 3–5 |
+| Bản đồ | 1 vùng, hành quân thời gian thực | Nhiều vùng, ngày đêm, phục kích, đường tắt khinh công |
+| Giao tranh | Thu thập, sơn tặc, cướp sơn môn, tàn quyển, ác danh rút gọn | Tỷ võ, tù binh, trận pháp, tiêu cục |
+| Xã hội | Lập bang, chat, tiếp viện, tập kết | Bốn đường, lãnh thổ, ngoại giao, đại chiến |
+| Vận hành | Mã mời, công cụ quản trị tối thiểu, đo lường | Nạp tiền, nhiều ngôn ngữ, ứng dụng cài đặt |
+
+## 3. Yêu cầu phi chức năng
+
+Các con số dưới đây là mục tiêu, phải đo lại trên máy thật ở mốc M1.
+
+| Hạng mục | Mục tiêu |
+| --- | --- |
+| Trình duyệt | Chrome, Edge, Firefox, Safari bản hai năm gần nhất, có WebGL 2 |
+| Khung hình | 60 fps trên máy tính phổ thông, 30 fps trên điện thoại tầm trung |
+| Tải lần đầu | Tối đa 5 MB (đã nén) cho tới khi kéo được bản đồ; toàn bộ tối đa 25 MB |
+| Bộ nhớ trên điện thoại | Dưới 400 MB |
+| Phản hồi lệnh | 95% lệnh được máy chủ trả lời trong 200 ms với người chơi ở Việt Nam |
+| Băng thông | Trung bình dưới 5 KB/giây mỗi người |
+| Sức chứa | 100 người cùng lúc, 500 đạo quân đang đi, 50 trận đang đánh |
+| Vòng mô phỏng | 99% nhịp xong trong 50 ms ở mức sức chứa trên |
+| Mất dữ liệu khi sập | Tối đa 1 giây, không bao giờ lưu nửa chừng |
+| Màn hình | Điện thoại ưu tiên dọc; máy tính và máy tính bảng ngang |
+
+## 4. Luật chơi bản thử
+
+Mọi con số trong mục này là giá trị khởi điểm. Chúng nằm trong `packages/config`, sửa được mà không đụng tới mã.
+
+### 4.1 Bản đồ
+
+- Lưới 256 × 256 ô cho 100 người. Kích thước là cấu hình: **đợt thử 20 người dùng 128 × 128** để mật độ gần như không đổi.
+- Địa hình: đồng bằng (đi được), rừng (đi chậm 20%), núi và sông (không đi được), cầu và đèo (lối qua).
+- Sơn môn chiếm 3 × 3 ô. Khoảng cách trung bình giữa hai sơn môn là 25 ô.
+- Tốc độ gốc 0,25 ô/giây: sang hàng xóm mất khoảng 1 phút 40 giây, từ biên vào tâm khoảng 8 phút 30 giây.
+- Mỏ và sơn tặc mọc lại theo giờ, cấp cao dần khi vào tâm.
+- Mỗi người được dời sơn môn miễn phí 2 lần, để về gần bang.
+
+### 4.2 Môn phái
+
+| Phái | Luật riêng trong bản thử |
+| --- | --- |
+| Thiếu Lâm | Quân giữ sơn môn của mình hoặc đồng minh hồi 0,05% quân ban đầu mỗi giây trong trận, lấy từ số bị thương (khoảng 8% trong một trận ngang sức) |
+| Hoa Sơn | Luật tạm: thắng một trận thì sát thương tăng 10% trong trận kế tiếp, hiệu lực 10 phút |
+| Minh Giáo | Cướp được nhiều hơn 20%, ác danh tăng nhanh gấp 1,5 lần |
+
+Chọn phái một lần khi tạo nhân vật. Mỗi người nhận 3 hiệp khách của phái mình: Hiệp Sĩ ngay từ đầu, Danh Hiệp khi Chính Điện đạt cấp 3, người phẩm cao nhất khi đạt cấp 6.
+
+Trong 9 người của bản thử, Thiếu Lâm và Minh Giáo có một Tuyệt Thế, còn Hoa Sơn chỉ có Tông Sư (Cố Kiếm Nô). Để ba phái công bằng, **phẩm không ảnh hưởng tới chỉ số trong bản thử**.
+
+### 4.3 Sơn môn
+
+| Công trình | Chức năng |
+| --- | --- |
+| Chính Điện | Giới hạn cấp của công trình khác, cỡ đạo quân, số đạo quân, mức tài nguyên được bảo vệ |
+| Linh Điền | Sản xuất lương thực |
+| Trúc Lâm | Sản xuất gỗ |
+| Khoáng Động | Sản xuất huyền thiết |
+| Diễn Võ Trường | Luyện đệ tử; cấp 6 mở bậc Nội Môn |
+| Dược Lư | Chữa đệ tử bị thương |
+| Tàng Kinh Các | Ghép tàn quyển, chọn võ công đang truy tầm |
+| Sơn Môn | Tường: tăng 3% phòng thủ mỗi cấp cho quân giữ nhà |
+
+- **Ngân lượng không sản xuất được.** Chỉ có từ mỏ bạc, sơn tặc và cướp. Ngân lượng dùng để tham ngộ võ công, nên muốn học thì phải xuất chinh.
+- Hai hàng chờ xây dựng cho mọi người.
+- **Cỡ đạo:** 200 quân × cấp Chính Điện. **Số đạo:** 1 lúc đầu, 2 từ cấp 4, 3 từ cấp 8.
+- **Luyện quân:** mỗi đệ tử Ngoại Môn tốn 6 giây, 10 lương thực, 5 gỗ và 5 huyền thiết. Mỗi cấp Diễn Võ Trường trên cấp 1 giảm 4% thời gian. Ở cấp 10, luyện đủ 3 đạo 2.000 quân mất khoảng 6 giờ 24 phút.
+- **Chữa thương:** tốn một nửa thời gian và tài nguyên so với luyện mới.
+- **Tài nguyên được bảo vệ:** 4 giờ sản lượng của mỏ cùng cấp.
+
+Nhịp phát triển được tính cho đợt thử kéo dài 3 ngày:
+
+| Cấp | Thời gian xây Chính Điện | Chi phí mỗi loại | Sản lượng mỗi giờ của mỏ |
+| --- | --- | --- | --- |
+| 2 | 1,5 phút | 200 | 810 |
+| 4 | 6 phút | 720 | 1.500 |
+| 6 | 24 phút | 2.600 | 2.700 |
+| 8 | 1 giờ 36 phút | 9.400 | 4.900 |
+| 10 | 6 giờ 24 phút | 34.000 | 8.900 |
+
+- Công thức: thời gian = 90 giây × 2^(cấp − 2); chi phí = 200 × 1,9^(cấp − 2); sản lượng = 600 × 1,35^(cấp − 1).
+- Bảy công trình còn lại tốn một nửa thời gian và chi phí của Chính Điện cùng cấp.
+- Nâng tất cả lên cấp 10 cần khoảng 29 giờ nếu hai hàng chờ luôn đầy. Trong thời gian đó mỏ nhà chỉ làm ra gần một nửa chi phí, phần còn lại phải đi thu thập hoặc cướp.
+
+### 4.4 Hành quân
+
+- Một đạo gồm 1 chủ tướng, tối đa 1 phó tướng và các nhánh đệ tử trộn tùy ý. Tuyệt kỹ của phó tướng không kích hoạt trong bản thử, chỉ cộng chỉ số.
+- Trạng thái: `đi` → `thu thập`, `giao chiến` hoặc `đồn trú` → `về` → `giải tán`.
+- Đổi hướng hoặc rút lui được bất cứ lúc nào, kể cả khi đang đánh. Đối phương được phép đuổi theo.
+- Khi đuổi một mục tiêu đang di chuyển, máy chủ tính lại đường mỗi giây.
+- Hai đạo đi ngang nhau không tự đánh. Chỉ đánh khi một bên chọn bên kia làm mục tiêu.
+- Mỗi đệ tử mang 10 đơn vị tài nguyên. Mỏ nhả 12.000 đơn vị mỗi giờ, nên một đạo 2.000 quân đầy tải sau 1 giờ 40 phút.
+
+### 4.5 Giao tranh
+
+Máy chủ tính giao tranh mỗi giây. Số quân bên B mất trong một giây khi bị A đánh:
+
+```
+mất_B = K × √(quân_A_hiện_tại × quân_A_ban_đầu) × khắc × (công_A / thủ_B) × (1 + tổng_thưởng)
+K = 0,0125
+```
+
+- **Khắc nhau:** Hộ Pháp > Khinh Công > Ám Khí > Hộ Pháp, hệ số 1,15. Đạo trộn nhánh thì lấy trung bình theo tỷ lệ quân hai bên.
+- **Bậc Nội Môn:** công và thủ nhân 1,35 so với Ngoại Môn, chi phí luyện gấp đôi.
+- **Bị vây:** mỗi đạo địch thứ hai trở đi cộng 5% sát thương, tối đa 15%.
+- **Tuyệt kỹ:** loại chủ động tự tung khi đầy nộ, khoảng 30 giây một lần. Loại bị động luôn có hiệu lực khi người đó làm chủ tướng.
+- **Đánh từ phía sau:** góc đánh tới lệch dưới 60° so với sau lưng mục tiêu. Dùng cho tuyệt kỹ của Thẩm Tiểu Lâu.
+
+Tính thử với công thức trên: hai đạo ngang sức đánh khoảng 157 giây, đủ thời gian gọi tiếp viện. Cùng quân số, bên khắc thắng và còn lại 25% quân. Bên bị khắc cần đông hơn khoảng 7% để hòa.
+
+| Hiệp khách | Tuyệt kỹ | Loại | Hiệu ứng khởi điểm |
+| --- | --- | --- | --- |
+| Viên Dung Đại Sư | Vạn Cân Trụ | Chủ động | Nhận ít hơn 25% sát thương trong 10 giây khi giữ sơn môn hoặc đồn trú, 10% khi ở ngoài |
+| Giác Hải | Côn Quét Ngàn Quân | Chủ động | Gây sát thương bằng 4 giây đánh thường lên mọi đạo đang giao chiến với mình trong 3 ô |
+| Nhất Đậu | Gánh Nước Lên Non | Bị động | Sức mang tăng 20% |
+| Cố Kiếm Nô | Bách Kiếm Tề Minh | Chủ động | Gây sát thương bằng 5 giây đánh thường lên tối đa 3 đạo địch phía trước |
+| Thẩm Tiểu Lâu | Truy Phong Kiếm | Bị động | 10 giây đầu trận tăng 30% sát thương nếu đánh từ phía sau |
+| Lão Thiết | Lửa Lò Không Tắt | Bị động | Khai thác huyền thiết nhanh hơn 25% |
+| Dạ Vô Nguyệt | Trăng Máu Giữa Trời | Chủ động | Trong 10 giây, hồi quân bị thương bằng 20% sát thương gây ra |
+| Đồ Tam Đao | Ba Đao Đoạt Của | Bị động | Tăng 25% sát thương lên quân đang thu thập |
+| Quỷ Tiểu Thất | Vơ Vét Sạch Sẽ | Bị động | Sức mang tăng 20% khi cướp |
+
+**Thương vong** (phần tù binh của tài liệu thiết kế tạm gộp vào bị thương):
+
+| Tình huống | Bị thương | Tử vong |
+| --- | --- | --- |
+| Giữ sơn môn | 95% | 5% |
+| Đánh ngoài bản đồ | 85% | 15% |
+
+Dược Lư chứa 500 người mỗi cấp. Phần vượt sức chứa bị mất nếu đánh xa nhà, nhưng không mất nếu đang giữ nhà.
+
+### 4.6 Tàn quyển và võ công
+
+Đây là phần bản thử cần kiểm chứng nên phải dễ hiểu và chắc chắn có kết quả.
+
+1. Ở Tàng Kinh Các, người chơi chọn một **võ công đang truy tầm**.
+2. Thắng khi cướp sơn môn của phái đó: 60% nhận 1 mảnh. Trượt hai lần liên tiếp thì lần thứ ba chắc chắn nhận. Nếu nạn nhân thuộc phái khác thì nhận mảnh ngẫu nhiên của phái ấy.
+3. Thắng một đạo quân ngoài bản đồ: 15% nhận 1 mảnh của phái đối phương. Diệt sơn tặc: 2% nhận mảnh ngẫu nhiên.
+4. Đủ **3 mảnh** và ngân lượng thì tham ngộ, rồi gắn vào ô của hiệp khách.
+5. Hiệp khách đúng phái hưởng 100% hiệu quả, người học ké hưởng 60%.
+
+Trung bình cần 4,7 lần cướp thành công để học một chiêu nếu chỉ tính nguồn số 2. Mục tiêu: đa số người chơi học được chiêu phái khác trước khi hết ngày thứ hai.
+
+Người bị cướp không mất mảnh hay võ công. Báo cáo trận của họ ghi rõ điều này.
+
+Chín võ công của bản thử (tên tạm, cần tra trùng trước khi dùng chính thức):
+
+| Phái | Nội công | Ngoại công | Khinh công |
+| --- | --- | --- | --- |
+| Thiếu Lâm | Tĩnh Tâm Công: nhận ít hơn 8% sát thương | Mộc Côn Pháp: thêm 8% sát thương lên nhánh Khinh Công | Thạch Giai Bộ: về nhà nhanh hơn 15% |
+| Hoa Sơn | Hàn Tùng Quyết: tích nộ nhanh hơn 10% | Liên Phong Kiếm: tuyệt kỹ đầu tiên mạnh hơn 20% | Vân Đài Bộ: hành quân nhanh hơn 10% |
+| Minh Giáo | Huyết Diễm Công: thắng trận hồi 5% quân bị thương | Đoạt Mệnh Trảo: thêm 8% sát thương lên quân đang thu thập | Dạ Hành Bộ: đối thủ nhận cảnh báo bị đánh trễ hơn 20 giây |
+
+### 4.7 Cướp đoạt, ác danh và bảo vệ người yếu
+
+- **Cướp sơn môn:** lấy tối đa 30% tài nguyên ngoài phần được bảo vệ, không vượt quá sức mang.
+- **Hệ số chênh lệch** = lực chiến người thủ ÷ lực chiến người công, tính theo cả tài khoản:
+
+| Hệ số | Lợi phẩm | Tàn quyển | Ác danh |
+| --- | --- | --- | --- |
+| Từ 0,8 | 100% | Có | +8 |
+| 0,5 đến dưới 0,8 | 50% | Có | +16 |
+| Dưới 0,5 | 0% | Không | +32 |
+
+- **Cướp quân đang thu thập:** ác danh +2.
+- **Ác danh từ 0 tới 100**, giảm 1 mỗi giờ. Từ 50 trở lên là **bị truy nã**: vị trí hiện trên bản đồ của mọi người, và ai cướp được thì nhận thêm 10% lợi phẩm mà không tăng ác danh.
+- **Khiên người mới:** 8 giờ hoặc tới khi Chính Điện đạt cấp 4, tùy cái nào đến trước.
+- **Khiên sau khi bị cướp:** 4 giờ.
+- Khiên mất ngay khi chủ nhân đi đánh người khác.
+- **Chống cày chung:** cùng một cặp người chơi, từ lần cướp thứ 3 trong 24 giờ thì không còn tàn quyển.
+
+### 4.8 Bang hội
+
+- Lập bang khi Chính Điện đạt cấp 3. Tối đa 25 người. Ba chức: Bang Chủ, Phó Bang Chủ, bang chúng.
+- **Tiếp viện:** gửi quân đồn trú ở sơn môn đồng minh.
+- **Tập kết:** mở khi Chính Điện đạt cấp 5. Người dẫn chọn mục tiêu và thời gian chờ 2 hoặc 5 phút. Tối đa 3 đạo, đi chung theo tốc độ đạo chậm nhất.
+- **Chat:** kênh thế giới và kênh bang. Tối đa 200 ký tự mỗi tin, 1 tin mỗi 2 giây, chặn được người khác.
+
+## 5. Kiến trúc
+
+```mermaid
+flowchart LR
+  subgraph B[Trình duyệt]
+    UI[Giao diện HTML<br/>Preact] --> ST[Kho trạng thái]
+    R[Cảnh 3D<br/>Three.js] --> ST
+    ST <--> N[Kết nối]
+  end
+  N <-->|WebSocket| G
+  N -->|HTTPS| G
+  subgraph S[Máy chủ Node.js]
+    G[Cổng: đăng nhập,<br/>kiểm tra lệnh] <--> W[Thế giới<br/>trong bộ nhớ]
+  end
+  W -->|ghi mỗi giây| DB[(PostgreSQL)]
+```
+
+### Công nghệ
+
+Phiên bản kiểm tra trên npm và nodejs.org ngày 1/1/2027.
+
+| Phần | Chọn | Ghi chú |
+| --- | --- | --- |
+| Ngôn ngữ | TypeScript 7.1 | Dùng chung cho hai phía |
+| Dựng hình | Three.js 0.188 | Ghim đúng phiên bản, nâng có chủ đích |
+| Đóng gói | Vite 8.4 | |
+| Giao diện | Preact 11.3 và `@preact/signals` | Nhẹ, chỉ dùng cho lớp HTML |
+| Máy chủ | Node.js 26 LTS, Fastify 5.12, `ws` 8.23 | |
+| Kiểm tra dữ liệu vào | zod 4.6 | Mọi tin từ trình duyệt đều phải qua |
+| Cơ sở dữ liệu | PostgreSQL, thư viện `pg`, file SQL cho thay đổi bảng | Ghi theo lô nên viết SQL tay gọn hơn ORM |
+| Kiểm thử | Vitest 5.1, fast-check 5.0, Playwright 1.66 | |
+| Tài nguyên 3D | glTF Transform 4.5 | Nén lưới và texture KTX2 |
+
+**Vì sao không dùng Colyseus:** nó hợp với phòng chơi ngắn, đồng bộ trạng thái liên tục. Game này là một thế giới chạy nhiều ngày, hầu như chỉ cần báo sự kiện, nên giao thức riêng đơn giản hơn.
+
+**Vì sao `WebGLRenderer` mà chưa phải `WebGPURenderer`:** [tài liệu Three.js](https://threejs.org/manual/#webgpurenderer) vẫn ghi `WebGPURenderer` đang thử nghiệm và khuyên dùng `WebGLRenderer` cho ứng dụng WebGL 2 thuần. Shader tự viết cho bản này không chạy trên bản kia, nên gom hết vào một thư mục `materials/` để sau này chuyển đổi dễ.
+
+### Cấu trúc mã nguồn
+
+```
+apps/
+  client/     Vite, Three.js, Preact
+  server/     Fastify, WebSocket, vòng mô phỏng, lưu trữ
+  bots/       người chơi giả để thử tải
+packages/
+  sim/        luật chơi thuần: không mạng, không cơ sở dữ liệu, không tự đọc đồng hồ
+  protocol/   kiểu tin nhắn và schema zod
+  config/     bảng số cân bằng
+assets/       mô hình và texture nguồn
+docs/
+```
+
+Quy tắc quan trọng nhất: **`packages/sim` nhận thời gian và bộ sinh số ngẫu nhiên từ bên ngoài.** Nhờ vậy luật chơi kiểm thử được, chạy lại được, và dùng chung cho máy chủ, bot và công cụ mô phỏng cân bằng.
+
+## 6. Máy chủ
+
+### Vòng mô phỏng
+
+- **Sự kiện hẹn giờ:** xây xong, luyện xong, quân tới nơi, mỏ cạn, hết khiên. Tất cả nằm trong một hàng đợi ưu tiên và chạy đúng giờ.
+- **Nhịp 1 giây:** tính giao tranh, đuổi mục tiêu, ghi dữ liệu.
+- **Lệnh người chơi:** xử lý ngay khi tới, lần lượt từng lệnh, nên không có tranh chấp dữ liệu.
+- **Tìm đường:** A* trên lưới rồi rút gọn thành các điểm gấp. Đo thử trên lưới 256 × 256 có 13% ô chặn: 99% lượt dưới 3,1 ms, lâu nhất 11 ms. Vì vậy chạy ngay trong vòng chính, chưa cần luồng phụ.
+
+### Giờ thế giới
+
+Thế giới dùng đồng hồ riêng, **dừng lại khi máy chủ tắt**. Khi bật lại, mọi mốc hẹn giờ tiếp tục từ chỗ dừng. Nhờ vậy không ai bị cướp lúc máy chủ bảo trì.
+
+### Lưu trữ
+
+- Mỗi giây, mọi đối tượng vừa thay đổi được ghi trong **một giao dịch duy nhất**. Máy chủ sập thì mất tối đa 1 giây, nhưng quân và tài nguyên luôn khớp nhau.
+- Nếu ghi thất bại 10 giây liên tiếp, máy chủ ngừng nhận lệnh và dừng giờ thế giới.
+- Sao lưu toàn bộ mỗi ngày, và phải thử khôi phục trước đợt thử 20 người.
+
+| Nhóm bảng | Bảng |
+| --- | --- |
+| Tài khoản | `accounts`, `sessions`, `invites` |
+| Người chơi | `players`, `buildings`, `queues`, `troops`, `heroes`, `techniques` |
+| Thế giới | `world_meta`, `armies`, `battles`, `map_nodes`, `bandits` |
+| Xã hội | `guilds`, `guild_members`, `rallies`, `chat_messages`, `blocks` |
+| Ghi nhận | `battle_reports`, `analytics_events`, `admin_actions` |
+
+## 7. Giao thức
+
+Dùng WebSocket với JSON. Chưa cần nhị phân: ước tính ở mức 500 đạo quân và 50 trận, mỗi người nhận khoảng 1,7 KB/giây, và 6,8 KB/giây nếu nhìn thấy toàn bộ bản đồ.
+
+**Lệnh từ trình duyệt** có `id` do trình duyệt sinh. Gửi lại cùng `id` thì máy chủ trả kết quả cũ, không làm hai lần.
+
+```json
+{ "t": "army.send", "id": "c-1042", "d": { "heroes": ["giac_hai"], "troops": { "guard": 800, "swift": 400 }, "target": { "kind": "stronghold", "id": "s57" } } }
+```
+
+**Đạo quân do máy chủ báo.** Trình duyệt tự tính vị trí từ `path`, `start` và `speed`:
+
+```json
+{ "t": "army", "d": { "id": "a1f3", "owner": "p42", "state": "march", "start": 1798765432100, "speed": 0.25, "path": [[12, 40], [30, 52], [41, 52]] } }
+```
+
+| Nhóm | Lệnh gửi lên | Tin nhận về |
+| --- | --- | --- |
+| Kết nối | `hello`, `ping`, `view.set` | `welcome`, `pong`, `snapshot` |
+| Sơn môn | `build.start`, `build.cancel`, `train.start`, `heal.start` | `player.patch` |
+| Quân | `army.send`, `army.redirect`, `army.recall` | `army`, `army.gone`, `battle`, `report` |
+| Võ công | `technique.track`, `technique.learn`, `technique.equip` | `player.patch`, `fragment.gained` |
+| Do thám | `scout.send` | `scout.report`, `alert.incoming` |
+| Bang | `guild.*`, `rally.create`, `rally.join` | `guild.patch`, `rally` |
+| Chat | `chat.send`, `chat.block` | `chat` |
+| Chung | | `ok`, `error` (kèm mã lỗi và `id` lệnh) |
+
+- **Vùng nhìn:** bản đồ chia ô lớn 32 × 32. Trình duyệt báo đang nhìn ô nào qua `view.set`, máy chủ chỉ gửi những gì nằm trong đó.
+- **Đồng bộ giờ:** đo bằng `ping` lúc vào game, sau đó mỗi 30 giây. Trình duyệt điều chỉnh từ từ để quân không nhảy giật.
+- **Mất kết nối:** tự nối lại sau 1, 2, 4 rồi tối đa 15 giây. Nối lại thì nhận `snapshot` mới, không cố vá phần thiếu.
+- **Chuyển tab trên điện thoại:** khi quay lại thì kiểm tra kết nối ngay, vì trình duyệt thường ngắt ngầm.
+- **Khác phiên bản:** `hello` gửi kèm phiên bản giao thức. Bản cũ được yêu cầu tải lại trang.
+
+## 8. Trình duyệt và Three.js
+
+### Hai cảnh
+
+1. **Giang hồ:** bản đồ chung, chiếm phần lớn thời gian chơi.
+2. **Sơn môn:** ngọn núi ba tầng với 8 công trình. Chạm vào công trình để mở bảng.
+
+Hai cảnh dùng chung một `WebGLRenderer`. Chuyển cảnh bằng cách phóng to vào sơn môn.
+
+### Camera và điều khiển
+
+- Camera phối cảnh, góc nghiêng cố định theo độ cao, không xoay.
+- Kéo để di chuyển, chụm hoặc lăn chuột để phóng. Dùng được bằng một ngón tay cái.
+- Chọn đối tượng bằng cách chiếu tia xuống mặt đất rồi tra lưới, không dò từng mô hình.
+
+### Ba mức chi tiết
+
+| Mức | Quân | Sơn môn và mỏ | Chữ |
+| --- | --- | --- | --- |
+| Gần | 1 tướng và tối đa 24 đệ tử mỗi đạo | Mô hình đầy đủ | Tên, số quân của mình |
+| Vừa | 1 tướng và cờ | Mô hình đơn giản | Tên |
+| Xa | Chấm màu và đường đi | Biểu tượng | Tên bang |
+
+### Ngân sách mỗi khung hình
+
+| | Điện thoại | Máy tính |
+| --- | --- | --- |
+| Lượt vẽ (draw call) | 120 | 250 |
+| Tam giác | 300.000 | 1.000.000 |
+| Bộ nhớ texture | 96 MB | 256 MB |
+| Tỷ lệ điểm ảnh tối đa | 1,5 | 2 |
+
+Cách đạt được:
+
+- **Đệ tử, cây, đá:** `InstancedMesh`. Mỗi đệ tử tối đa 200 tam giác. 40 đạo ở mức gần là 960 đệ tử, khoảng 192.000 tam giác.
+- **Công trình và mỏ:** `BatchedMesh` dùng chung một vật liệu và một bảng màu.
+- **Địa hình:** chia mảnh 32 × 32 ô, chỉ giữ các mảnh quanh camera.
+- **Chuyển động đệ tử:** nhún và vung bằng vertex shader, chưa dùng xương.
+- **Bóng đổ:** bóng tròn giả ở điện thoại, một đèn đổ bóng ở máy tính.
+- **Chữ trong cảnh:** dùng texture chữ vẽ sẵn, phải có đủ dấu tiếng Việt như `ẵ`, `ỡ`, `ự`.
+- **Tiết kiệm pin:** cảnh đứng yên thì giảm còn 15 fps, tab ẩn thì dừng vẽ.
+- **Tự hạ chất lượng:** dưới 25 fps trong 5 giây thì giảm tỷ lệ điểm ảnh, rồi giảm số đệ tử.
+- **Mất ngữ cảnh WebGL:** bắt sự kiện `webglcontextlost` và dựng lại cảnh từ kho trạng thái.
+
+### Hình ảnh tạm
+
+Phong cách hình ảnh chưa chốt, nên M1 tới M4 dùng khối đơn giản và bảng màu theo phái. Mã đọc mô hình qua một file danh mục, nhờ vậy thay hình thật mà không sửa mã.
+
+### Giao diện
+
+- Năm màn chính: bản đồ, sơn môn, xuất quân, Tàng Kinh Các, bang hội. Thêm báo cáo trận, chat và hướng dẫn mở đầu.
+- Nút bấm tối thiểu 44 × 44 điểm. Không dùng riêng màu sắc để phân biệt địch, ta: luôn kèm biểu tượng.
+- Mọi chữ nằm trong file ngôn ngữ, bản thử chỉ có tiếng Việt.
+- Bấm lệnh thì nút chuyển sang trạng thái chờ. Kết quả chỉ hiện khi máy chủ xác nhận.
+
+## 9. Bảo mật và chống gian lận
+
+- **Không tin trình duyệt:** tốc độ, quân số, sát thương, vật phẩm đều do máy chủ tính.
+- **Không gửi thứ không được thấy:** quân số và đích đến của địch chỉ có sau khi do thám. Người bị nhắm tới nhận cảnh báo kèm giờ tới.
+- **Giới hạn tần suất:** 10 lệnh mỗi giây cho mỗi kết nối, mỗi tài khoản một kết nối. Vượt nhiều lần thì ngắt.
+- **Đăng nhập bản thử:** mã mời và tên hiển thị, kèm một mã khôi phục. Không thu email hay số điện thoại. Phiên đăng nhập là cookie `HttpOnly`, kết nối WebSocket phải đúng tên miền.
+- **Chat:** hiển thị dạng chữ thuần, không nhận HTML.
+- **Repo đang công khai:** không đưa khóa, mật khẩu hay file `.env` lên. Ai cũng đọc được công thức và tỷ lệ, nên chống gian lận phải dựa vào máy chủ, không dựa vào việc giấu mã.
+
+## 10. Kiểm thử
+
+| Loại | Nội dung |
+| --- | --- |
+| Luật chơi | Mỗi quy tắc ở mục 4 có kiểm thử riêng trong `packages/sim` |
+| Bất biến | Sinh ngẫu nhiên chuỗi lệnh: tài nguyên không âm, tổng quân không tự sinh ra, mỗi hiệp khách chỉ ở một đạo |
+| Khôi phục | Tắt ngang máy chủ giữa trận, bật lại, so dữ liệu với lần ghi cuối |
+| Giao thức | Tin sai định dạng, lệnh trùng `id`, lệnh lên đồ của người khác đều bị từ chối |
+| Tải | 100 bot, 500 đạo, 50 trận trong 1 giờ; sau đó tăng gấp ba để tìm giới hạn |
+| Luồng chính | Playwright: tạo nhân vật, xây, luyện, xuất quân, cướp, nhận mảnh, tham ngộ |
+| Máy thật | Ít nhất một Android tầm trung và một iPhone ở mỗi mốc |
+
+CI chạy kiểm tra kiểu, kiểm thử và đóng gói ở mỗi lần push. Thử tải chạy tay trước khi đóng mỗi mốc.
+
+## 11. Đo lường
+
+Ghi sự kiện vào `analytics_events`, chỉ gắn mã người chơi, không gắn thông tin cá nhân.
+
+| Câu hỏi | Cách đo |
+| --- | --- |
+| Vòng chơi chính có vui không? | Khảo sát cuối đợt: có muốn chơi tiếp không. Số lần cướp mỗi người mỗi ngày |
+| Người chơi có tới được phần học chiêu không? | Giờ nhận mảnh đầu tiên, giờ tham ngộ đầu tiên |
+| Bị cướp có làm người ta bỏ game không? | Tỷ lệ không quay lại trong 24 giờ sau lần bị cướp đầu tiên, so với người chưa bị cướp |
+| Ba phái, ba nhánh có cân bằng không? | Tỷ lệ thắng khi lực chiến hai bên chênh dưới 10% |
+| Người mới vướng ở đâu? | Bước hướng dẫn cuối cùng trước khi thoát |
+| Máy có chạy nổi không? | fps trung vị, thời gian tải, số lần mất kết nối theo loại máy |
+
+## 12. Triển khai
+
+- Một máy ảo đặt gần Việt Nam (ví dụ Singapore), chạy Docker Compose gồm Caddy (HTTPS và file tĩnh), máy chủ game và PostgreSQL.
+- Hai môi trường: thử nội bộ và đợt thử 20 người.
+- Cập nhật máy chủ: báo trước trong game, dừng giờ thế giới, ghi lần cuối, khởi động lại. Mục tiêu gián đoạn dưới 1 phút.
+- Công cụ quản trị chạy bằng dòng lệnh: tạo mã mời, cấm chat, khóa tài khoản, tặng tài nguyên, dựng lại thế giới. Mọi thao tác ghi vào `admin_actions`.
+- Cảnh báo khi: nhịp mô phỏng quá 200 ms, ghi dữ liệu lỗi, máy chủ tắt.
+
+## 13. Các mốc
+
+Năm mốc này nằm trong bước 2 "Bản thử đơn sơ" của lộ trình thiết kế. Chưa đạt điều kiện thì chưa sang mốc sau.
+
+| Mốc | Làm gì | Đạt khi |
+| --- | --- | --- |
+| **M0. Khung** | Repo, CI, kết nối hai phía, triển khai thử | Mở link trên điện thoại, thấy mặt đất 3D và giờ thế giới chạy đúng |
+| **M1. Bản đồ sống** | Địa hình, camera, hành quân, vùng nhìn, bot | Qua bài thử tải ở mục 10 và đạt fps mục tiêu trên máy thật |
+| **M2. Xây và luyện** | 8 công trình, luyện quân, thu thập, sơn tặc, lưu trữ | Chơi một mình từ cấp 1 lên 5; tắt ngang máy chủ không mất quá 1 giây |
+| **M3. Cướp và học** | Đánh người chơi, tàn quyển, võ công, chữa thương, ác danh, khiên, báo cáo trận | Luồng chính ở mục 10 chạy trọn; 5 người trong nhóm chơi đủ vòng |
+| **M4. Bang hội** | Bang, chat, tiếp viện, tập kết | Hai bang đánh nhau một buổi không có lỗi chặn |
+| **M5. Thử 20 người** | Hướng dẫn mở đầu, đo lường, sửa lỗi, khảo sát | 20 người ngoài nhóm chơi 3 ngày và phần lớn muốn chơi tiếp |
+
+**Phụ thuộc:** mô phỏng cân bằng ba nhánh (bước 1 của lộ trình thiết kế) đang để sau. Nó cần xong trước khi chốt số liệu giao tranh ở M3. Tiêu chí "không nhánh nào thắng quá 55%" nên hiểu là tính trung bình trên nhiều đối thủ ngang sức với đủ kiểu phối quân, vì trong cặp khắc trực tiếp bên khắc luôn thắng.
+
+## 14. Rủi ro kỹ thuật
+
+| Rủi ro | Cách xử lý |
+| --- | --- |
+| Điện thoại yếu không đạt 30 fps | Đo ở M1 với hình tạm, có ba mức chi tiết và tự hạ chất lượng |
+| Một tiến trình quá tải khi lên hàng nghìn người | `packages/sim` tách riêng, mỗi thế giới là một tiến trình. Chia một thế giới ra nhiều tiến trình là việc của bước 3 |
+| Người chơi web không biết mình đang bị đánh | Sau bản thử: thông báo đẩy qua trình duyệt. Trong bản thử: khiên và báo cáo trận rõ ràng |
+| Three.js đổi giao diện lập trình giữa các bản | Ghim phiên bản, gom shader vào `materials/` |
+| Phạm vi phình ra | Thứ ngoài mục 2 chỉ được thêm sau M5 |
+
+## 15. Việc cần quyết định
+
+- [ ] Xác nhận sáu điểm spec tự chọn ở mục 1
+- [ ] Phong cách hình ảnh: cần trước khi thay hình tạm, không chặn M0–M4
+- [ ] Đội có bao nhiêu người: cần để ước lượng thời gian từng mốc
+- [ ] Nhà cung cấp máy chủ và tên miền: cần ở M0
+- [ ] Repo để công khai hay riêng tư khi bắt đầu viết mã
+- [ ] Hỏi luật sư về giấy phép trước khi mở cho người ngoài danh sách mời
+
+## Phụ lục: từ dùng trong mã
+
+| Trong game | Trong mã | Trong game | Trong mã |
+| --- | --- | --- | --- |
+| Môn phái | `sect` | Tàn quyển | `fragment` |
+| Sơn môn | `stronghold` | Võ công | `technique` |
+| Hiệp khách | `hero` | Tuyệt kỹ | `signature` |
+| Đệ tử | `troop` | Ác danh | `infamy` |
+| Hộ Pháp | `guard` | Bang hội | `guild` |
+| Khinh Công (nhánh) | `swift` | Tập kết | `rally` |
+| Ám Khí | `ranged` | Sơn tặc | `bandit` |
+| Đạo quân | `army` | Khiên | `shield` |
